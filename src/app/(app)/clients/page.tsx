@@ -39,15 +39,16 @@ import {
   clientColumns,
   clientFilterKeys,
   clientFilters,
-  CLIENT_DEFAULT_COLUMNS,
   CLIENT_LAYOUT_VERSION,
+  columnGroupOf,
   QUICK_RUN_COLUMNS,
   withDefaultColumns,
   type RunStepHandler,
 } from '@/features/clients/columns';
 import { clientExportSheets } from '@/features/clients/exportSheets';
 import { useProjectLabels } from '@/features/marks/SalesMarks';
-import { BusinessViewSelect } from '@/features/clients/BusinessViewSelect';
+import { BusinessViewSelect, useBusinessView } from '@/features/clients/BusinessViewSelect';
+import { filterTopicOf } from '@/features/clients/businessViews';
 import { useHiddenColumns } from '@/features/columnAccess/useHiddenColumns';
 import { AssignClientsDialog } from '@/features/clients/AssignClientsDialog';
 import { ClientDataSheet, type DataTab } from '@/features/clients/ClientDataSheet';
@@ -165,6 +166,8 @@ function ClientsPage() {
 
   const canEditClients = can('clients.update');
   const projectLabels = useProjectLabels();
+  // the line-of-business view (All / CSR / B2B / B2G / B2I): its word for a record, its columns
+  const { code: viewCode, def: view } = useBusinessView(table);
 
   // every column (admins arrange access from these) → minus the ones my role may not see
   const allColumns = useMemo(
@@ -178,15 +181,45 @@ function ClientsPage() {
           documentTypes,
           canEdit: canEditClients,
           projectLabels,
-        })
+          noun: view.noun,
+          showKind: viewCode === 'ALL',
+        }),
+        { defaults: view.columns, clientLabel: view.noun }
       ),
-    [rowActions, runHandler, techCategories, documentTypes, canEditClients, projectLabels]
+    [
+      rowActions,
+      runHandler,
+      techCategories,
+      documentTypes,
+      canEditClients,
+      projectLabels,
+      view,
+      viewCode,
+    ]
   );
+  const defaultOrder = useMemo(() => [...view.columns], [view]);
   const { hidden: roleHidden } = useHiddenColumns('clients');
+  // what belongs to this view; the other views' columns stay hidden, offered folded under
+  // "From other views" in the column bar for the odd case someone needs one
   const columns = useMemo(
-    () => allColumns.filter(c => !roleHidden.includes(c.id ?? '')),
-    [allColumns, roleHidden]
+    () =>
+      allColumns
+        .filter(c => !roleHidden.includes(c.id ?? ''))
+        .map(c => {
+          const id = c.id ?? '';
+          if (id === '__actions' || c.meta?.locked) return c;
+          const mine =
+            view.groups.includes(columnGroupOf(id)) &&
+            !(id.startsWith('doc_') && view.documents && !view.documents.includes(id.slice(4)));
+          return mine ? c : { ...c, meta: { ...c.meta, otherView: true, defaultHidden: true } };
+        }),
+    [allColumns, roleHidden, view]
   );
+  // the same for filters: this view's, and the rest folded
+  const [viewFilters, otherFilters] = useMemo(() => {
+    const mine = clientFilters.filter(f => view.groups.includes(filterTopicOf(f.key)));
+    return [mine, clientFilters.filter(f => !mine.includes(f))];
+  }, [view]);
   const canBulk = can('clients.approve') || can('clients.assign');
 
   return (
@@ -197,13 +230,8 @@ function ClientsPage() {
         headerFilters={CLIENT_HEADER_FILTERS}
         rowMenu={rowMenu}
         rowLabel={c => c.name}
-        title="Clients"
-        titleAddon={
-          <BusinessViewSelect
-            table={table}
-            columnIds={columns.map(c => c.id ?? '').filter(Boolean)}
-          />
-        }
+        title={view.title}
+        titleAddon={<BusinessViewSelect table={table} />}
         banner={
           statsOpen && (
             <ClientStats
@@ -241,7 +269,8 @@ function ClientsPage() {
           </>
         }
         filterPanel={{ title: 'Filter clients by' }}
-        defaultColumnOrder={CLIENT_DEFAULT_COLUMNS}
+        defaultColumnOrder={defaultOrder}
+        columnLayout={{ key: viewCode, label: view.label }}
         quickToggle={{
           ids: QUICK_RUN_COLUMNS,
           label: 'run buttons (Run all, Reports, Find offices)',
@@ -251,8 +280,9 @@ function ClientsPage() {
         table={table}
         query={query}
         columns={columns}
-        filters={clientFilters}
-        searchPlaceholder="Search name or CIN…"
+        filters={viewFilters}
+        moreFilters={otherFilters}
+        searchPlaceholder={view.search}
         rowHref={c => `/clients/${c.id}`}
         fetchAll={p => fetchAllPages(clientsApi.list, p)}
         exportName="clients"

@@ -55,6 +55,7 @@ const MODES: { value: AiUsageMode; label: string }[] = [
   { value: 'COMMAND', label: 'Command' },
   { value: 'CANVAS', label: 'Canvas' },
   { value: 'EXPORT', label: 'Export' },
+  { value: 'GUIDE', label: 'Ask Disha (guide)' },
 ];
 const PERIODS: { value: AiQuotaPeriod; label: string }[] = [
   { value: 'DAY', label: 'Day' },
@@ -276,30 +277,38 @@ function Budget({
 
 // ── d. quotas ────────────────────────────────────────────────────────────────
 
-const QUOTA_MODES: AiUsageMode[] = ['COMMAND', 'CANVAS', 'EXPORT'];
-const cellKey = (roleId: string | null, mode: AiUsageMode) => `${roleId ?? 'default'}:${mode}`;
+// one column per limit: the assistant's per day; the guide (Disha) per day, week and month
+type QuotaCol = { mode: AiUsageMode; period: AiQuotaPeriod };
+const QUOTA_COLS: QuotaCol[] = [
+  { mode: 'COMMAND', period: 'DAY' },
+  { mode: 'CANVAS', period: 'DAY' },
+  { mode: 'EXPORT', period: 'DAY' },
+  { mode: 'GUIDE', period: 'DAY' },
+  { mode: 'GUIDE', period: 'WEEK' },
+  { mode: 'GUIDE', period: 'MONTH' },
+];
+const colLabel = (c: QuotaCol) =>
+  c.mode === 'GUIDE' ? `Disha / ${c.period.toLowerCase()}` : `${MODE_LABEL[c.mode]} / day`;
+const cellKey = (roleId: string | null, c: QuotaCol) =>
+  `${roleId ?? 'default'}:${c.mode}:${c.period}`;
 
 function Quotas({ data }: { data: AiSettings }) {
   // what each cell shows initially: the active DAY policy, else (default row) the built-in default
   const initial = useMemo(() => {
     const m: Record<string, string> = {};
-    for (const mode of QUOTA_MODES) {
-      const builtIn = data.defaults.quotas.find(q => q.mode === mode && q.period === 'DAY');
-      m[cellKey(null, mode)] = builtIn?.maxCount == null ? '' : String(builtIn.maxCount);
+    for (const c of QUOTA_COLS) {
+      const builtIn = data.defaults.quotas.find(q => q.mode === c.mode && q.period === c.period);
+      m[cellKey(null, c)] = builtIn?.maxCount == null ? '' : String(builtIn.maxCount);
     }
     for (const p of data.policies) {
-      if (!p.isActive || p.period !== 'DAY') continue;
-      m[cellKey(p.roleId, p.mode)] = p.maxCount == null ? '' : String(p.maxCount);
+      if (!p.isActive || !QUOTA_COLS.some(c => c.mode === p.mode && c.period === p.period))
+        continue;
+      m[cellKey(p.roleId, p)] = p.maxCount == null ? '' : String(p.maxCount);
     }
     return m;
   }, [data]);
   const hasPolicy = useMemo(
-    () =>
-      new Set(
-        data.policies
-          .filter(p => p.isActive && p.period === 'DAY')
-          .map(p => cellKey(p.roleId, p.mode))
-      ),
+    () => new Set(data.policies.filter(p => p.isActive).map(p => cellKey(p.roleId, p))),
     [data.policies]
   );
 
@@ -317,10 +326,11 @@ function Quotas({ data }: { data: AiSettings }) {
   const onSave = () => {
     const policies: Parameters<typeof aiApi.upsertQuotas>[0] = [];
     for (const r of rows) {
-      for (const mode of QUOTA_MODES) {
-        const k = cellKey(r.id, mode);
+      for (const c of QUOTA_COLS) {
+        const { mode, period } = c;
+        const k = cellKey(r.id, c);
         if (reset.has(k)) {
-          policies.push({ roleId: r.id, mode, period: 'DAY', maxCount: null, isActive: false });
+          policies.push({ roleId: r.id, mode, period, maxCount: null, isActive: false });
           continue;
         }
         const v = values[k] ?? '';
@@ -330,11 +340,11 @@ function Quotas({ data }: { data: AiSettings }) {
         const n = parseLimit(v);
         if (n === undefined) {
           toast.error(
-            `${r.name} · ${MODE_LABEL[mode]}: use a whole number, or leave empty for unlimited`
+            `${r.name} · ${colLabel(c)}: use a whole number, or leave empty for unlimited`
           );
           return;
         }
-        policies.push({ roleId: r.id, mode, period: 'DAY', maxCount: n, isActive: true });
+        policies.push({ roleId: r.id, mode, period, maxCount: n, isActive: true });
       }
     }
     if (!policies.length) return toast.info('Nothing changed');
@@ -344,8 +354,8 @@ function Quotas({ data }: { data: AiSettings }) {
   const resetRole = (roleId: string) =>
     setReset(prev => {
       const next = new Set(prev);
-      QUOTA_MODES.forEach(m => {
-        const k = cellKey(roleId, m);
+      QUOTA_COLS.forEach(c => {
+        const k = cellKey(roleId, c);
         if (hasPolicy.has(k)) next.add(k);
       });
       return next;
@@ -353,7 +363,7 @@ function Quotas({ data }: { data: AiSettings }) {
 
   return (
     <Panel
-      title="Quotas (per day)"
+      title="Quotas"
       description="Order: a person’s override → their role → default. Super Admin is not exempt."
       actions={
         <Button size="sm" onClick={onSave} disabled={save.isPending}>
@@ -366,8 +376,8 @@ function Quotas({ data }: { data: AiSettings }) {
         <TableHeader>
           <TableRow>
             <TableHead className="pl-4">Who</TableHead>
-            {QUOTA_MODES.map(m => (
-              <TableHead key={m}>{MODE_LABEL[m]}</TableHead>
+            {QUOTA_COLS.map(c => (
+              <TableHead key={`${c.mode}:${c.period}`}>{colLabel(c)}</TableHead>
             ))}
             <TableHead className="w-10" />
           </TableRow>
@@ -375,18 +385,18 @@ function Quotas({ data }: { data: AiSettings }) {
         <TableBody>
           {rows.map(r => {
             const roleHasPolicy =
-              r.id !== null && QUOTA_MODES.some(m => hasPolicy.has(cellKey(r.id, m)));
+              r.id !== null && QUOTA_COLS.some(c => hasPolicy.has(cellKey(r.id, c)));
             return (
               <TableRow key={r.id ?? 'default'}>
                 <TableCell className={cn('pl-4 font-medium', r.id === null && 'text-primary')}>
                   {r.name}
                 </TableCell>
-                {QUOTA_MODES.map(m => {
-                  const k = cellKey(r.id, m);
+                {QUOTA_COLS.map(c => {
+                  const k = cellKey(r.id, c);
                   const isReset = reset.has(k);
                   const inherits = r.id !== null && (!hasPolicy.has(k) || isReset);
                   return (
-                    <TableCell key={m}>
+                    <TableCell key={`${c.mode}:${c.period}`}>
                       <Input
                         value={isReset ? '' : (values[k] ?? '')}
                         onChange={e => {
@@ -400,8 +410,8 @@ function Quotas({ data }: { data: AiSettings }) {
                         }}
                         placeholder={inherits ? 'Default' : 'Unlimited'}
                         inputMode="numeric"
-                        className="h-8 w-28"
-                        aria-label={`${r.name} ${MODE_LABEL[m]} per day`}
+                        className="h-8 w-24"
+                        aria-label={`${r.name} ${colLabel(c)}`}
                       />
                     </TableCell>
                   );

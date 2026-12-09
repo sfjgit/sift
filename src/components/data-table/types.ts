@@ -27,6 +27,8 @@ declare module '@tanstack/react-table' {
     groupTone?: GroupTone;
     /** Filter from the column heading (needs DataTable's headerFilters) */
     headerFilter?: HeaderFilter;
+    /** not part of the current view (Clients: another line of business) — offered under "From other views" */
+    otherView?: boolean;
     /** Plain value for CSV / Excel; defaults to the accessor value */
     exportValue?: (row: TData) => string | number | null | undefined;
   }

@@ -65,6 +65,7 @@ import type {
   ClientStats,
   WorkTask,
   WorkTaskInput,
+  WorkTaskKind,
   WorkTaskStatus,
   InteractionChannel,
   SpocInput,
@@ -385,6 +386,18 @@ export const authLogsApi = {
 
 // ── reports / search ─────────────────────────────────────────────────────────
 
+/** the logged-in user's own things */
+export const meApi = {
+  /** my open (or done) tasks, calls and meetings across all clients, soonest due first */
+  work: (params?: {
+    kind?: WorkTaskKind;
+    done?: boolean;
+    from?: string;
+    to?: string;
+    limit?: number;
+  }) => api.get<(WorkTask & { client: { id: string; name: string } })[]>('/me/work', params),
+};
+
 export const reportsApi = {
   overview: (params?: { from?: string; to?: string }) =>
     api.get<Overview>('/reports/overview', params),
@@ -613,6 +626,130 @@ const blobRequest = async <T>(run: () => Promise<T>): Promise<T> => {
     }
     throw toApiError(err);
   }
+};
+
+export interface GuideAnswer {
+  say: string;
+  steps: string[];
+  dont: string[];
+  links: { label: string; href: string }[];
+  /** ai = the model answered; faq = the free help-center search (limit / budget / AI off) */
+  source: 'ai' | 'faq';
+  note?: string;
+}
+export interface GuideQuota {
+  ok: boolean;
+  used: number;
+  max: number | null;
+  period: 'DAY' | 'WEEK' | 'MONTH' | null;
+  resetsAt: string | null;
+}
+
+export interface HandoverWorks {
+  pending: number;
+  overdue: number;
+  meetings: number;
+}
+export interface HandoverTransfer {
+  itemId: string;
+  to: { id: string; name: string };
+  at: string;
+}
+export interface HandoverHoldings {
+  user: { id: string; name: string; email: string; isActive: boolean; teamLead: string | null };
+  clients: {
+    id: string;
+    name: string;
+    kind: 'Institution' | 'Government' | 'Company';
+    businessUnit: { name: string } | null;
+    status: 'PENDING' | 'ALREADY_THEIRS' | 'TRANSFERRED' | 'NOT_ASSIGNED';
+    since: string | null;
+    transfer: HandoverTransfer | null;
+    others: { id: string; name: string }[];
+    totalSpocs: number;
+    theirSpocs: number;
+    works: HandoverWorks;
+    lastActivity: string | null;
+  }[];
+  spocs: {
+    id: string;
+    clientId: string;
+    firstName: string;
+    lastName: string | null;
+    designation: string | null;
+    email: string | null;
+    phone: string | null;
+    salesStatus: string | null;
+    status: 'PENDING' | 'TRANSFERRED';
+    transfer: HandoverTransfer | null;
+    works: HandoverWorks;
+  }[];
+  works: {
+    id: string;
+    kind: string;
+    title: string;
+    dueAt: string | null;
+    status: string;
+    clientId: string;
+    spocId: string | null;
+    state: string;
+  }[];
+  doneWorks: number;
+  movedItems: number;
+}
+export interface HandoverReceiver {
+  id: string;
+  name: string;
+  email: string;
+  isActive: boolean;
+  role: string | null;
+  designation: string | null;
+  teamLead: string | null;
+  clients: number;
+  spocs: number;
+  pendingWorks: number;
+  overdueWorks: number;
+  commonClients: number;
+  canReceive: boolean;
+  warning: string | null;
+}
+export interface PendingHandover {
+  id: string;
+  name: string;
+  email: string;
+  updatedAt: string;
+  teamLead: { id: string; firstName: string; lastName: string | null } | null;
+  counts: { clients: number; spocs: number; tasks: number; total: number };
+  /** a CASPA account imported without a login — its work has no active owner, but nobody left */
+  placeholder: boolean;
+}
+/** moving a leaver's (or mover's) clients, SPOCs and open tasks to someone else */
+export const handoversApi = {
+  pending: () => api.get<PendingHandover[]>('/handovers/pending'),
+  holdings: (userId: string, to?: string | null) =>
+    api.get<HandoverHoldings>(`/handovers/${userId}`, to ? { to } : undefined),
+  receiver: (toUserId: string, from: string) =>
+    api.get<HandoverReceiver>(`/handovers/receiver/${toUserId}`, { from }),
+  handOver: (
+    userId: string,
+    body: { toUserId: string; clientIds: string[]; spocIds: string[]; note?: string | null }
+  ) =>
+    api.post<{
+      moved: { clients: number; spocs: number; works: number };
+      left: { clients: number; spocs: number; tasks: number; total: number };
+      to: { id: string; name: string };
+    }>(`/handovers/${userId}`, body),
+  reverse: (itemId: string) =>
+    api.post<{ reversed: string; clients: number; spocs: number; works: number }>(
+      `/handovers/items/${itemId}/reverse`
+    ),
+};
+
+/** Disha, the in-app guide */
+export const guideApi = {
+  me: () => api.get<{ quota: GuideQuota; aiReady: boolean; basicMode: boolean }>('/ai/guide/me'),
+  ask: (question: string, page: string) =>
+    api.post<GuideAnswer & { quota: GuideQuota }>('/ai/guide/ask', { question, page }),
 };
 
 export const aiApi = {

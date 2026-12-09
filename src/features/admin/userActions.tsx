@@ -61,7 +61,25 @@ export function useUserActions() {
 
   const toggle = useAction((u: ActionableUser) => usersApi.toggle(u.id), {
     success: (_r, u) => `${fullName(u)} ${u.isActive ? 'deactivated' : 'activated'}`,
-    invalidate: [userHooks.keys.all, ['user-options']],
+    invalidate: [userHooks.keys.all, ['user-options'], ['handovers']],
+    // deactivated with work still on them → offer the handover right away
+    onSuccess: (r, u) => {
+      const h = (
+        r as { holding?: { clients: number; spocs: number; tasks: number; total: number } }
+      ).holding;
+      if (!h?.total) return;
+      toast.warning(
+        `${fullName(u)} still holds ${h.clients} clients, ${h.spocs} SPOCs, ${h.tasks} open tasks`,
+        {
+          description: 'Their team lead and the admins were told. Hand the work to someone now?',
+          duration: 15_000,
+          action: {
+            label: 'Reassign now',
+            onClick: () => window.location.assign(`/admin/handovers?user=${u.id}`),
+          },
+        }
+      );
+    },
   });
   const toggleMutate = toggle.mutate;
 

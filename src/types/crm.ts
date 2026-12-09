@@ -93,6 +93,29 @@ export interface ClientGovtInfo {
   updatedAt: string;
 }
 
+/** add-on: educational institution (B2I) */
+export interface ClientInstitutionInfo {
+  instituteType: LookupRef | null;
+  typeDetail: string | null;
+  affiliatingUniversity: string | null;
+  aisheCode: string | null;
+  aicteId: string | null;
+  ugcStatus: string | null;
+  accreditations: string[];
+  naacGrade: string | null;
+  yearFounded: number | null;
+  isAutonomous: boolean | null;
+  autonomyTill: string | null;
+  forWomen: boolean | null;
+  isMinority: boolean | null;
+  programmes: string | null;
+  levels: string | null;
+  streams: string | null;
+  cluster: string | null;
+  setting: string | null;
+  updatedAt: string;
+}
+
 export interface ClientListItem {
   id: string;
   entityType: ClientEntityType;
@@ -107,6 +130,8 @@ export interface ClientListItem {
   hasCompany: boolean;
   isCsr: boolean;
   isGovt: boolean;
+  isInstitution: boolean;
+  institution: ClientInstitutionInfo | null;
   /** add-ons (null when the client has none) — cin / industry / csrSpentRs … below are read from them.
    *  company = registration (old name, same object) */
   company: ClientRegistrationInfo | null;

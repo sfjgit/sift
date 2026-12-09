@@ -12,7 +12,13 @@
 
 'use client';
 
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import {
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import { RunsTray } from './RunsTray';
 import { MobileTabBar } from './MobileTabBar';
 import { CreateRedirects } from './CreateRedirects';
@@ -28,6 +34,8 @@ import { getImpersonationTarget, type ImpersonationTarget } from '@/features/aut
 import { authApi } from '@/lib/api/endpoints';
 import { refreshSession } from '@/lib/api/client';
 import { TourEngine } from '@/features/tour/TourEngine';
+import { GuideDock } from '@/features/guide/GuideDock';
+import { HandoverBanner } from '@/features/handover/HandoverBanner';
 import { PendingTourStarter } from '@/features/tour/PendingTourStarter';
 import { tourTarget } from '@/features/tour/tour.constants';
 import { cn } from '@/lib/utils';
@@ -87,7 +95,7 @@ function SearchTrigger() {
       type="button"
       onClick={() => setOpen(true)}
       {...tourTarget('global-search')}
-      className="flex h-8 w-full max-w-md items-center gap-2 rounded-lg border bg-surface px-2.5 text-[14px] text-muted-foreground transition-colors hover:border-primary/30 hover:text-foreground"
+      className="flex h-8 w-full min-w-0 max-w-md items-center gap-2 rounded-lg border bg-surface px-2.5 text-[14px] text-muted-foreground transition-colors hover:border-primary/30 hover:text-foreground"
     >
       <Search className="size-3.5" />
       <span className="flex-1 truncate text-left">Search clients, SPOCs, people…</span>
@@ -114,6 +122,22 @@ function TenantBadge() {
   );
 }
 
+const noopSubscribe = () => () => {};
+/** true only when this page is shown inside another page's frame (a workspace pane) */
+function useInFrame() {
+  return useSyncExternalStore(
+    noopSubscribe,
+    () => {
+      try {
+        return window.self !== window.top;
+      } catch {
+        return true; // a cross-origin parent can't be read — we are framed
+      }
+    },
+    () => false
+  );
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { isLoading, isAuthenticated, expired } = useAuth();
@@ -127,6 +151,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   } = useUi();
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  const inFrame = useInFrame();
   const autoHide = useAutoHideDesktop();
   const sideFloat = autoHide && !sidebarPinned;
   const topFloat = autoHide && !topbarPinned;
@@ -163,6 +188,20 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [isLoading, isAuthenticated, expired, router]);
 
   if (isLoading || !isAuthenticated) return <FullPageLoader />;
+
+  // shown inside a workspace pane (Dashboard › Workspace): just the page — the workspace around it
+  // already has the sidebar, top bar and Disha. Only ever true inside such a frame.
+  if (inFrame)
+    return (
+      <div
+        className="min-h-svh bg-background p-2"
+        style={{ '--topbar-h': '0px', '--mobile-nav-h': '0px' } as CSSProperties}
+      >
+        {children}
+        <CopyGuard />
+        <ScreenGuard />
+      </div>
+    );
 
   // the floating top bar starts where a pinned sidebar ends
   const topLeft = sideFloat ? 'left-0' : sidebarCollapsed ? 'left-[60px]' : 'left-60';
@@ -233,7 +272,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           <header
             ref={topRef}
             className={cn(
-              'flex h-14 items-center gap-2 border-b bg-background/85 px-2 backdrop-blur-md md:gap-3 md:px-6',
+              // min-w-0 + clip: on a phone the bar never widens the page (it made phone pages 554px wide)
+              'flex h-14 min-w-0 items-center gap-2 overflow-x-clip border-b bg-background/85 px-2 backdrop-blur-md md:gap-3 md:px-6',
               topFloat
                 ? cn(
                     'fixed top-0 right-0 z-40 transition-[transform,opacity,box-shadow,left]',
@@ -277,6 +317,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           {/* every page uses the full width — no empty side margins */}
           {/* phones: bottom padding clears the tab bar */}
           <main className="w-full flex-1 px-3 pt-3 pb-[calc(0.75rem+var(--mobile-nav-h))] md:px-5 md:pb-3">
+            {/* people left with work on them: a strip on every page until it has new owners */}
+            <HandoverBanner />
             {children}
           </main>
           <MobileTabBar onMenu={() => setMobileOpen(true)} />
@@ -296,6 +338,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       <CreateRedirects />
       <TourEngine />
       <PendingTourStarter />
+      {/* Disha — the guide, bottom-left on every page */}
+      <GuideDock />
     </div>
   );
 }

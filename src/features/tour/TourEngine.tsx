@@ -12,7 +12,13 @@ import { useAuth } from '@/features/auth/AuthProvider';
 import { useTourStore } from './tourStore';
 import { getTour } from './tours';
 import { getTourHandlers } from './tourHandlers';
-import { ANONYMOUS_USER_KEY, TOUR_CONFIG, tourSelector } from './tour.constants';
+import {
+  ANONYMOUS_USER_KEY,
+  TOUR_CONFIG,
+  TOUR_END_EVENT,
+  TOUR_STEP_EVENT,
+  tourSelector,
+} from './tour.constants';
 import { escapeHtml, nextFrame, prefersReducedMotion, waitForElement } from './tourDom';
 import type { TourDefinition, TourEndReason, TourStep } from './types';
 
@@ -59,6 +65,7 @@ function createRunner(tour: TourDefinition, userKey: string) {
   const end = (reason: TourEndReason) => {
     if (disposed) return;
     disposed = true;
+    window.dispatchEvent(new CustomEvent(TOUR_END_EVENT, { detail: { tourId: tour.id, reason } }));
     const store = useTourStore.getState();
     if (reason !== 'interrupted') store.markSeen(userKey, tour.id, tour.version);
     if (d.isActive()) d.destroy();
@@ -117,6 +124,19 @@ function createRunner(tour: TourDefinition, userKey: string) {
       current = idx;
       if (d.isActive()) d.moveTo(idx);
       else d.drive(idx);
+      // the guide (Disha) reads each step aloud when narration is on
+      const st = steps[idx];
+      window.dispatchEvent(
+        new CustomEvent(TOUR_STEP_EVENT, {
+          detail: {
+            tourId: tour.id,
+            index: idx,
+            total: steps.length,
+            title: st.title,
+            body: st.body,
+          },
+        })
+      );
     } finally {
       busy = false;
     }

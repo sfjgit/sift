@@ -1,16 +1,20 @@
 // File: navigation.ts
 // Path: src/config/navigation.ts
 //
-// Sidebar + command palette share this list. `perm` hides an item the user
+// Sidebar + command palette share this list (grouped 25 Nov 2026: Dashboard on its own, every
+// group folds — the one holding the open page opens itself). `perm` hides an item the user
 // can't open; `anyPerm` shows it when any one of the keys is granted.
 
 import {
   Ticket,
   ArchiveRestore,
+  ArrowRightLeft,
   BookOpenCheck,
   Gauge,
   Globe2,
   BadgeCheck,
+  Boxes,
+  Database,
   BarChart3,
   Cable,
   Bell,
@@ -30,6 +34,8 @@ import {
   ReceiptIndianRupee,
   ShieldCheck,
   Users,
+  Workflow,
+  Settings2,
   type LucideIcon,
 } from 'lucide-react';
 import type { PermissionKey } from './permissions';
@@ -49,11 +55,20 @@ export interface NavItem {
 export interface NavSection {
   label: string;
   items: NavItem[];
+  /** folds in the sidebar (closed at first, remembered; opens itself on its own pages) */
+  collapsible?: boolean;
+  /** a single link without a group heading (Dashboard) */
+  standalone?: boolean;
+  /** the group's badge in the sidebar */
+  icon?: LucideIcon;
+  tone?: 'indigo' | 'blue' | 'amber' | 'violet' | 'emerald' | 'cyan' | 'rose' | 'slate';
 }
 
 export const NAV_SECTIONS: NavSection[] = [
   {
-    label: 'Workspace',
+    label: 'Home',
+    standalone: true,
+    tone: 'indigo',
     items: [
       {
         label: 'Dashboard',
@@ -62,6 +77,14 @@ export const NAV_SECTIONS: NavSection[] = [
         tour: 'nav-dashboard',
         keywords: ['home'],
       },
+    ],
+  },
+  {
+    label: 'Accounts',
+    collapsible: true,
+    icon: Building2,
+    tone: 'blue',
+    items: [
       {
         label: 'Clients',
         href: '/clients',
@@ -69,13 +92,6 @@ export const NAV_SECTIONS: NavSection[] = [
         perm: 'clients.read',
         tour: 'nav-clients',
         keywords: ['companies', 'accounts'],
-      },
-      {
-        label: 'Office map',
-        href: '/map',
-        icon: Globe2,
-        perm: 'clients.read',
-        keywords: ['3d', 'map', 'offices', 'branches', 'locations', 'india'],
       },
       {
         label: 'SPOCs',
@@ -86,28 +102,20 @@ export const NAV_SECTIONS: NavSection[] = [
         keywords: ['contacts', 'people', 'leads'],
       },
       {
-        label: 'Reports',
-        href: '/reports',
-        icon: BarChart3,
-        perm: 'reports.read',
-        anyPerm: ['clients.read', 'spocs.read'],
-        tour: 'nav-reports',
-        keywords: ['analytics', 'insights', 'charts'],
+        label: 'Office map',
+        href: '/map',
+        icon: Globe2,
+        perm: 'clients.read',
+        keywords: ['3d', 'map', 'offices', 'branches', 'locations', 'india'],
       },
-      {
-        label: 'Org chart',
-        href: '/org',
-        icon: Network,
-        keywords: [
-          'org chart',
-          'team',
-          'hierarchy',
-          'reporting',
-          'who reports to',
-          'people',
-          'structure',
-        ],
-      },
+    ],
+  },
+  {
+    label: 'Sales flow',
+    collapsible: true,
+    icon: Workflow,
+    tone: 'amber',
+    items: [
       {
         label: 'Approvals',
         href: '/approvals',
@@ -129,6 +137,23 @@ export const NAV_SECTIONS: NavSection[] = [
         perm: 'step_runs.read',
         keywords: ['steps', 'jobs', 'enrichment'],
       },
+    ],
+  },
+  {
+    label: 'Insights',
+    collapsible: true,
+    icon: BarChart3,
+    tone: 'violet',
+    items: [
+      {
+        label: 'Reports',
+        href: '/reports',
+        icon: BarChart3,
+        perm: 'reports.read',
+        anyPerm: ['clients.read', 'spocs.read'],
+        tour: 'nav-reports',
+        keywords: ['analytics', 'insights', 'charts'],
+      },
       {
         label: 'AI Canvas',
         href: '/ai-canvas',
@@ -136,10 +161,27 @@ export const NAV_SECTIONS: NavSection[] = [
         perm: 'ai_assistant.canvas_use',
         keywords: ['ai', 'report builder', 'charts', 'ask'],
       },
+      {
+        label: 'Org chart',
+        href: '/org',
+        icon: Network,
+        keywords: [
+          'org chart',
+          'team',
+          'hierarchy',
+          'reporting',
+          'who reports to',
+          'people',
+          'structure',
+        ],
+      },
     ],
   },
   {
-    label: 'Organisation',
+    label: 'People & access',
+    collapsible: true,
+    icon: ShieldCheck,
+    tone: 'emerald',
     items: [
       {
         label: 'Users',
@@ -158,10 +200,32 @@ export const NAV_SECTIONS: NavSection[] = [
       {
         label: 'Org structure',
         href: '/admin/org',
-        icon: Network,
+        icon: Boxes,
         perm: 'org.manage',
         keywords: ['business units', 'service lines', 'departments', 'designations'],
       },
+      {
+        label: 'Handovers',
+        href: '/admin/handovers',
+        icon: ArrowRightLeft,
+        perm: 'clients.assign',
+        keywords: ['reassign', 'left', 'leaver', 'handover', 'transfer', 'move work', 'offboard'],
+      },
+      {
+        label: 'Login history',
+        href: '/admin/auth-logs',
+        icon: History,
+        perm: 'audit.view_login_history',
+        keywords: ['audit', 'auth logs'],
+      },
+    ],
+  },
+  {
+    label: 'Setup',
+    collapsible: true,
+    icon: Settings2,
+    tone: 'cyan',
+    items: [
       {
         label: 'Pick-lists',
         href: '/admin/lookups',
@@ -184,23 +248,31 @@ export const NAV_SECTIONS: NavSection[] = [
         keywords: ['limits', 'quota', 'per day', 'per week', 'per month'],
       },
       {
-        label: 'System alerts',
-        href: '/admin/alerts',
-        icon: ShieldAlert,
-        perm: 'system_alerts.read',
-        keywords: ['errors', 'health', 'failures', 'monitoring'],
+        label: 'AI assistant',
+        href: '/admin/ai',
+        icon: WandSparkles,
+        perm: 'ai_assistant.settings_manage',
+        keywords: ['ai', 'quotas', 'budget', 'pricing', 'templates', 'command mode', 'canvas'],
       },
       {
-        label: 'Login history',
-        href: '/admin/auth-logs',
-        icon: History,
-        perm: 'audit.view_login_history',
-        keywords: ['audit', 'auth logs'],
+        label: 'AI usage & cost',
+        href: '/admin/ai-usage',
+        icon: ReceiptIndianRupee,
+        perm: 'ai_assistant.usage_view',
+        keywords: ['ai', 'cost', 'spend', 'tokens', 'usage'],
       },
+    ],
+  },
+  {
+    label: 'Data & health',
+    collapsible: true,
+    icon: Database,
+    tone: 'rose',
+    items: [
       {
         label: 'Data map',
         href: '/admin/data-map',
-        icon: Network,
+        icon: Database,
         superAdmin: true,
         keywords: [
           'schema',
@@ -220,18 +292,31 @@ export const NAV_SECTIONS: NavSection[] = [
         keywords: ['recycle', 'bin', 'trash', 'deleted', 'restore', 'undo', 'history', 'changes'],
       },
       {
-        label: 'AI assistant',
-        href: '/admin/ai',
-        icon: WandSparkles,
-        perm: 'ai_assistant.settings_manage',
-        keywords: ['ai', 'quotas', 'budget', 'pricing', 'templates', 'command mode', 'canvas'],
+        label: 'System alerts',
+        href: '/admin/alerts',
+        icon: ShieldAlert,
+        perm: 'system_alerts.read',
+        keywords: ['errors', 'health', 'failures', 'monitoring'],
+      },
+    ],
+  },
+  {
+    label: 'Help',
+    collapsible: true,
+    icon: LifeBuoy,
+    tone: 'slate',
+    items: [
+      {
+        label: 'Support tickets',
+        href: '/support',
+        icon: Ticket,
+        keywords: ['bug', 'report', 'problem', 'issue', 'feature', 'idea', 'ticket', 'support'],
       },
       {
-        label: 'AI usage & cost',
-        href: '/admin/ai-usage',
-        icon: ReceiptIndianRupee,
-        perm: 'ai_assistant.usage_view',
-        keywords: ['ai', 'cost', 'spend', 'tokens', 'usage'],
+        label: "What's built",
+        href: '/docs',
+        icon: BookOpenCheck,
+        keywords: ['docs', 'documentation', 'features', 'status', 'caspa', 'changelog', 'pending'],
       },
     ],
   },
@@ -245,18 +330,6 @@ export const FOOTER_NAV: NavItem[] = [
     icon: LifeBuoy,
     tour: 'nav-help',
     keywords: ['faq', 'tour', 'support'],
-  },
-  {
-    label: 'Support tickets',
-    href: '/support',
-    icon: Ticket,
-    keywords: ['bug', 'report', 'problem', 'issue', 'feature', 'idea', 'ticket', 'support'],
-  },
-  {
-    label: "What's built",
-    href: '/docs',
-    icon: BookOpenCheck,
-    keywords: ['docs', 'documentation', 'features', 'status', 'caspa', 'changelog', 'pending'],
   },
   {
     label: 'Settings',

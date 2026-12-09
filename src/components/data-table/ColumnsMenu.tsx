@@ -36,7 +36,9 @@ import { CSS } from '@dnd-kit/utilities';
 import {
   ArrowLeft,
   Bookmark,
+  ChevronDown,
   Columns3,
+  EyeOff,
   GripVertical,
   Info,
   Plus,
@@ -57,6 +59,7 @@ import type { TableController } from './useTableState';
 import type { DataColumn, Density, GroupTone } from './types';
 import { GROUP_DOT, GROUP_TEXT } from './groupTones';
 import { SAVE_TEMPLATE_EVENT } from './ViewsMenu';
+import { useMyDefault } from './useMyDefault';
 
 const BAR_KEY = (id: string) => `crm:column-bar:${id}`;
 const SKIP = new Set(['__select', '__actions']);
@@ -96,11 +99,12 @@ export function ColumnsButton({ open, onToggle }: { open: boolean; onToggle: () 
       size="sm"
       onClick={onToggle}
       aria-pressed={open}
-      title={open ? 'Hide the column chips' : 'Choose, hide and move columns'}
+      title={open ? 'Hide the column bar' : 'Choose, hide and move columns'}
+      className="shrink-0 max-md:h-9"
       {...tourTarget('table-columns')}
     >
-      <Columns3 />
-      <span className="hidden sm:inline">Columns</span>
+      {open ? <EyeOff /> : <Columns3 />}
+      <span className="hidden sm:inline">{open ? 'Hide columns' : 'Columns'}</span>
     </Button>
   );
 }
@@ -140,7 +144,14 @@ function HowTo() {
   );
 }
 
-type Col = { id: string; label: string; full: string; group: string; tone: GroupTone };
+type Col = {
+  id: string;
+  label: string;
+  full: string;
+  group: string;
+  tone: GroupTone;
+  other: boolean;
+};
 
 // "Attachment: BRS Attachment" → "BRS Attachment" — the group dot already says it
 const short = (label: string) => label.replace(/^(Attachment|Step|Technology|Document):\s*/, '');
@@ -207,16 +218,21 @@ export function ColumnBar<T>({
   canSaveTemplate,
   onClose,
   access,
+  layout,
 }: {
   table: Table<T>;
   controller: TableController;
   tableId: string;
   canSaveTemplate?: boolean;
   onClose: () => void;
+  /** which default set is in play (Clients: the line-of-business view) — "Standard" is ours for it,
+   *  "My default" the user's own for it */
+  layout?: { key: string; label: string };
   /** admins: who may see which column (every column of the table) */
   access?: { table: string; columns: DataColumn<T>[] };
 }) {
   const { can } = usePermissions();
+  const myDefault = useMyDefault(tableId, layout?.key);
   const canManageAccess = !!access && can('roles.assign_permissions');
   const [mode, setMode] = useState<'mine' | 'access'>('mine');
   const sensors = useSensors(
@@ -235,6 +251,7 @@ export function ColumnBar<T>({
       label: short(full),
       group: c.columnDef.meta?.group ?? 'Other',
       tone: c.columnDef.meta?.groupTone ?? 'slate',
+      other: !!c.columnDef.meta?.otherView,
     };
   };
   const locked = all.length - all.filter(c => !c.columnDef.meta?.locked).length;
@@ -244,14 +261,23 @@ export function ColumnBar<T>({
   const match = (c: Col) => !q || c.full.toLowerCase().includes(q);
   const hiddenIds = new Set(free.filter(c => !c.getIsVisible()).map(c => c.id));
 
-  // hidden columns by group, in the order the groups first appear
-  const groups: { name: string; tone: GroupTone; total: number; cols: Col[] }[] = [];
-  for (const c of free.map(toCol)) {
-    let g = groups.find(x => x.name === c.group);
-    if (!g) groups.push((g = { name: c.group, tone: c.tone, total: 0, cols: [] }));
-    g.total += 1;
-    if (hiddenIds.has(c.id) && match(c)) g.cols.push(c);
-  }
+  // hidden columns by group, in the order the groups first appear; another view's columns apart
+  type Group = { name: string; tone: GroupTone; total: number; cols: Col[] };
+  const groupsIn = (list: Col[]) => {
+    const out: Group[] = [];
+    for (const c of list) {
+      let g = out.find(x => x.name === c.group);
+      if (!g) out.push((g = { name: c.group, tone: c.tone, total: 0, cols: [] }));
+      g.total += 1;
+      if (hiddenIds.has(c.id) && match(c)) g.cols.push(c);
+    }
+    return out;
+  };
+  const freeCols = free.map(toCol);
+  const groups = groupsIn(freeCols.filter(c => !c.other));
+  const otherGroups = groupsIn(freeCols.filter(c => c.other));
+  const otherCount = otherGroups.reduce((n, g) => n + g.cols.length, 0);
+  const [showOther, setShowOther] = useState(false);
   const shownMatching = shownCols.filter(match);
 
   const onDragEnd = ({ active, over }: DragEndEvent) => {
@@ -268,6 +294,44 @@ export function ColumnBar<T>({
     controller.actions.setColumnOrder([...visible, ...ids, ...rest]);
     table.setColumnVisibility(v => ({ ...v, ...Object.fromEntries(ids.map(id => [id, true])) }));
   };
+
+  const renderGroups = (list: Group[]) =>
+    list
+      .filter(g => g.cols.length)
+      .map(g => (
+        <div key={g.name}>
+          <div className="mb-1.5 flex items-center gap-2">
+            <span className={cn('size-2 rounded-full', GROUP_DOT[g.tone])} aria-hidden />
+            <span className={cn('text-[12.5px] font-semibold', GROUP_TEXT[g.tone])}>{g.name}</span>
+            <span className="text-[11.5px] text-muted-foreground tabular">
+              {g.total - g.cols.length} of {g.total} shown
+            </span>
+            {g.cols.length > 1 && (
+              <button
+                type="button"
+                onClick={() => add(g.cols.map(c => c.id))}
+                className="ml-auto text-[12px] font-medium text-primary hover:underline"
+              >
+                Add all
+              </button>
+            )}
+          </div>
+          <div className={GRID}>
+            {g.cols.map(c => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => add([c.id])}
+                title={`Add ${c.full} at the end`}
+                className="flex h-9 min-w-0 items-center gap-2 rounded-lg border border-dashed bg-card px-2.5 text-left text-[13px] text-foreground/80 transition-colors hover:border-solid hover:border-primary hover:bg-accent hover:text-accent-foreground"
+              >
+                <Plus className="size-3.5 shrink-0 opacity-60" />
+                <span className="min-w-0 truncate">{c.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ));
 
   const sectionTitle = 'text-[11.5px] font-semibold tracking-wider text-muted-foreground uppercase';
 
@@ -315,14 +379,38 @@ export function ColumnBar<T>({
                   { value: 'comfortable', icon: Rows2, title: 'Comfortable rows' },
                 ]}
               />
+              {/* two defaults: ours (Standard) and the user's own (My default) */}
+              <span className="inline-flex overflow-hidden rounded-md border bg-card text-[13px]">
+                <button
+                  type="button"
+                  onClick={controller.actions.resetColumns}
+                  className="h-8 px-2.5 hover:bg-accent"
+                  title={`Our standard columns${layout ? ` for ${layout.label}` : ''}`}
+                >
+                  Standard
+                </button>
+                <button
+                  type="button"
+                  disabled={!myDefault.hasMine}
+                  onClick={() => myDefault.apply(controller)}
+                  className="h-8 border-l px-2.5 hover:bg-accent disabled:cursor-not-allowed disabled:opacity-45"
+                  title={
+                    myDefault.hasMine
+                      ? `Your own default columns${layout ? ` for ${layout.label}` : ''}`
+                      : 'You have no default of your own yet — arrange the columns, then “Save as my default”'
+                  }
+                >
+                  My default
+                </button>
+              </span>
               <Button
-                variant="ghost"
+                variant="outline"
                 size="sm"
-                className="h-8 text-[13px]"
-                onClick={controller.actions.resetColumns}
-                title="Back to the standard columns and order"
+                className="h-8 bg-card text-[13px]"
+                onClick={() => void myDefault.save(table)}
+                title={`Keep these columns as your default${layout ? ` for ${layout.label}` : ''} — they come back when you open this view`}
               >
-                Reset
+                Save as my default
               </Button>
               {canSaveTemplate && (
                 <Button
@@ -418,45 +506,29 @@ export function ColumnBar<T>({
           <section className="bg-surface/60 p-3">
             <h3 className={cn(sectionTitle, 'mb-2')}>Add columns</h3>
             <div className="max-h-56 space-y-3 overflow-y-auto pr-1">
-              {groups
-                .filter(g => g.cols.length)
-                .map(g => (
-                  <div key={g.name}>
-                    <div className="mb-1.5 flex items-center gap-2">
-                      <span className={cn('size-2 rounded-full', GROUP_DOT[g.tone])} aria-hidden />
-                      <span className={cn('text-[12.5px] font-semibold', GROUP_TEXT[g.tone])}>
-                        {g.name}
-                      </span>
-                      <span className="text-[11.5px] text-muted-foreground tabular">
-                        {g.total - g.cols.length} of {g.total} shown
-                      </span>
-                      {g.cols.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => add(g.cols.map(c => c.id))}
-                          className="ml-auto text-[12px] font-medium text-primary hover:underline"
-                        >
-                          Add all
-                        </button>
-                      )}
-                    </div>
-                    <div className={GRID}>
-                      {g.cols.map(c => (
-                        <button
-                          key={c.id}
-                          type="button"
-                          onClick={() => add([c.id])}
-                          title={`Add ${c.full} at the end`}
-                          className="flex h-9 min-w-0 items-center gap-2 rounded-lg border border-dashed bg-card px-2.5 text-left text-[13px] text-foreground/80 transition-colors hover:border-solid hover:border-primary hover:bg-accent hover:text-accent-foreground"
-                        >
-                          <Plus className="size-3.5 shrink-0 opacity-60" />
-                          <span className="min-w-0 truncate">{c.label}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              {!groups.some(g => g.cols.length) && (
+              {renderGroups(groups)}
+              {otherCount > 0 && (
+                <div className="rounded-lg border border-dashed bg-card/60">
+                  <button
+                    type="button"
+                    onClick={() => setShowOther(v => !v)}
+                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-[13px]"
+                  >
+                    <ChevronDown
+                      className={cn('size-4 transition-transform', !showOther && '-rotate-90')}
+                    />
+                    <span className="font-semibold">From other views</span>
+                    <span className="text-muted-foreground">
+                      · {otherCount} columns not part of {layout?.label ?? 'this view'} — add one
+                      only if you need it
+                    </span>
+                  </button>
+                  {(showOther || !!q) && (
+                    <div className="space-y-3 border-t p-3">{renderGroups(otherGroups)}</div>
+                  )}
+                </div>
+              )}
+              {!groups.some(g => g.cols.length) && !otherCount && (
                 <p className="text-[13px] text-muted-foreground">
                   {q ? 'No hidden column matches.' : 'Every column is on screen.'}
                 </p>

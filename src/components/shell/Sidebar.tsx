@@ -8,10 +8,11 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { PanelLeftClose, PanelLeftOpen, Pin, PinOff } from 'lucide-react';
+import { useState } from 'react';
+import { ChevronRight, PanelLeftClose, PanelLeftOpen, Pin, PinOff } from 'lucide-react';
 import { Logo } from '@/components/common/Logo';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { FOOTER_NAV, NAV_SECTIONS, type NavItem } from '@/config/navigation';
+import { FOOTER_NAV, NAV_SECTIONS, type NavItem, type NavSection } from '@/config/navigation';
 import { usePermissions } from '@/features/auth/usePermissions';
 import { tourTarget } from '@/features/tour/tour.constants';
 import { useUnreadCount } from '@/hooks/queries';
@@ -30,6 +31,103 @@ export function useVisibleNav() {
   };
 }
 
+const GROUPS_KEY = 'crm:nav-open-groups';
+
+// each group's colour: a badge for its icon, the line its pages hang from
+const TONE: Record<
+  NonNullable<NavSection['tone']>,
+  { badge: string; border: string; dot: string; line: string }
+> = {
+  indigo: {
+    badge: 'bg-gradient-to-br from-indigo-500 via-blue-600 to-sky-500 text-white',
+    border: 'border-indigo-300 dark:border-indigo-800',
+    dot: 'bg-indigo-600',
+    line: 'bg-indigo-500',
+  },
+  blue: {
+    badge: 'bg-gradient-to-br from-blue-500 to-blue-700 text-white',
+    border: 'border-blue-300 dark:border-blue-800',
+    dot: 'bg-blue-600',
+    line: 'bg-blue-500',
+  },
+  amber: {
+    badge: 'bg-gradient-to-br from-amber-400 to-orange-600 text-white',
+    border: 'border-amber-300 dark:border-amber-800',
+    dot: 'bg-amber-500',
+    line: 'bg-amber-500',
+  },
+  violet: {
+    badge: 'bg-gradient-to-br from-violet-500 to-fuchsia-700 text-white',
+    border: 'border-violet-300 dark:border-violet-800',
+    dot: 'bg-violet-600',
+    line: 'bg-violet-500',
+  },
+  emerald: {
+    badge: 'bg-gradient-to-br from-emerald-500 to-teal-700 text-white',
+    border: 'border-emerald-300 dark:border-emerald-800',
+    dot: 'bg-emerald-600',
+    line: 'bg-emerald-500',
+  },
+  cyan: {
+    badge: 'bg-gradient-to-br from-cyan-500 to-sky-700 text-white',
+    border: 'border-cyan-300 dark:border-cyan-800',
+    dot: 'bg-cyan-600',
+    line: 'bg-cyan-500',
+  },
+  rose: {
+    badge: 'bg-gradient-to-br from-rose-500 to-red-700 text-white',
+    border: 'border-rose-300 dark:border-rose-800',
+    dot: 'bg-rose-600',
+    line: 'bg-rose-500',
+  },
+  slate: {
+    badge: 'bg-gradient-to-br from-slate-500 to-slate-700 text-white',
+    border: 'border-slate-300 dark:border-slate-700',
+    dot: 'bg-slate-500',
+    line: 'bg-slate-400',
+  },
+};
+
+/** which folding groups the user opened / closed (remembered on this computer). A group holding the
+ *  open page starts open, but its arrow still folds it. */
+function useOpenGroups() {
+  const read = (): { open: string[]; closed: string[] } => {
+    if (typeof window === 'undefined') return { open: [], closed: [] };
+    try {
+      const v = JSON.parse(localStorage.getItem(GROUPS_KEY) ?? '{}') as unknown;
+      // older format: just the list of open groups
+      if (Array.isArray(v)) return { open: v as string[], closed: [] };
+      const o = v as { open?: string[]; closed?: string[] };
+      return { open: o.open ?? [], closed: o.closed ?? [] };
+    } catch {
+      return { open: [], closed: [] };
+    }
+  };
+  const [groups, setGroups] = useState(read);
+  const isShut = (label: string, here: boolean) =>
+    groups.closed.includes(label) || (!here && !groups.open.includes(label));
+  const toggleGroup = (label: string, here: boolean) =>
+    setGroups(cur => {
+      const shut = cur.closed.includes(label) || (!here && !cur.open.includes(label));
+      const next = shut
+        ? {
+            open: [...cur.open.filter(l => l !== label), label],
+            closed: cur.closed.filter(l => l !== label),
+          }
+        : {
+            open: cur.open.filter(l => l !== label),
+            closed: [...cur.closed.filter(l => l !== label), label],
+          };
+      try {
+        localStorage.setItem(GROUPS_KEY, JSON.stringify(next));
+      } catch {
+        /* private mode — just not remembered */
+      }
+      return next;
+    });
+  return { isShut, toggleGroup };
+}
+
 const isActive = (pathname: string, href: string) =>
   href === '/dashboard' ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
 
@@ -38,11 +136,14 @@ function NavLink({
   collapsed,
   onNavigate,
   badge,
+  iconBadge,
 }: {
   item: NavItem;
   collapsed: boolean;
   onNavigate?: () => void;
   badge?: number;
+  /** the icon in a coloured badge (Dashboard, like the group headings) */
+  iconBadge?: string;
 }) {
   const pathname = usePathname();
   const active = isActive(pathname, item.href);
@@ -63,9 +164,20 @@ function NavLink({
       {active && (
         <span className="absolute top-1.5 bottom-1.5 left-0 w-0.5 rounded-full bg-sidebar-primary" />
       )}
-      <item.icon
-        className={cn('size-4 shrink-0', active ? 'text-sidebar-primary' : 'opacity-75')}
-      />
+      {iconBadge ? (
+        <span
+          className={cn(
+            '-ml-1 grid size-6 shrink-0 place-items-center rounded-md shadow-sm',
+            iconBadge
+          )}
+        >
+          <item.icon className="size-3.5" />
+        </span>
+      ) : (
+        <item.icon
+          className={cn('size-4 shrink-0', active ? 'text-sidebar-primary' : 'opacity-75')}
+        />
+      )}
       {!collapsed && <span className="truncate">{item.label}</span>}
       {!!badge && (
         <span
@@ -142,6 +254,8 @@ export function SidebarContent({
 }) {
   const { sections, footer } = useVisibleNav();
   const unread = useUnreadCount().data?.meta.unread ?? 0;
+  const pathname = usePathname();
+  const { isShut, toggleGroup } = useOpenGroups();
 
   return (
     <div className="flex h-full flex-col" {...tourTarget('sidebar')}>
@@ -153,21 +267,90 @@ export function SidebarContent({
         </Link>
       </div>
 
-      <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-2">
-        {sections.map(section => (
-          <div key={section.label} className="space-y-0.5">
-            {!collapsed ? (
-              <p className="px-2.5 pb-1 text-[11.5px] font-semibold tracking-wider text-muted-foreground/80 uppercase">
-                {section.label}
-              </p>
-            ) : (
-              <div className="mx-auto mb-1.5 h-px w-5 bg-sidebar-border" />
-            )}
-            {section.items.map(item => (
-              <NavLink key={item.href} item={item} collapsed={collapsed} onNavigate={onNavigate} />
-            ))}
-          </div>
-        ))}
+      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-2">
+        {sections.map(section => {
+          const here = section.items.some(i => isActive(pathname, i.href));
+          // the icon rail shows every icon; folding is for the full sidebar
+          const shut = !collapsed && !!section.collapsible && isShut(section.label, here);
+          const tone = TONE[section.tone ?? 'slate'];
+          if (section.standalone || collapsed)
+            return (
+              <div key={section.label} className={cn('space-y-0.5', !section.standalone && 'pt-2')}>
+                {collapsed && !section.standalone && (
+                  <div className={cn('mx-auto mb-1.5 h-0.5 w-5 rounded-full', tone.line)} />
+                )}
+                {section.items.map(item => (
+                  <NavLink
+                    key={item.href}
+                    item={item}
+                    collapsed={collapsed}
+                    onNavigate={onNavigate}
+                    iconBadge={section.standalone && !collapsed ? tone.badge : undefined}
+                  />
+                ))}
+                {section.standalone && !collapsed && (
+                  <div className="pt-1.5">
+                    <div className="h-px bg-sidebar-border" />
+                  </div>
+                )}
+              </div>
+            );
+          const Icon = section.icon;
+          return (
+            <div key={section.label}>
+              <button
+                type="button"
+                onClick={() => toggleGroup(section.label, here)}
+                aria-expanded={!shut}
+                className={cn(
+                  'group/g flex h-9 w-full items-center gap-2.5 rounded-lg px-1.5 text-[13.5px] font-semibold transition-colors hover:bg-sidebar-accent/60',
+                  here ? 'text-foreground' : 'text-sidebar-foreground/85'
+                )}
+              >
+                {Icon && (
+                  <span
+                    className={cn(
+                      'grid size-6 shrink-0 place-items-center rounded-md shadow-sm transition-transform group-hover/g:scale-105',
+                      tone.badge
+                    )}
+                  >
+                    <Icon className="size-3.5" />
+                  </span>
+                )}
+                <span className="truncate">{section.label}</span>
+                {here && <span className={cn('size-1.5 rounded-full', tone.dot)} aria-hidden />}
+                <span className="ml-auto flex items-center gap-1.5">
+                  {shut && (
+                    <span className="rounded-full bg-sidebar-accent px-1.5 text-[11px] font-medium text-muted-foreground tabular">
+                      {section.items.length}
+                    </span>
+                  )}
+                  <ChevronRight
+                    className={cn(
+                      'size-3.5 text-muted-foreground transition-transform',
+                      !shut && 'rotate-90'
+                    )}
+                  />
+                </span>
+              </button>
+              {!shut && (
+                // the group's pages hang from a thin line in its colour
+                <div
+                  className={cn('mt-0.5 mb-1.5 ml-[18px] space-y-0.5 border-l-2 pl-2', tone.border)}
+                >
+                  {section.items.map(item => (
+                    <NavLink
+                      key={item.href}
+                      item={item}
+                      collapsed={false}
+                      onNavigate={onNavigate}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
       </nav>
 
       <div className="space-y-0.5 border-t border-sidebar-border px-3 py-3">

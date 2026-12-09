@@ -45,6 +45,9 @@ export const SAVE_TEMPLATE_EVENT = 'crm:save-template';
 
 export const viewKeys = (module: string) => ['views', module] as const;
 
+/** a user's own column default per layout (useMyDefault) — a hidden saved view, not a template */
+export const MY_DEFAULT_PREFIX = '__default:';
+
 export function ViewsMenu({ module, controller }: { module: string; controller: TableController }) {
   const qc = useQueryClient();
   const confirm = useConfirm();
@@ -52,11 +55,13 @@ export function ViewsMenu({ module, controller }: { module: string; controller: 
   const [dialog, setDialog] = useState(false);
   const autoApplied = useRef(false);
 
-  const { data: views = [] } = useQuery({
+  const { data: allViews = [] } = useQuery({
     queryKey: viewKeys(module),
     queryFn: () => viewsApi.list<TableViewConfig>(module),
     staleTime: 60_000,
   });
+  // "My default" column layouts are not templates
+  const views = allViews.filter(v => !v.name.startsWith(MY_DEFAULT_PREFIX));
 
   // open the user's default view once, unless the link already has filters
   useEffect(() => {
@@ -201,7 +206,8 @@ export function ViewsMenu({ module, controller }: { module: string; controller: 
           )}
           {views.length === 0 && (
             <p className="px-2 py-3 text-xs text-muted-foreground">
-              Save your columns, their order, filters and sort as a template — get back to it in one click.
+              Save your columns, their order, filters and sort as a template — get back to it in one
+              click.
             </p>
           )}
           <DropdownMenuSeparator />

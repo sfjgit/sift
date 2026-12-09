@@ -16,6 +16,7 @@ import { viewsApi } from '@/lib/api/endpoints';
 import { cn } from '@/lib/utils';
 import { Control } from './FilterSheet';
 import { viewKeys } from './ViewsMenu';
+import { filterTone } from './filterTones';
 import type { FilterDef, TableViewConfig } from './types';
 import type { TableController } from './useTableState';
 
@@ -69,7 +70,9 @@ function SavedViews({ module, table }: { module: string; table: TableController 
 export function FilterPanel({
   module,
   title,
-  filters,
+  filters: viewFilters,
+  moreFilters = [],
+  moreLabel,
   table,
   className,
 }: {
@@ -78,10 +81,18 @@ export function FilterPanel({
   /** "Filter clients by" */
   title: string;
   filters: FilterDef[];
+  /** other views' filters — one folded group at the end */
+  moreFilters?: FilterDef[];
+  moreLabel?: string;
   table: TableController;
   className?: string;
 }) {
   const { state, actions } = table;
+  const moreGroup = `From other views${moreLabel ? ` (not ${moreLabel})` : ''}`;
+  const filters = useMemo(
+    () => [...viewFilters, ...moreFilters.map(f => ({ ...f, group: moreGroup }))],
+    [viewFilters, moreFilters, moreGroup]
+  );
   const owned = useMemo(() => new Set(filters.map(f => f.key)), [filters]);
   const appliedOwn = useMemo(
     () => Object.fromEntries(Object.entries(state.filters).filter(([k]) => owned.has(k))),
@@ -101,7 +112,8 @@ export function FilterPanel({
   }
 
   const [q, setQ] = useState('');
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  // other views' filters start folded
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set([moreGroup]));
 
   const groups = useMemo(() => {
     const out = new Map<string, FilterDef[]>();
@@ -195,7 +207,8 @@ export function FilterPanel({
                 <ChevronDown
                   className={cn('size-3.5 transition-transform', isCollapsed && '-rotate-90')}
                 />
-                {group}
+                <span className={cn('size-2.5 rounded-full', filterTone(group).dot)} aria-hidden />
+                <span className={filterTone(group).text}>{group}</span>
                 {on > 0 && (
                   <span className="ml-auto rounded-full bg-primary/10 px-1.5 text-[12px] font-medium text-primary">
                     {on}

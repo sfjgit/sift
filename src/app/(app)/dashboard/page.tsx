@@ -44,6 +44,10 @@ import { reportsApi } from '@/lib/api/endpoints';
 import { fmtNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { useUi } from '@/stores/ui';
+import { useIsPhone } from '@/hooks/useMediaQuery';
+import { TodayBoard, useMyWork } from '@/features/dashboard/TodayBoard';
+import { WorkspaceBoard } from '@/features/workspace/WorkspaceBoard';
+import { DashboardTabs, useDashboardTab } from '@/features/dashboard/DashboardTabs';
 import type { TrendInterval } from '@/types/reports';
 
 type Range = '7d' | '30d' | '90d' | '12m';
@@ -84,6 +88,10 @@ export default function DashboardPage() {
   const { can } = usePermissions();
   const { openClientDialog, openSpocDialog } = useUi();
   const [range, setRange] = useState<Range>('30d');
+  const phone = useIsPhone();
+  const [tab, setTab] = useDashboardTab();
+  const work = useMyWork();
+  const dueNow = work.lanes.overdue.length + work.lanes.today.length;
   const r = RANGES[range];
   const from = useMemo(() => format(r.from(), 'yyyy-MM-dd'), [r]);
   // every widget here comes from /reports/*, which needs reports.read too
@@ -131,7 +139,7 @@ export default function DashboardPage() {
   });
   const activity = useQuery({
     queryKey: ['reports', 'activities', 'dashboard'],
-    queryFn: () => reportsApi.activities({ limit: 12 }),
+    queryFn: () => reportsApi.activities({ limit: 40 }),
     enabled: canClients,
   });
 
@@ -177,7 +185,7 @@ export default function DashboardPage() {
   const rowBody = 'min-h-0 flex-1 overflow-y-auto p-3';
 
   return (
-    <div className="flex flex-col gap-3 xl:h-[calc(100svh-var(--topbar-h,3.5rem)-1.5rem)]">
+    <div className="flex flex-col gap-3 md:h-[calc(100svh-var(--topbar-h,3.5rem)-1.5rem)]">
       <PageHeader
         title={
           <>
@@ -216,7 +224,22 @@ export default function DashboardPage() {
         }
       />
 
-      {!canClients && !canSpocs && (
+      {/* the workspace: one tab at a time, each one screen */}
+      <DashboardTabs
+        tab={tab}
+        onTab={setTab}
+        counts={{ today: dueNow }}
+        show={{
+          overview: canClients || canSpocs,
+          pipeline: canClients || canSpocs,
+          activity: canClients,
+        }}
+      />
+
+      {tab === 'workspace' && <WorkspaceBoard />}
+      {tab === 'today' && <TodayBoard phone={phone} />}
+
+      {tab !== 'today' && tab !== 'workspace' && !canClients && !canSpocs && (
         <EmptyState
           icon={Sparkles}
           title="Your workspace is ready"
@@ -230,7 +253,7 @@ export default function DashboardPage() {
       )}
 
       {/* KPIs */}
-      {(canClients || canSpocs) && (
+      {tab === 'overview' && (canClients || canSpocs) && (
         <div
           className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6"
           {...tourTarget('dashboard-kpis')}
@@ -305,8 +328,8 @@ export default function DashboardPage() {
       )}
 
       {/* growth · data quality */}
-      {(canClients || canSpocs) && (
-        <div className="grid gap-3 xl:min-h-[300px] xl:flex-1 xl:grid-cols-12">
+      {tab === 'overview' && (canClients || canSpocs) && (
+        <div className="grid min-h-0 gap-3 md:flex-1 xl:grid-cols-12">
           <Panel
             title="Growth"
             description={`New records, ${r.hint}`}
@@ -440,13 +463,12 @@ export default function DashboardPage() {
               )}
             </Panel>
           )}
-
         </div>
       )}
 
-      {/* pipeline · handlers · company size · activity */}
-      {(canClients || canSpocs) && (
-        <div className="grid gap-3 md:grid-cols-2 xl:min-h-[300px] xl:flex-[1.15] xl:grid-cols-4">
+      {/* pipeline · handlers · company size */}
+      {tab === 'pipeline' && (canClients || canSpocs) && (
+        <div className="grid min-h-0 gap-3 md:flex-1 md:grid-cols-2 xl:grid-cols-3">
           {canSpocs && (
             <Panel
               title="Pipeline by sales status"
@@ -504,23 +526,24 @@ export default function DashboardPage() {
               />
             </Panel>
           )}
-          {canClients && (
-            <Panel
-              title="Recent activity"
-              description="Across the clients you can see"
-              {...tourTarget('dashboard-activity')}
-              className={rowPanel}
-              bodyClassName={rowBody}
-            >
-              <ActivityTimeline
-                items={activity.data?.data}
-                loading={activity.isLoading}
-                showClient
-                compact
-              />
-            </Panel>
-          )}
         </div>
+      )}
+
+      {tab === 'activity' && canClients && (
+        <Panel
+          title="Recent activity"
+          description="Across the clients you can see — newest first"
+          {...tourTarget('dashboard-activity')}
+          className={cn(rowPanel, 'md:flex-1')}
+          bodyClassName={rowBody}
+        >
+          <ActivityTimeline
+            items={activity.data?.data}
+            loading={activity.isLoading}
+            showClient
+            compact
+          />
+        </Panel>
       )}
     </div>
   );
