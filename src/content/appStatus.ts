@@ -45,7 +45,7 @@ export interface ChangelogEntry {
   inProgress?: string[];
 }
 
-export const LAST_UPDATED = '2026-11-19';
+export const LAST_UPDATED = '2026-11-25';
 
 // ── features by area ─────────────────────────────────────────────────────────
 
@@ -1033,6 +1033,16 @@ export const CASPA_PARITY: { page: string; source: string; rows: ParityRow[] }[]
 
 export const PENDING: PendingItem[] = [
   {
+    title: 'Calendar & scheduler: month / week / agenda, reminders, streak heatmap (any work logged = a streak day), in-app pop-ups, email templates (reminder before, morning digest, weekly summary, overdue nudge)',
+    waitsOn: 'dev',
+    note: 'Next after the workspace (25 Nov). Automatic email timers are OFF by the user’s choice (Google Cloud cost) — emails on demand only until a scheduler is agreed.',
+  },
+  {
+    title: 'SPOC page: contact list (+ more numbers, mark wrong, add) and a Merge button for super admins',
+    waitsOn: 'dev',
+    note: 'API ready (25 Nov): GET/POST /api/spocs/:id/contacts, PATCH /api/spocs/contacts/:contactId, POST /api/spocs/:id/merge; GET /api/spocs/:id returns contacts.',
+  },
+  {
     title: 'Apply migration 20261119100000_meeting_details (MeetingDetail + MeetingFile) to the database',
     waitsOn: 'user',
     note: 'cd crm-core-service && npx prisma migrate deploy — additive only; the full meeting form needs it.',
@@ -1096,6 +1106,46 @@ export const PENDING: PendingItem[] = [
 // ── changelog, newest first ──────────────────────────────────────────────────
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    date: '2026-11-25',
+    items: [
+      'SPOC contact list: every email, phone and LinkedIn of a person is kept as its own row — status (good / risky / wrong), where it came from, the client it was found at. No more phone 1/2/3 limit or numbers hidden in notes; an overwritten value stays in the list (kept by the database, whatever screen, engine or import saves it). The SPOC’s main email / phone are unchanged for every screen and the phone app.',
+      'Mark a number or email wrong: it stays in the list as wrong, the next working one becomes main, the SPOC stays active.',
+      'Merge two SPOCs (super admin): the same person twice at one client → one SPOC; notes, tasks, timeline, handler history, outreach, runs and contacts move over; the other row is kept inactive.',
+      'One SPOC matching rule for engines and imports: same email → same mobile (with the same name) → same name only when no different email. Designation is never proof. Engines now add a different email / phone / LinkedIn to the contact list instead of only reporting it.',
+      'Clients list per line of business: each view (All / CSR / B2B / B2G / B2I) shows only its own columns — on the table and in the column bar (B2I has no CSR or company-money columns; its attachments are NIRF, IQAC, annual, placement and disclosure reports). The first column, its band, the page title and the search box name the record the view’s way: Institution, Company, Government body; “All clients” tags each name (University, College, Company, Ministry …).',
+      'B2I columns: institution type, NAAC grade, UGC status, recognised by (AICTE / UGC / AISHE), affiliating university, founded, AISHE code, AICTE id, programmes, levels, cluster, urban / rural, women’s, minority — type and NAAC filter from the heading, NAAC and founded sort.',
+      'Two column defaults per view: Standard (ours) and My default (yours — “Save as my default” in the column bar; it follows you to any computer). Switching view opens your default for it, else ours. Everyone’s columns reset once to the new Standard.',
+      'Columns / Hide columns button in the toolbar (the one on the table’s right edge stays). The table is the boss: opening the column bar or stats no longer squeezes it — it keeps a full screen’s height, and scrolling inside it first brings it up under the top bar, rows then scroll under the sticky headings.',
+      'Filters per line of business too: each view offers only its own filters (B2I: institution type, NAAC — no CSR / company / government filters). Other views’ filters and columns are not gone — folded under “From other views” in the filter sheet, the filter panel and the column bar, for the odd time one is needed (a company that also does CSR …); an active one still shows as a chip.',
+      'Filter sheet on one screen: every filter is a small cell with its name and what is picked (“Any” when nothing); click it for its search / multi-select / dates in a dropdown. No more long scrolling through open lists.',
+      'Filter sheet: each group has its own strong colour and icon (solid header, tinted box, coloured cells — picked ones darker), the side panel the same colours; a “Find a filter” box at the top narrows the sheet to the matching filters (name, group or hint), also those from other views.',
+      'Dashboard is a workspace with tabs — Today (my overdue / today / next-7-days tasks, calls and meetings across all clients, ✓ to close, recently done) · Overview (figures, growth, data quality) · Pipeline (sales status, handlers, company size) · Activity. Each tab is one screen (lists scroll inside), the tab is in the link and remembered; Today shows a red count of what is due. Phone: the tab bar sticks and swipes, Today’s lanes are a switch.',
+      'Sidebar regrouped: Dashboard on its own; every group folds (Accounts · Sales flow · Insights · People & access · Setup · Data & health · Help), remembered per computer, the group of the open page opens itself; each group has its own coloured badge and its pages hang from a line in that colour.',
+      'Disha — the in-app guide: an animated character bottom-left on every page. This page (what it is for, do / don’t, 🔊 Tell me, ✨ Show me = the page tour with Disha reading each step aloud), Onboard me (a path through the main pages, ticked as tours finish), My work (spoken summary of overdue / today / this week), Ask (how-to and KT questions answered by the AI from the help center and a CRM knowledge sheet, with steps, don’ts and page links). Voice is the browser’s own (free); sound on / off remembered.',
+      'AI limits for Disha: its own usage mode GUIDE — 15 questions a day, 60 a week, 200 a month per person by default, editable per role (Admin › AI assistant › Quotas now has Disha / day · week · month) and per person; the monthly AI budget applies; at a limit or with AI off Disha answers from the help center for free.',
+      'Workspace (Dashboard’s first tab): boards of resizable panes — Clients, SPOCs, Activity, Client details, SPOC details (every number / email), Compare SPOCs (up to 4 side by side), My tasks, Notes (scratch pad + note on the picked client), AI helper. Panes share one selection (pick a client → details, SPOCs and activity follow); a click never leaves the board — right-click → Open page. Edit layout: drag a pane onto another to swap, change what it shows, split, remove, add / remove columns; several boards as tabs (rename by double-click). Saved per person on the server; phone shows one pane at a time.',
+      'Workspace “Page” panes: any screen of the app inside a pane with all its features — Clients and SPOCs as the full tables (views, filters, columns, templates, header filters, bulk actions), Approvals, Outreach, Pipeline runs, Reports, AI Canvas, Map, Org chart, and the picked client’s / SPOC’s full page. New starter board “Full pages” (Clients | SPOCs). Inside a pane the app shows just the page (no sidebar / top bar / Disha). The Clients page itself is unchanged.',
+      'Disha can be dragged anywhere (remembered), opens beside where she stands, and can be tucked into a slim tab at the left edge (Hide, or right-click her).',
+      'Handovers: deactivating someone who still holds work tells their team lead, manager and the admins (bell + email) and offers “Reassign now”. Admin › People & access › Handovers lists who left with work (and, apart, CASPA accounts without a login) — hand all or the ticked clients / SPOCs / open tasks to one person, repeat to split. History stays: the old person’s notes and calls keep their name, the timeline shows an amber “Handed over from A to B” line, the receiver is told (bell + email). Dashboard banner for leads / admins while work waits.',
+      'Handover window v2: full-screen table, one row per client (kind, BU, their part, others on it, their SPOCs / all, open tasks, last activity, goes to); expand a client for its SPOCs (designation, email, phone, sales status, last worked), open tasks and recent activity. Tick → “Give selected to” a person → the plan shows per row in that person’s colour; repeat to split; “Hand over” moves each part to its person. A slim amber strip on every page while people who left still hold work (until it is empty).',
+      'Handover window v3, self-guided: a guide line (① tick what to move → ② give it to a person → ③ hand over) says what to do next; three parts — ① clients, ② the clicked client’s SPOCs (table), ③ its open tasks + recent activity — side by side on big screens, clients | tabs on laptops, sliding one after another on phones (Back / Next). The first client opens by itself; nothing to expand. Practice data: “DEMO Practice Leaver” with 4 DEMO clients, 11 SPOCs, 8 tasks (src/scripts/demoHandover.ts; --remove deletes it).',
+      'Handover window v4 (28 Nov), four guided steps: ① who receives — their card (role, team lead, clients / SPOCs / pending works they hold, clients they already share, can receive or why not); ② the person’s clients as a table with a status each — To transfer · Already with them (only the SPOCs and works move) · Transferred → X on date with Reverse · SPOCs only; ③ only the person’s own SPOCs (table, one handler each); ④ review: what moves, the pending works that follow on their own (open / in progress / overdue / meetings — never picked by hand), what stays as history, and which records change. Every transfer is recorded; Reverse puts a client back with its SPOCs and unfinished works. One set of work states everywhere (Open · In progress · Overdue · Done). Phone: steps as numbers, a one-line summary, tables scroll sideways.',
+      'Phones: the top bar no longer widens pages (phone pages were 554px wide and shown zoomed out) — every page fits the phone again.',
+      'Assignment emails: assigning clients or SPOCs now also emails the person (at the moment of the action — no timers). Role “Operations Executive” (every permission, company-wide) for Varsh.',
+      'Recovered the 18 B2B SPOCs the 21 Nov CASPA import had skipped (CASPA kept them on duplicate company ids): 16 added to DMart (Avenue Supermarts), L&T Technology Services and NLC India; 2 were already there and were completed, not duplicated.',
+      'B2I imported from CASPA (25 Nov): institution add-on (type, affiliating university, AISHE, AICTE, UGC, accreditations, NAAC grade …), 2,325 institutes, 14,229 SPOCs from all 16,611 rows (repeats merged, nothing dropped), 6,446 reports (NIRF, IQAC, annual, placement, disclosures). Harishita’s account (CASPA 4287) created.',
+    ],
+    inProgress: ['Web / phone screens for the contact list and the merge button (API ready: GET/POST /api/spocs/:id/contacts, PATCH /api/spocs/contacts/:contactId, POST /api/spocs/:id/merge).',],
+  },
+  {
+    date: '2026-11-24',
+    items: [
+      'Client holds only what every client has. Industry, category, employees, size band, LinkedIn employees and company group moved to Company details (with CIN, ownership, listing, market cap); the latest CSR year / spent moved to the CSR profile. Client page, report and the new-client page show Company details only for companies (and PSUs with a CIN) — a ministry has no empty company rows.',
+      'Flags hasCompany / isCsr / isGovt on every client (kept by the database): sorting by a company or CSR field lists those clients first and stays fast at crores of rows. Service lines are a stored link again, kept by the database from the client’s active SPOCs.',
+      'Client restructure finished: the old CIN / listing / market cap / sub-category / CSR eligible / foundation columns on Client and the unused client–service-line table are removed — the add-ons are the only home (nothing lost: checked first, backup in crm-core-service/data-import/backups/2026-11-24-before-drop-legacy-columns/). Screens and API unchanged.',
+    ],
+  },
   {
     date: '2026-11-23',
     items: [

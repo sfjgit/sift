@@ -1,24 +1,31 @@
 // File: FilterSheet.tsx
 // Path: src/components/data-table/FilterSheet.tsx
 //
-// The filter panel: a wide sheet with one card per filter group in a grid.
-// Short choice lists are pills, longer ones (pick-lists, people) are inline
-// checkbox lists with search. Changes are a draft — nothing touches the table
-// until Apply; Cancel throws the draft away. Values stay "a,b,c" strings.
+// The filter sheet (25 Nov 2026): every filter is one small cell — its name and what is picked ("Any"
+// when nothing) — in a grid per group, so all of them fit on one screen. Clicking a cell opens that
+// filter's picker (search, multi-select, dates …) in a dropdown. Filters of other lines of business
+// sit folded under "From other views". Changes are a draft — nothing touches the table until Apply;
+// Cancel throws the draft away. Values stay "a,b,c" strings.
 
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Building2,
   CalendarDays,
   Check,
+  ChevronDown,
   GitBranch,
+  GraduationCap,
+  HeartHandshake,
+  IndianRupee,
+  Landmark,
   ListFilter,
   MapPin,
   RotateCcw,
   Search,
   SlidersHorizontal,
+  Star,
   Users,
   X,
   type LucideIcon,
@@ -36,6 +43,9 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { Spinner } from '@/components/common/states';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { useChipLabel } from './FilterBar';
+import { filterTone, type FilterTone } from './filterTones';
 import { useLookups, useMasters, useUserOptions } from '@/hooks/queries';
 import { useGeoCities, useGeoCountries, useGeoStates } from '@/hooks/geo';
 import { fmtDate, fullName } from '@/lib/format';
@@ -45,8 +55,14 @@ import type { TableController } from './useTableState';
 
 const GROUP_ICON: Record<string, LucideIcon> = {
   Ownership: Users,
+  'Sales marks': Star,
   Company: Building2,
+  'CSR programmes': HeartHandshake,
+  'Figures (latest FY)': IndianRupee,
   'Pipeline & data': GitBranch,
+  'Search by column': Search,
+  Government: Landmark,
+  Institution: GraduationCap,
   Location: MapPin,
   Dates: CalendarDays,
 };
@@ -552,14 +568,101 @@ function SelectedBar({
 
 // ── sheet ────────────────────────────────────────────────────────────────────
 
+/** what a cell shows as picked */
+function Picked({ def, value, stored }: { def: FilterDef; value: string; stored?: string }) {
+  return <>{useChipLabel(def, value, stored)}</>;
+}
+
+/** one filter: name + picked value; click → its picker in a dropdown */
+function FilterCell({
+  def,
+  value,
+  stored,
+  draft,
+  onChange,
+  focus,
+  tone,
+}: {
+  def: FilterDef;
+  value?: string;
+  stored?: string;
+  draft: Record<string, string>;
+  onChange: Change;
+  focus?: boolean;
+  tone: FilterTone;
+}) {
+  const [open, setOpen] = useState(!!focus);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className={cn(
+            'flex h-12 min-w-0 items-center gap-2 rounded-lg border-[1.5px] px-2.5 text-left shadow-xs transition-colors',
+            value ? tone.on : tone.cell,
+            focus && 'ring-2 ring-primary/40'
+          )}
+          title={def.hint ?? def.label}
+        >
+          <span className="min-w-0 flex-1">
+            <span className={cn('block truncate text-[12px] font-semibold', tone.text)}>
+              {def.label}
+            </span>
+            <span
+              className={cn(
+                'block truncate text-[13px]',
+                value ? 'font-semibold text-foreground' : 'text-muted-foreground/70'
+              )}
+            >
+              {value ? <Picked def={def} value={value} stored={stored} /> : 'Any'}
+            </span>
+          </span>
+          <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-80 space-y-2 p-3">
+        <div className="flex items-center gap-2">
+          <p className="text-[14px] font-semibold">{def.label}</p>
+          {value && (
+            <button
+              type="button"
+              onClick={() => onChange(null)}
+              className="ml-auto text-[12.5px] font-medium text-primary hover:underline"
+            >
+              Clear
+            </button>
+          )}
+        </div>
+        {def.hint && <p className="text-xs text-muted-foreground">{def.hint}</p>}
+        <Control def={def} value={value} stored={stored} draft={draft} onChange={onChange} />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+const CELLS = 'grid grid-cols-[repeat(auto-fill,minmax(13.5rem,1fr))] gap-1.5';
+
+function groupsOf(filters: FilterDef[]) {
+  const out = new Map<string, FilterDef[]>();
+  for (const f of filters)
+    out.set(f.group ?? 'Filters', [...(out.get(f.group ?? 'Filters') ?? []), f]);
+  return [...out.entries()];
+}
+
 export function FilterSheet({
   filters,
+  moreFilters = [],
+  moreLabel,
   table,
   open,
   focusKey,
   onOpenChange,
 }: {
   filters: FilterDef[];
+  /** filters of other views (Clients: other lines of business) — folded, for the odd case they're needed */
+  moreFilters?: FilterDef[];
+  /** "B2I" — what the folded section is not part of */
+  moreLabel?: string;
   table: TableController;
   open: boolean;
   /** filter to highlight (a chip was clicked) */
@@ -594,22 +697,70 @@ export function FilterSheet({
     });
   };
 
-  const groups = useMemo(() => {
-    const out = new Map<string, FilterDef[]>();
-    for (const f of filters)
-      out.set(f.group ?? 'Filters', [...(out.get(f.group ?? 'Filters') ?? []), f]);
-    return [...out.entries()];
-  }, [filters]);
+  // search the filters themselves: name, group or hint
+  const [find, setFind] = useState('');
+  const needle = find.trim().toLowerCase();
+  const hit = useCallback(
+    (f: FilterDef) =>
+      !needle || [f.label, f.group ?? '', f.hint ?? ''].some(t => t.toLowerCase().includes(needle)),
+    [needle]
+  );
+  const groups = useMemo(() => groupsOf(filters.filter(hit)), [filters, hit]);
+  const moreGroups = useMemo(() => groupsOf(moreFilters.filter(hit)), [moreFilters, hit]);
+  const moreHits = moreGroups.reduce((n, [, d]) => n + d.length, 0);
+  const moreOn = moreFilters.filter(f => draft[f.key]).length;
+  const [showMore, setShowMore] = useState(false);
+  const everyFilter = useMemo(() => [...filters, ...moreFilters], [filters, moreFilters]);
 
   const apply = () => {
     // keep keys this sheet doesn't own (status tabs) as they are
-    const owned = new Set(filters.map(f => f.key));
+    const owned = new Set(everyFilter.map(f => f.key));
     const rest = Object.fromEntries(Object.entries(state.filters).filter(([k]) => !owned.has(k)));
     actions.setFilters({ ...rest, ...draft }, labels);
     onOpenChange(false);
   };
 
-  const count = filters.filter(f => draft[f.key]).length;
+  const count = everyFilter.filter(f => draft[f.key]).length;
+
+  const section = (group: string, defs: FilterDef[]) => {
+    const Icon = GROUP_ICON[group] ?? SlidersHorizontal;
+    const on = defs.filter(d => draft[d.key]).length;
+    const tone = filterTone(group);
+    return (
+      <section key={group} className={cn('overflow-hidden rounded-xl border-[1.5px]', tone.box)}>
+        <h3
+          className={cn(
+            'flex items-center gap-2 px-3 py-1.5 text-[13px] font-bold tracking-wide uppercase',
+            tone.head
+          )}
+        >
+          <Icon className="size-4" /> {group}
+          <span className="text-[12px] font-medium tracking-normal normal-case opacity-80">
+            {defs.length} {defs.length === 1 ? 'filter' : 'filters'}
+          </span>
+          {on > 0 && (
+            <span className="ml-auto rounded-full bg-white/90 px-2 text-[12px] font-semibold tracking-normal text-foreground normal-case">
+              {on} on
+            </span>
+          )}
+        </h3>
+        <div className={cn(CELLS, 'p-2.5')}>
+          {defs.map(def => (
+            <FilterCell
+              key={def.key}
+              def={def}
+              value={draft[def.key]}
+              stored={labels[def.key]}
+              draft={draft}
+              onChange={set(def.key)}
+              focus={focusKey === def.key}
+              tone={tone}
+            />
+          ))}
+        </div>
+      </section>
+    );
+  };
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -627,51 +778,68 @@ export function FilterSheet({
           </SheetDescription>
         </SheetHeader>
 
-        <SelectedBar filters={filters} draft={draft} labels={labels} onRemove={k => set(k)(null)} />
+        <SelectedBar
+          filters={everyFilter}
+          draft={draft}
+          labels={labels}
+          onRemove={k => set(k)(null)}
+        />
 
-        <div className="flex-1 overflow-y-auto bg-surface/40 px-6 py-5">
-          <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {groups.map(([group, defs]) => {
-              const Icon = GROUP_ICON[group] ?? SlidersHorizontal;
-              return (
-                <section key={group} className="rounded-xl border bg-card shadow-card">
-                  <header className="flex items-center gap-2.5 border-b px-4 py-3">
-                    <span className="grid size-8 place-items-center rounded-lg bg-muted">
-                      <Icon className="size-4" />
-                    </span>
-                    <h3 className="text-[16px] font-semibold">{group}</h3>
-                    {defs.some(d => draft[d.key]) && (
-                      <span className="ml-auto rounded-full bg-primary/10 px-2 text-[12px] font-medium text-primary">
-                        {defs.filter(d => draft[d.key]).length} on
-                      </span>
-                    )}
-                  </header>
-                  <div className="space-y-5 p-4">
-                    {defs.map(def => (
-                      <div
-                        key={def.key}
-                        className={cn(
-                          'space-y-1.5',
-                          focusKey === def.key &&
-                            '-m-2 rounded-lg bg-primary/5 p-2 ring-1 ring-primary/30'
-                        )}
-                      >
-                        <p className="text-[14px] font-medium">{def.label}</p>
-                        {def.hint && <p className="text-xs text-muted-foreground">{def.hint}</p>}
-                        <Control
-                          def={def}
-                          value={draft[def.key]}
-                          stored={labels[def.key]}
-                          draft={draft}
-                          onChange={set(def.key)}
-                        />
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              );
-            })}
+        <div className="flex-1 space-y-4 overflow-y-auto bg-surface/40 px-6 py-5">
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <input
+              value={find}
+              onChange={e => setFind(e.target.value)}
+              placeholder="Find a filter — e.g. state, NAAC, CSR, added by…"
+              className="h-10 w-full rounded-lg border-[1.5px] bg-card pr-9 pl-9 text-[14px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+              aria-label="Find a filter"
+            />
+            {find && (
+              <button
+                type="button"
+                onClick={() => setFind('')}
+                className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
+                aria-label="Clear the search"
+              >
+                <X className="size-4" />
+              </button>
+            )}
           </div>
+          {groups.map(([group, defs]) => section(group, defs))}
+          {needle && !groups.length && !moreHits && (
+            <p className="py-8 text-center text-[14px] text-muted-foreground">
+              No filter matches “{find}”.
+            </p>
+          )}
+          {moreFilters.length > 0 && (!needle || moreHits > 0) && (
+            <div className="rounded-xl border border-dashed bg-card/60">
+              <button
+                type="button"
+                onClick={() => setShowMore(v => !v)}
+                className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-[13.5px]"
+              >
+                <ChevronDown
+                  className={cn('size-4 transition-transform', !showMore && '-rotate-90')}
+                />
+                <span className="font-semibold">From other views</span>
+                <span className="text-muted-foreground">
+                  · {moreFilters.length} filters not part of {moreLabel ?? 'this view'} — open only
+                  if you need one
+                </span>
+                {moreOn > 0 && (
+                  <span className="ml-auto rounded-full bg-primary/10 px-2 text-[12px] font-medium text-primary">
+                    {moreOn} on
+                  </span>
+                )}
+              </button>
+              {(showMore || moreOn > 0 || (!!needle && moreHits > 0)) && (
+                <div className="space-y-4 border-t px-4 py-3">
+                  {moreGroups.map(([g, d]) => section(g, d))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         <SheetFooter className="flex-row items-center justify-between border-t px-6 py-3">

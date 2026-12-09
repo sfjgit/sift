@@ -80,7 +80,7 @@ import { EmptyState, ErrorState } from '@/components/common/states';
 import { tourTarget } from '@/features/tour/tour.constants';
 import { cn } from '@/lib/utils';
 import type { ListParams, Paginated } from '@/types/api';
-import { ColumnBar, useColumnBar } from './ColumnsMenu';
+import { ColumnBar, ColumnsButton, useColumnBar } from './ColumnsMenu';
 import { MobileCards } from './MobileCards';
 import { useIsPhone } from '@/hooks/useMediaQuery';
 import { downloadRecords, rowsToRecords, type ExportFormat, type ExportSheet } from './exporter';
@@ -146,6 +146,12 @@ export interface DataTableProps<T> {
   /** admins arrange which roles may see which columns (every column, before
    *  the user's own role was applied) */
   columnAccess?: { table: string; columns: DataColumn<T>[] };
+  /** which default columns are in play — "Standard" (defaultColumnOrder) and the user's "My default"
+   *  are kept per key (Clients: the line-of-business view) */
+  columnLayout?: { key: string; label: string };
+  /** filters of other views (Clients: other lines of business) — folded under "From other views" in the
+   *  filter sheet and panel; active ones still show as chips */
+  moreFilters?: FilterDef[];
   /** extra sheets for Export, from the nested data behind the shown columns */
   exportSheets?: (rows: T[], shownColumnIds: string[]) => Promise<ExportSheet[]>;
   /** Enables "export all matching rows" */
@@ -232,6 +238,15 @@ function HeadCell({
   );
 }
 
+/** bottom of the app's sticky top bar (0 when there is none) — where a scrolled-up table stops */
+function stickyTop() {
+  if (typeof document === 'undefined') return 0;
+  const h = document.querySelector('header');
+  return h && getComputedStyle(h).position === 'sticky'
+    ? Math.max(0, h.getBoundingClientRect().bottom)
+    : 0;
+}
+
 export function DataTable<T>({
   id,
   table: controller,
@@ -253,6 +268,8 @@ export function DataTable<T>({
   titleAddon,
   quickToggle,
   columnAccess,
+  columnLayout,
+  moreFilters,
   actions: pageActions,
   moreItems,
   defaultColumnOrder,
@@ -303,6 +320,8 @@ export function DataTable<T>({
   const columnBar = useColumnBar(id);
 
   const barRef = useRef<HTMLDivElement>(null);
+  // what can open above the grid (stats banner, column bar) — it never shrinks the table
+  const panelsRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const topBarRef = useRef<HTMLDivElement>(null);
   const [scrollWidth, setScrollWidth] = useState(0);
@@ -406,6 +425,11 @@ export function DataTable<T>({
   }, [moreToLoad, query.isFetching, loaded, state.page, actions, phone]);
 
   const fits = fit || full;
+  // chips + the Filters button count: also an active filter of another view
+  const chipFilters = useMemo(
+    () => (moreFilters?.length ? [...filters, ...moreFilters] : filters),
+    [filters, moreFilters]
+  );
 
   // fitted tables with a mouse: counts and paging sit in the toolbar
   // (PagingControl) instead of a footer, so the rows get the whole height
@@ -429,7 +453,11 @@ export function DataTable<T>({
       const holder = full ? card.closest('[data-table-full]') : el.closest('main');
       const pad = holder ? parseFloat(getComputedStyle(holder).paddingBottom) || 0 : 0;
       const top = card.getBoundingClientRect().top + (full ? 0 : window.scrollY);
-      setBoxHeight(Math.max(full ? 200 : 360, Math.floor(window.innerHeight - top - pad)));
+      // the table is the boss: with a panel open above it (column bar, stats) it keeps a full screen's
+      // height and the page scrolls — scrolling the grid first brings it up under the top bar
+      const panels = !full && (panelsRef.current?.offsetHeight ?? 0) > 0;
+      const room = panels ? window.innerHeight - stickyTop() - 8 : window.innerHeight - top;
+      setBoxHeight(Math.max(full ? 200 : 360, Math.floor(room - pad)));
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -438,12 +466,30 @@ export function DataTable<T>({
     if (el.firstElementChild) ro.observe(el.firstElementChild);
     ro.observe(document.body);
     if (barRef.current) ro.observe(barRef.current); // chips wrapping to a 2nd line move the grid
+    if (panelsRef.current) ro.observe(panelsRef.current);
     window.addEventListener('resize', measure);
     return () => {
       ro.disconnect();
       window.removeEventListener('resize', measure);
     };
   }, [fits, full, columnBar.open]);
+
+  // scrolling down inside the grid while the table is not yet at the top of the screen scrolls the page
+  // first — the table comes up under the top bar, then its rows scroll under the sticky headers
+  useEffect(() => {
+    const el = gridRef.current;
+    const card = el?.parentElement;
+    if (!el || !card || !fits || full) return;
+    const onWheel = (e: WheelEvent) => {
+      if (e.deltaY <= 0 || e.ctrlKey) return;
+      const gap = card.getBoundingClientRect().top - (stickyTop() + 8);
+      if (gap <= 1) return;
+      e.preventDefault();
+      window.scrollBy({ top: Math.min(e.deltaY, gap) });
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [fits, full]);
 
   // full screen: page behind stops scrolling; Esc leaves unless a menu/dialog is open
   useEffect(() => {
@@ -704,12 +750,13 @@ export function DataTable<T>({
           )}
           {filters.length > 0 && (
             <FilterButton
-              filters={filters}
+              filters={chipFilters}
               table={controller}
               onOpen={() => setFilterSheet({ open: true })}
             />
           )}
           {savedViews && !embedded && <ViewsMenu module={id} controller={controller} />}
+          {!phone && <ColumnsButton open={columnBar.open} onToggle={columnBar.toggle} />}
         </div>
         {/* page extras (SPOCs' quick switch): right side on wide screens, own scrollable row on phones */}
         {toolbar && (
@@ -813,20 +860,23 @@ export function DataTable<T>({
         </div>
       </div>
 
-      {!full && banner}
+      <div ref={panelsRef} className="flex flex-col gap-3 empty:hidden">
+        {!full && banner}
 
-      {columnBar.open && (
-        <div ref={barRef}>
-          <ColumnBar
-            table={table}
-            controller={controller}
-            tableId={id}
-            canSaveTemplate={savedViews && !embedded}
-            onClose={() => columnBar.set(false)}
-            access={columnAccess}
-          />
-        </div>
-      )}
+        {columnBar.open && (
+          <div ref={barRef}>
+            <ColumnBar
+              table={table}
+              controller={controller}
+              tableId={id}
+              canSaveTemplate={savedViews && !embedded}
+              onClose={() => columnBar.set(false)}
+              access={columnAccess}
+              layout={columnLayout}
+            />
+          </div>
+        )}
+      </div>
 
       <div className="flex min-w-0 items-start gap-4">
         {filterPanel && panelOpen && filters.length > 0 && (
@@ -839,6 +889,8 @@ export function DataTable<T>({
               module={id}
               title={filterPanel.title}
               filters={filters}
+              moreFilters={moreFilters}
+              moreLabel={columnLayout?.label}
               table={controller}
               className={cn('min-h-[26rem]', !fits && 'max-h-[calc(100vh-16rem)]')}
             />
@@ -846,13 +898,15 @@ export function DataTable<T>({
         )}
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <FilterChips
-            filters={filters}
+            filters={chipFilters}
             table={controller}
             onOpen={key => setFilterSheet({ open: true, focus: key })}
           />
           {filters.length > 0 && (
             <FilterSheet
               filters={filters}
+              moreFilters={moreFilters}
+              moreLabel={columnLayout?.label}
               table={controller}
               open={filterSheet.open}
               focusKey={filterSheet.focus}

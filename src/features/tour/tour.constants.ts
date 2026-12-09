@@ -32,3 +32,8 @@ export const tourTarget = (key: string) =>
   ({ [TOUR_ATTR]: key }) as Record<typeof TOUR_ATTR, string>;
 
 export const tourSelector = (key: string) => `[${TOUR_ATTR}="${CSS.escape(key)}"]`;
+
+/** fired on window when a tour shows a step: detail { tourId, index, total, title, body } */
+export const TOUR_STEP_EVENT = 'crm:tour-step';
+/** fired on window when a tour ends (completed or skipped) */
+export const TOUR_END_EVENT = 'crm:tour-end';

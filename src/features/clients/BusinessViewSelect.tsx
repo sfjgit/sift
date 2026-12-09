@@ -1,10 +1,11 @@
 // File: BusinessViewSelect.tsx
 // Path: src/features/clients/BusinessViewSelect.tsx
 //
-// Which line of business the clients list is arranged for (23 Nov 2026 — real, no longer "coming soon"):
-//   All clients · CSR (clients with CSR SPOCs) · B2B · B2G · B2I (by business unit)
-// Picking one sets the list filter (business unit / CSR service line) and that business's columns.
-// The filter is a normal list filter — it shows as a chip, stays in the link and saves with views.
+// Which line of business the clients list is arranged for: All clients · CSR · B2B · B2G · B2I.
+// Picking one sets the list filter (business unit / CSR service line) and that view's columns — the
+// user's own "My default" for it when they saved one, else our Standard. What each view shows, and
+// what a record is called in it, lives in businessViews.ts. The filter is a normal list filter — it
+// shows as a chip, stays in the link and saves with templates.
 
 'use client';
 
@@ -17,120 +18,53 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import type { TableController } from '@/components/data-table';
-import { CLIENT_DEFAULT_COLUMNS } from '@/features/clients/columns';
+import { useMyDefault } from '@/components/data-table/useMyDefault';
 import { useMasters } from '@/hooks/queries';
+import {
+  BUSINESS_VIEW_ORDER,
+  BUSINESS_VIEWS,
+  currentBusinessView,
+  type BusinessViewCode,
+} from '@/features/clients/businessViews';
 
-/** each business's own columns */
-const COLUMNS: Record<string, readonly string[]> = {
-  ALL: [
-    ...CLIENT_DEFAULT_COLUMNS.slice(0, 8),
-    'businessUnit',
-    'serviceLines',
-    'spocs',
-    'assignees',
-    'state',
-  ],
-  CSR: CLIENT_DEFAULT_COLUMNS,
-  B2B: [
-    'name',
-    'keyAccount',
-    'groupName',
-    'category',
-    'industry',
-    'cin',
-    'ownership',
-    'serviceLines',
-    'employeeSize',
-    'city',
-    'state',
-    'website',
-    'linkedin',
-    'spocs',
-    'assignees',
-    'revenue',
-    'paidUpCapital',
-  ],
-  B2G: [
-    'name',
-    'keyAccount',
-    'govt_level',
-    'govt_type',
-    'govt_ministry',
-    'govt_department',
-    'govt_skillBody',
-    'govt_sector',
-    'govt_tenderPortal',
-    'govt_priority',
-    'officeEmail',
-    'officePhone',
-    'state',
-    'city',
-    'serviceLines',
-    'spocs',
-    'assignees',
-    'website',
-  ],
-  B2I: [
-    'name',
-    'keyAccount',
-    'category',
-    'industry',
-    'city',
-    'state',
-    'website',
-    'linkedin',
-    'serviceLines',
-    'spocs',
-    'assignees',
-  ],
-};
-
-const HINT: Record<string, string> = {
-  ALL: 'Every line of business',
-  CSR: 'Clients with CSR SPOCs · CSR figures & reports',
-  B2B: 'Business to business · companies',
-  B2G: 'Business to government · ministries, PSUs, missions',
-  B2I: 'Business to institutions · universities, colleges',
-};
-
-export function BusinessViewSelect({
-  table,
-  columnIds,
-}: {
-  table: TableController;
-  columnIds: string[];
-}) {
+/** the view the list is in now, and each view's filter */
+export function useBusinessView(table: TableController) {
   const bus = useMasters('business-units').data ?? [];
   const sls = useMasters('service-lines').data ?? [];
-  const csr = sls.find(s => s.code === 'CSR');
-  const views = [
-    { code: 'ALL', label: 'All clients', filters: {} as Record<string, string> },
-    ...(csr ? [{ code: 'CSR', label: 'CSR', filters: { serviceLineId: csr.id } }] : []),
-    ...['B2B', 'B2G', 'B2I'].flatMap(code => {
-      const bu = bus.find(b => b.code === code);
-      return bu
-        ? [{ code, label: code, filters: { businessUnitId: bu.id } as Record<string, string> }]
-        : [];
-    }),
-  ];
-  const f = table.state.filters;
-  const current =
-    views.find(
-      v =>
-        v.code !== 'ALL' &&
-        Object.entries(v.filters).every(([k, val]) => f[k] === val) &&
-        !(v.code === 'CSR' ? f.businessUnitId : f.serviceLineId)
-    ) ?? views[0]!;
+  const csrLineId = sls.find(s => s.code === 'CSR')?.id;
+  const buIds = Object.fromEntries(
+    (['B2B', 'B2G', 'B2I'] as const).map(c => [c, bus.find(b => b.code === c)?.id])
+  ) as Partial<Record<'B2B' | 'B2G' | 'B2I', string>>;
+  const filtersOf = (code: BusinessViewCode): Record<string, string> | null => {
+    if (code === 'ALL') return {};
+    if (code === 'CSR') return csrLineId ? { serviceLineId: csrLineId } : null;
+    const id = buIds[code];
+    return id ? { businessUnitId: id } : null;
+  };
+  const code = currentBusinessView(table.state.filters as Record<string, string>, {
+    csrLineId,
+    buIds,
+  });
+  return { code, def: BUSINESS_VIEWS[code], filtersOf };
+}
 
-  const pick = (v: (typeof views)[number]) => {
-    const filters = { ...f };
+export function BusinessViewSelect({ table }: { table: TableController }) {
+  const { code: current, filtersOf } = useBusinessView(table);
+  const myDefault = useMyDefault('clients');
+  const views = BUSINESS_VIEW_ORDER.map(c => ({
+    ...BUSINESS_VIEWS[c],
+    filters: filtersOf(c),
+  })).filter(v => v.filters);
+
+  const pick = (code: BusinessViewCode) => {
+    const v = views.find(x => x.code === code);
+    if (!v?.filters) return;
+    const filters = { ...table.state.filters };
     delete filters.businessUnitId;
     delete filters.serviceLineId;
     table.actions.setFilters({ ...filters, ...v.filters }, table.state.filterLabels);
-    const cols = COLUMNS[v.code] ?? COLUMNS.ALL!;
-    table.actions.setColumnVisibility(
-      Object.fromEntries(columnIds.map(id => [id, cols.includes(id)]))
-    );
+    // the view's columns: my own default for it, else ours
+    if (!myDefault.apply(table, myDefault.configFor(code))) table.actions.resetColumns();
   };
 
   return (
@@ -139,9 +73,9 @@ export function BusinessViewSelect({
         <button
           type="button"
           className="group relative inline-flex items-center gap-1 px-1 pb-1 text-[15px] font-bold tracking-wide text-primary"
-          title="Arrange the list for a line of business — its clients and its columns"
+          title="Arrange the list for a line of business — its records and its columns"
         >
-          {current.label}
+          {BUSINESS_VIEWS[current].label}
           <ChevronDown className="size-4 opacity-70 transition-transform group-data-[state=open]:rotate-180" />
           <span
             aria-hidden
@@ -154,15 +88,13 @@ export function BusinessViewSelect({
         {views.map(v => (
           <DropdownMenuItem
             key={v.code}
-            onSelect={() => pick(v)}
+            onSelect={() => pick(v.code)}
             className="flex items-start gap-2"
           >
-            <span className="mt-0.5 w-4">
-              {v.code === current.code && <Check className="size-4" />}
-            </span>
+            <span className="mt-0.5 w-4">{v.code === current && <Check className="size-4" />}</span>
             <span className="flex-1">
               <span className="block font-semibold">{v.label}</span>
-              <span className="block text-xs text-muted-foreground">{HINT[v.code]}</span>
+              <span className="block text-xs text-muted-foreground">{v.hint}</span>
             </span>
           </DropdownMenuItem>
         ))}

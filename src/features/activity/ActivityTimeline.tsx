@@ -69,7 +69,11 @@ const META: Record<ClientActivityType, { icon: LucideIcon; cls: string; verb: st
   SPOC_REJECTED: { icon: XCircle, cls: 'bg-muted text-muted-foreground', verb: 'SPOC rejected' },
   OUTREACH_UPDATED: { icon: Mail, cls: 'bg-info/12 text-info', verb: 'Outreach' },
   CLIENT_ASSIGNED: { icon: ArrowRightLeft, cls: 'bg-info/12 text-info', verb: 'Assigned' },
-  NOTE_UPDATED: { icon: MessageSquareText, cls: 'bg-muted text-muted-foreground', verb: 'Comment edited' },
+  NOTE_UPDATED: {
+    icon: MessageSquareText,
+    cls: 'bg-muted text-muted-foreground',
+    verb: 'Comment edited',
+  },
   TASK_ADDED: { icon: ListTodo, cls: 'bg-primary/10 text-primary', verb: 'Added' },
   TASK_UPDATED: { icon: ListTodo, cls: 'bg-muted text-muted-foreground', verb: 'Updated' },
   TASK_CLOSED: { icon: CheckCircle2, cls: 'bg-success/12 text-success', verb: 'Done' },
@@ -132,6 +136,25 @@ export function ActivityTimeline({
   return (
     <ol className="relative">
       {items.map((a, idx) => {
+        // a handover: a line across — the old owner's work above it, the new owner's below
+        if ((a.meta as { handover?: boolean } | null)?.handover)
+          return (
+            <li
+              key={a.id}
+              className={cn('relative flex items-center gap-2', compact ? 'py-2' : 'py-3')}
+            >
+              <span className="h-px flex-1 bg-[repeating-linear-gradient(90deg,#f59e0b_0_6px,transparent_6px_10px)]" />
+              <span className="flex max-w-[80%] items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-[12.5px] font-medium text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
+                <ArrowRightLeft className="size-3.5 shrink-0" />
+                <span className="truncate">{a.summary}</span>
+                <span className="shrink-0 font-normal opacity-75">
+                  · {fmtRelative(a.createdAt)}
+                  {a.actor && ` · by ${fullName(a.actor)}`}
+                </span>
+              </span>
+              <span className="h-px flex-1 bg-[repeating-linear-gradient(90deg,#f59e0b_0_6px,transparent_6px_10px)]" />
+            </li>
+          );
         const m = META[a.type] ?? META.CLIENT_UPDATED;
         const Icon = iconOf(a, m.icon);
         return (

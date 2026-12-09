@@ -96,8 +96,9 @@ export function useEdgeReveal<T extends HTMLElement>(edge: 'left' | 'top', enabl
       const el = ref.current;
       if (!el) return false;
       return (
-        // a menu/popover trigger in the bar is open
-        !!el.querySelector('[aria-expanded="true"]') ||
+        // a menu/popover trigger in the bar is open (only real pop-up triggers — the sidebar's own
+        // folding groups also say aria-expanded and must not keep the bar out)
+        !!el.querySelector('[aria-haspopup][aria-expanded="true"]') ||
         // keyboard focus is inside while the user is still on the keyboard
         // (mouse clicks don't match :focus-visible; moving the mouse away after
         // e.g. Esc-closing a menu hands control back to the mouse)
@@ -189,7 +190,11 @@ export function useEdgeReveal<T extends HTMLElement>(edge: 'left' | 'top', enabl
       if (e.key !== 'Escape' || !shownRef.current) return;
       const el = ref.current;
       if (!el || !el.contains(document.activeElement)) return;
-      if (el.querySelector('[aria-expanded="true"]') || document.querySelector(OPEN_OVERLAY)) return;
+      if (
+        el.querySelector('[aria-haspopup][aria-expanded="true"]') ||
+        document.querySelector(OPEN_OVERLAY)
+      )
+        return;
       clearHide();
       hide();
     };

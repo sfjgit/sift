@@ -160,7 +160,8 @@ export type LookupType =
   | 'REVENUE_BAND'
   // client add-ons (23 Nov 2026)
   | 'CSR_ROLE'
-  | 'GOVT_ORG_TYPE';
+  | 'GOVT_ORG_TYPE'
+  | 'INSTITUTE_TYPE';
 
 export interface Lookup {
   id: string;

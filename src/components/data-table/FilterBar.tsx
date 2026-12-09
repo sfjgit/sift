@@ -171,7 +171,7 @@ function TextFilter({
 }
 
 /** Resolves a chip's display value without extra requests when possible. */
-function useChipLabel(def: FilterDef, value: string, stored?: string) {
+export function useChipLabel(def: FilterDef, value: string, stored?: string) {
   const lookups = useLookups(def.type === 'lookup' ? def.lookupType : undefined, {
     enabled: def.type === 'lookup',
   });

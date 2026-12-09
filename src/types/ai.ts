@@ -5,7 +5,7 @@
 // src/services/ai/* and src/config/queryRegistry.ts on the backend).
 
 export type AiMode = 'OFF' | 'COMMAND' | 'CANVAS';
-export type AiUsageMode = 'COMMAND' | 'CANVAS' | 'EXPORT';
+export type AiUsageMode = 'COMMAND' | 'CANVAS' | 'EXPORT' | 'GUIDE';
 export type AiQuotaPeriod = 'DAY' | 'WEEK' | 'MONTH';
 
 export interface AiQuota {
@@ -23,7 +23,13 @@ export interface AiMe {
   active: { command: boolean; canvas: boolean };
   preference: AiMode;
   reason?: 'kill_switch' | 'org_off' | 'no_permission' | 'user_off';
-  can: { export: boolean; saveTemplate: boolean; shareTemplate: boolean; manage: boolean; viewUsage: boolean };
+  can: {
+    export: boolean;
+    saveTemplate: boolean;
+    shareTemplate: boolean;
+    manage: boolean;
+    viewUsage: boolean;
+  };
   quota: { command: AiQuota | null; canvas: AiQuota | null; export: AiQuota | null };
   /** set when the month's budget is used up — templates only */
   basicMode: string | null;
@@ -33,7 +39,14 @@ export interface AiMe {
 }
 
 export type AiCommandResult = (
-  | { type: 'navigate'; url: string; summary: string; spoken?: string; matched: { label: string; kind: string }[]; note?: string }
+  | {
+      type: 'navigate';
+      url: string;
+      summary: string;
+      spoken?: string;
+      matched: { label: string; kind: string }[];
+      note?: string;
+    }
   | { type: 'search'; q: string; message?: string }
   | { type: 'clarify'; message: string }
   | { type: 'rejected'; message: string; suggestion?: { label: string; url: string } }
@@ -60,7 +73,12 @@ export type AiQueryResult =
       series: { key: string; label: string }[];
       points: ({ label: string } & Record<string, number | string>)[];
     }
-  | { kind: 'rows'; columns: AiColumn[]; rows: Record<string, string | number | null>[]; total: number }
+  | {
+      kind: 'rows';
+      columns: AiColumn[];
+      rows: Record<string, string | number | null>[];
+      total: number;
+    }
   | { kind: 'tree'; root: import('@/features/org/types').OrgNode; total: number };
 
 export interface AiSpecBlock {
@@ -83,7 +101,12 @@ export interface AiRenderedBlock extends AiSpecBlock {
 }
 
 export type AiCanvasResult = (
-  | { type: 'canvas'; spec: AiCanvasSpec; blocks: AiRenderedBlock[]; matched?: { label: string; kind: string }[] }
+  | {
+      type: 'canvas';
+      spec: AiCanvasSpec;
+      blocks: AiRenderedBlock[];
+      matched?: { label: string; kind: string }[];
+    }
   | { type: 'clarify'; message: string }
   | { type: 'rejected'; message: string }
   | { type: 'error'; message: string }
@@ -91,7 +114,15 @@ export type AiCanvasResult = (
 
 // ── threads (saved conversations) ────────────────────────────────────────────
 
-export type AiTurnKind = 'canvas' | 'clarify' | 'rejected' | 'error' | 'explain' | 'edit' | 'new' | 'action';
+export type AiTurnKind =
+  | 'canvas'
+  | 'clarify'
+  | 'rejected'
+  | 'error'
+  | 'explain'
+  | 'edit'
+  | 'new'
+  | 'action';
 
 /** an action the assistant proposes; it runs only when the person confirms */
 export interface AiActionProposal {

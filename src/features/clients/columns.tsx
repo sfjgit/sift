@@ -19,6 +19,7 @@ import type { LookupRef } from '@/types/api';
 import type { ClientCoverage, ClientEntityType, ClientListItem } from '@/types/crm';
 import { ClientKeyStar, CsrEligibleToggle, ProjectTags } from '@/features/marks/SalesMarks';
 import { clientsApi } from '@/lib/api/endpoints';
+import { clientKind } from '@/features/clients/businessViews';
 
 const OWNERSHIP_LABEL: Record<string, string> = {
   PRIVATE: 'Private',
@@ -536,6 +537,22 @@ export const clientFilters: FilterDef[] = [
     multi: true,
     group: 'Government',
   },
+  {
+    key: 'instituteTypeId',
+    label: 'Institution type',
+    type: 'lookup',
+    lookupType: 'INSTITUTE_TYPE',
+    multi: true,
+    group: 'Institution',
+  },
+  {
+    key: 'naacGrade',
+    label: 'NAAC grade',
+    type: 'select',
+    multi: true,
+    group: 'Institution',
+    options: ['A++', 'A+', 'A', 'B++', 'B+', 'B', 'C', 'D'].map(g => ({ value: g, label: g })),
+  },
 
   // ── latest-FY money ranges (₹ crore) and employees — set from the column headings
   ...(
@@ -593,7 +610,7 @@ export const clientFilterKeys = clientFilters.map(f => f.key);
 // chips, and that layout is kept per user. No CSR / B2B switch.
 
 /** bump with every change to the defaults below — everyone's columns reset once */
-export const CLIENT_LAYOUT_VERSION = 4;
+export const CLIENT_LAYOUT_VERSION = 5;
 
 export const CLIENT_DEFAULT_COLUMNS = [
   'name',
@@ -633,7 +650,8 @@ export const DOC_HEADER: Record<string, string> = {
   CSR_ACTION_PLAN: 'CSR Annual Action Plan',
 };
 
-// the coloured bands over the headers (CASPA style)
+// the coloured bands over the headers (CASPA style). Each line-of-business view shows only its own
+// groups (businessViews.ts) — "Client" is the core every client has; the rest are the add-ons.
 const GROUPS: { label: string; tone: GroupTone; test: (id: string) => boolean }[] = [
   {
     label: 'Client',
@@ -642,27 +660,61 @@ const GROUPS: { label: string; tone: GroupTone; test: (id: string) => boolean }[
       [
         'name',
         'keyAccount',
-        'csrEligible',
         'projects',
-        'category',
-        'csrFy',
-        'csrSpent',
-        'industry',
         'shortName',
         'entityType',
         'status',
-        'cin',
         'businessUnit',
         'serviceLines',
         'assignees',
-        'groupName',
-        'ownership',
-        'csrRole',
         'officeEmail',
         'officePhone',
       ].includes(id),
   },
+  {
+    label: 'Company',
+    tone: 'blue',
+    test: id =>
+      [
+        'industry',
+        'category',
+        'cin',
+        'groupName',
+        'ownership',
+        'employeeSize',
+        'employeeCount',
+      ].includes(id),
+  },
+  {
+    label: 'CSR',
+    tone: 'rose',
+    test: id =>
+      [
+        'csrEligible',
+        'csrFy',
+        'csrSpent',
+        'csrRole',
+        'programs',
+        'csrObligation',
+        'csrBudget',
+        'csrUnspent',
+      ].includes(id),
+  },
+  {
+    label: 'Company financials',
+    tone: 'rose',
+    test: id =>
+      [
+        'figureYears',
+        'paidUpCapital',
+        'authorisedCapital',
+        'revenue',
+        'netProfit',
+        'netWorth',
+      ].includes(id),
+  },
   { label: 'Government', tone: 'amber', test: id => id.startsWith('govt_') },
+  { label: 'Institution', tone: 'green', test: id => id.startsWith('inst_') },
   {
     label: 'Demographics',
     tone: 'green',
@@ -677,28 +729,9 @@ const GROUPS: { label: string; tone: GroupTone; test: (id: string) => boolean }[
         'state',
         'country',
         'branches',
-        'employeeSize',
-        'employeeCount',
       ].includes(id),
   },
   { label: 'Attachments', tone: 'violet', test: id => id.startsWith('doc_') || id === 'reports' },
-  {
-    label: 'CSR financials',
-    tone: 'rose',
-    test: id =>
-      [
-        'programs',
-        'figureYears',
-        'paidUpCapital',
-        'authorisedCapital',
-        'csrObligation',
-        'csrBudget',
-        'csrUnspent',
-        'revenue',
-        'netProfit',
-        'netWorth',
-      ].includes(id),
-  },
   {
     label: 'Pipeline & engagement',
     tone: 'amber',
@@ -719,11 +752,17 @@ const GROUPS: { label: string; tone: GroupTone; test: (id: string) => boolean }[
   { label: 'Record', tone: 'slate', test: () => true },
 ];
 
-/** columns hidden unless in the default list (locked ones always show), with their band */
+/** the band (group) a column belongs to */
+export const columnGroupOf = (id: string) => GROUPS.find(x => x.test(id))!.label;
+
+/** columns hidden unless in the default list (locked ones always show), with their band;
+ *  `clientLabel` names the core band after the view ("Institution", "Company" …) */
 export const withDefaultColumns = (
-  cols: DataColumn<ClientListItem>[]
-): DataColumn<ClientListItem>[] =>
-  cols.map(c => {
+  cols: DataColumn<ClientListItem>[],
+  opts: { defaults?: readonly string[]; clientLabel?: string } = {}
+): DataColumn<ClientListItem>[] => {
+  const defaults = opts.defaults ?? CLIENT_DEFAULT_COLUMNS;
+  return cols.map(c => {
     const id = c.id ?? '';
     if (id === '__actions') return c;
     const g = GROUPS.find(x => x.test(id))!;
@@ -731,12 +770,13 @@ export const withDefaultColumns = (
       ...c,
       meta: {
         ...c.meta,
-        group: g.label,
+        group: g.label === 'Client' && opts.clientLabel ? opts.clientLabel : g.label,
         groupTone: g.tone,
-        ...(!c.meta?.locked && { defaultHidden: !CLIENT_DEFAULT_COLUMNS.includes(id) }),
+        ...(!c.meta?.locked && { defaultHidden: !defaults.includes(id) }),
       },
     };
   });
+};
 
 // ── cells ────────────────────────────────────────────────────────────────────
 
@@ -774,6 +814,10 @@ export interface ClientColumnContext {
   canEdit?: boolean;
   /** PROJECT ids → labels (exports) */
   projectLabels?: (ids: string[]) => string[];
+  /** what one record is called in this view — the first column's heading ("Institution", "Company" …) */
+  noun?: string;
+  /** "All clients": a small tag after each name (University / College / Company / Ministry …) */
+  showKind?: boolean;
 }
 
 export const clientColumns = ({
@@ -784,13 +828,15 @@ export const clientColumns = ({
   documentTypes = [],
   canEdit = false,
   projectLabels = ids => ids,
+  noun = 'Client',
+  showKind = false,
 }: ClientColumnContext): DataColumn<ClientListItem>[] => [
   {
     id: 'name',
     accessorKey: 'name',
-    header: 'Client',
+    header: noun,
     meta: {
-      label: 'Client',
+      label: noun,
       sortKey: 'name',
       locked: true,
       headerFilter: { type: 'text', key: 'name' },
@@ -806,6 +852,11 @@ export const clientColumns = ({
           >
             {c.name}
           </Link>
+          {showKind && (
+            <span className="shrink-0 rounded bg-muted px-1.5 py-px text-[11px] font-medium text-muted-foreground">
+              {clientKind(c)}
+            </span>
+          )}
         </div>
       );
     },
@@ -1157,6 +1208,129 @@ export const clientColumns = ({
     cell: ({ row }) =>
       text(row.original.govt?.priority && PRIORITY_LABEL[row.original.govt.priority]),
   },
+  // ── institution (B2I) ──
+  {
+    id: 'inst_type',
+    accessorFn: c => c.institution?.instituteType?.label ?? '',
+    header: 'Type',
+    meta: {
+      label: 'Institution type',
+      headerFilter: { type: 'values', key: 'instituteTypeId', facet: 'instituteTypeId' },
+    },
+    cell: ({ row }) => {
+      const i = row.original.institution;
+      return i?.instituteType ? (
+        <span className="truncate" title={i.typeDetail ?? undefined}>
+          {i.instituteType.label}
+        </span>
+      ) : (
+        <Dash />
+      );
+    },
+  },
+  {
+    id: 'inst_naac',
+    accessorFn: c => c.institution?.naacGrade ?? '',
+    header: 'NAAC',
+    meta: {
+      label: 'NAAC grade',
+      width: 80,
+      sortKey: 'naacGrade',
+      headerFilter: { type: 'values', key: 'naacGrade', facet: 'naacGrade' },
+    },
+    cell: ({ row }) =>
+      row.original.institution?.naacGrade ? (
+        <span className="rounded bg-emerald-50 px-1.5 py-px text-[12.5px] font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+          {row.original.institution.naacGrade}
+        </span>
+      ) : (
+        <Dash />
+      ),
+  },
+  {
+    id: 'inst_ugc',
+    accessorFn: c => c.institution?.ugcStatus ?? '',
+    header: 'UGC status',
+    meta: { label: 'UGC status (2(f) / 12(B))' },
+    cell: ({ row }) => text(row.original.institution?.ugcStatus),
+  },
+  {
+    id: 'inst_accreditations',
+    accessorFn: c => (c.institution?.accreditations ?? []).join(', '),
+    header: 'Recognised by',
+    meta: { label: 'Recognised by (AICTE / UGC / AISHE)' },
+    cell: ({ row }) => text((row.original.institution?.accreditations ?? []).join(', ')),
+  },
+  {
+    id: 'inst_university',
+    accessorFn: c => c.institution?.affiliatingUniversity ?? '',
+    header: 'Affiliating university',
+    meta: { label: 'Affiliating university' },
+    cell: ({ row }) => text(row.original.institution?.affiliatingUniversity),
+  },
+  {
+    id: 'inst_year',
+    accessorFn: c => c.institution?.yearFounded ?? '',
+    header: 'Founded',
+    meta: { label: 'Year founded', width: 90, sortKey: 'yearFounded' },
+    cell: ({ row }) => text(row.original.institution?.yearFounded),
+  },
+  {
+    id: 'inst_aishe',
+    accessorFn: c => c.institution?.aisheCode ?? '',
+    header: 'AISHE code',
+    meta: { label: 'AISHE code' },
+    cell: ({ row }) => text(row.original.institution?.aisheCode),
+  },
+  {
+    id: 'inst_aicte',
+    accessorFn: c => c.institution?.aicteId ?? '',
+    header: 'AICTE id',
+    meta: { label: 'AICTE id' },
+    cell: ({ row }) => text(row.original.institution?.aicteId),
+  },
+  {
+    id: 'inst_programmes',
+    accessorFn: c => c.institution?.programmes ?? '',
+    header: 'Programmes',
+    meta: { label: 'Programmes' },
+    cell: ({ row }) => text(row.original.institution?.programmes),
+  },
+  {
+    id: 'inst_levels',
+    accessorFn: c => c.institution?.levels ?? '',
+    header: 'Levels',
+    meta: { label: 'Levels (UG / PG / PhD …)' },
+    cell: ({ row }) => text(row.original.institution?.levels),
+  },
+  {
+    id: 'inst_cluster',
+    accessorFn: c => c.institution?.cluster ?? '',
+    header: 'Cluster',
+    meta: { label: 'Sales cluster' },
+    cell: ({ row }) => text(row.original.institution?.cluster?.replace('_', ' ')),
+  },
+  {
+    id: 'inst_setting',
+    accessorFn: c => c.institution?.setting ?? '',
+    header: 'Urban / rural',
+    meta: { label: 'Urban / rural' },
+    cell: ({ row }) => text(row.original.institution?.setting),
+  },
+  {
+    id: 'inst_women',
+    accessorFn: c => (c.institution?.forWomen ? 'Yes' : ''),
+    header: "Women's",
+    meta: { label: "Women's institution" },
+    cell: ({ row }) => text(row.original.institution?.forWomen ? 'Yes' : null),
+  },
+  {
+    id: 'inst_minority',
+    accessorFn: c => (c.institution?.isMinority ? 'Yes' : ''),
+    header: 'Minority',
+    meta: { label: 'Minority institution' },
+    cell: ({ row }) => text(row.original.institution?.isMinority ? 'Yes' : null),
+  },
   {
     id: 'cin',
     accessorKey: 'cin',
@@ -1367,7 +1541,15 @@ export const clientColumns = ({
       header: DOC_HEADER[t.code] ?? t.label,
       meta: { label: `Attachment: ${DOC_HEADER[t.code] ?? t.label}` },
       cell: ({ row }) => {
-        const years = (row.original.documents ?? []).filter(d => d.type.id === t.id).map(d => d.fy);
+        // real years first, newest first; "Year not known" / part numbers after
+        const years = (row.original.documents ?? [])
+          .filter(d => d.type.id === t.id)
+          .map(d => d.fy)
+          .sort(
+            (a, b) =>
+              Number(/^\d{4}-\d{4}$/.test(b)) - Number(/^\d{4}-\d{4}$/.test(a)) ||
+              b.localeCompare(a)
+          );
         if (!years.length) return <Dash />;
         return (
           <button
