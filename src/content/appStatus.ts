@@ -1033,19 +1033,19 @@ export const CASPA_PARITY: { page: string; source: string; rows: ParityRow[] }[]
 
 export const PENDING: PendingItem[] = [
   {
-    title: 'Calendar & scheduler: month / week / agenda, reminders, streak heatmap (any work logged = a streak day), in-app pop-ups, email templates (reminder before, morning digest, weekly summary, overdue nudge)',
+    title: 'Calendar & scheduler — what is left: week and agenda views, the streak heatmap, and the emailed reminders (reminder before, morning digest, weekly summary, overdue nudge)',
+    waitsOn: 'user',
+    note: 'The month calendar, the meetings list and in-app / desktop reminders 30 minutes before a meeting shipped 10 Dec 2026 (/meetings). Everything still open needs a server-side scheduler, and automatic email timers are OFF by the owner’s choice (Google Cloud cost) — so this waits on that decision, not on dev.',
+  },
+  {
+    title: 'Move the phone app onto the standard meeting fields (categoryId, revenueAmountRs) and drop the CASPA ones',
     waitsOn: 'dev',
-    note: 'Next after the workspace (25 Nov). Automatic email timers are OFF by the user’s choice (Google Cloud cost) — emails on demand only until a scheduler is agreed.',
+    note: 'The API writes and returns both since 10 Dec 2026, so nothing is broken today. When the phone app sends the new ones, delete config/meetingCategories.ts, MeetingDetail.category and MeetingDetail.revenueGenerated.',
   },
   {
     title: 'SPOC page: contact list (+ more numbers, mark wrong, add) and a Merge button for super admins',
     waitsOn: 'dev',
     note: 'API ready (25 Nov): GET/POST /api/spocs/:id/contacts, PATCH /api/spocs/contacts/:contactId, POST /api/spocs/:id/merge; GET /api/spocs/:id returns contacts.',
-  },
-  {
-    title: 'Apply migration 20261119100000_meeting_details (MeetingDetail + MeetingFile) to the database',
-    waitsOn: 'user',
-    note: 'cd crm-core-service && npx prisma migrate deploy — additive only; the full meeting form needs it.',
   },
   {
     title: 'Placements made / trainings executed for a client (CASPA spoc_edit.php sections)',
@@ -1106,6 +1106,29 @@ export const PENDING: PendingItem[] = [
 // ── changelog, newest first ──────────────────────────────────────────────────
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    date: '2026-12-10',
+    items: [
+      'Clients list: the view switch now has the two axes the data has — business unit (All / B2B / B2G / B2I: what a record is) and service line (All / CSR / KaaS / TaaS: what we sell them), and they combine. "CSR" used to sit in the same list as the three business units as if it were a fourth one; it is a service line, and a CSR client can sit under any business unit, so B2I + CSR now means "colleges we do CSR work with, with the CSR columns on". Service lines come from the masters, so one an admin adds appears on its own. Each combination remembers its own "My default" columns (an old "CSR" default is still read).',
+      'Clients list: "Make this my default view" in the same switch pins the list you land on. It writes the saved-template default that already existed — nothing new to learn, just somewhere you can find it.',
+      'Meetings on the web: the full meeting form (mode and link, attendees, category, minutes 1–4, proposal status / date / amount, revenue, MOU programme with semesters, credits, students and courses, files, client visit, notes) opens from a client\'s Meetings list, from Activity & tasks, from the SPOC page and from the new Meetings page. The phone app has had this form since 19 Nov; the web could only book a meeting as a bare task, so a lead could not read or sign off what a meeting produced without picking up a phone.',
+      'A meeting is booked and filled in with ONE save (POST /meetings writes the task and the meeting in one transaction), from every place one can be made — the Meetings page, a client, a SPOC, and the Meeting tab of Activity & tasks, which was still asking for a title and a date and making an empty task out of them. There is no “book it, then fill it in” any more — that second step is why the CRM filled up with meetings that hold nothing, and a stopped booking no longer leaves a bare task behind.',
+      'The meeting form is TABS, not one long scroll — Meeting · Minutes · Proposal · Programme · Files · Visit & notes — so each part is one short screen instead of three screens of scrolling, and a dot on a tab shows which parts already have something in them. Save sits in the form\'s own bar, so it never needs scrolling to.',
+      'A meeting starts with WHO, not which client: pick the person, and their client (and a first title) fill themselves in. That is how meetings are actually arranged, and it is one field instead of two.',
+      'The meeting form opens in place — under its row on a client, a SPOC or the Meetings page — never as a sheet or a dialog over the top. One open at a time; Escape closes it; closing puts the keyboard back on the row you opened.',
+      'Report view (the printed-look pages on a client or a SPOC) opens as a GRID: sheets side by side, each only as tall as what is on it, and the type a size bigger than it was — the report was set at print sizes (10.5–13.5px) and read on a screen. More fits on screen because the sheets sit next to each other and have stopped being held open to a full page of paper, not because anything shrank. A bar across the top jumps straight to any section, and One column / Pages are there when you want them. Printing is unchanged.',
+      'Forms you sit and fill in (the meeting form first) now use a centred column with a cap on how wide it gets, and bigger controls inside it — 44px fields and 15px text instead of 32px and 14px. A row of fields stretched across a wide screen makes the eye travel back for every one of them; on a narrow screen the cap does nothing and the form takes the width it has. Dense tables and toolbars are untouched — the sizing is scoped to the form.',
+      'The pickers tell a screen reader what they open (aria-haspopup / aria-controls, set only while the list exists).',
+      'Adding a SPOC no longer asks for what the client already answers: business unit comes from the client, service line when the client is served by only one, and the office when there is a primary or only one. Each says where it came from, and only a blank field is ever filled in while adding — nothing you chose is overwritten.',
+      'Meetings on the web: a lead approves or sends back a completed meeting from the form. Until now a meeting marked Completed on the phone went into a queue that only the phone could clear.',
+      'New page — Meetings (/meetings): every meeting you may see, as a list grouped by day or as a month calendar, filtered by Mine / My team / Everyone, business unit and search, with tabs for Upcoming, Past and Needs approval, and a band showing upcoming, this week, held, waiting for approval and the revenue booked.',
+      'New page — Key accounts (/key-accounts): the clients and people someone has put their name against, with who holds each one, its SPOCs, meetings held and coming up, revenue booked and proposals still out — and which key accounts have nothing booked at all. The star itself was already there; there was nowhere to read it back.',
+      'SPOC page — "Meetings & revenue": every meeting with that person, with revenue booked, proposals still out, meetings held and what is coming up. All of it is added up from their meetings, so there is nothing extra to type and nothing to keep in step.',
+      'Meeting reminders on the web: a reminder 30 minutes before a meeting, wherever you are in the CRM — a toast, and a desktop notification once you allow it from the Meetings page. In-app only and the page says so: automatic email is still off by the owner\'s choice over cloud cost, so a reminder needing a server job would be one that never arrives.',
+      'Meeting revenue is a number. It was free text carried over from CASPA, so "5 lakhs", "5L" and "TBD" all lived in the same field and none of them could be added up — which is the only thing a revenue field is for. Existing text was parsed across; the phone app keeps reading the old field until it is moved over.',
+      'What a meeting is about is a pick list an admin owns (Admin → Lookups → MEETING_CATEGORY), not 23 strings compiled into the server. One of those strings was "B2G_Skilling -", with nothing after the dash. Existing meetings were mapped onto the new list.',
+    ],
+  },
   {
     date: '2026-11-25',
     items: [

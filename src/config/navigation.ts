@@ -19,6 +19,7 @@ import {
   Cable,
   Bell,
   Building2,
+  CalendarClock,
   ContactRound,
   GitBranch,
   History,
@@ -30,6 +31,7 @@ import {
   Settings,
   ShieldAlert,
   Sparkles,
+  Star,
   WandSparkles,
   ReceiptIndianRupee,
   ShieldCheck,
@@ -102,6 +104,13 @@ export const NAV_SECTIONS: NavSection[] = [
         keywords: ['contacts', 'people', 'leads'],
       },
       {
+        label: 'Key accounts',
+        href: '/key-accounts',
+        icon: Star,
+        perm: 'clients.read',
+        keywords: ['key', 'accounts', 'starred', 'important', 'revenue', 'owners'],
+      },
+      {
         label: 'Office map',
         href: '/map',
         icon: Globe2,
@@ -116,6 +125,13 @@ export const NAV_SECTIONS: NavSection[] = [
     icon: Workflow,
     tone: 'amber',
     items: [
+      {
+        label: 'Meetings',
+        href: '/meetings',
+        icon: CalendarClock,
+        perm: 'clients.read',
+        keywords: ['calendar', 'schedule', 'diary', 'minutes', 'mom', 'visits', 'agenda'],
+      },
       {
         label: 'Approvals',
         href: '/approvals',

@@ -1,25 +1,39 @@
 // File: businessViews.ts
 // Path: src/features/clients/businessViews.ts
 //
-// The clients list arranged per line of business (25 Nov 2026). Each view has:
-//   • its own word for a client (heading of the first column, its band, the page title, the search box)
-//     — an institution is not "a client", a ministry is not "a company";
-//   • the column GROUPS that belong to it — the others are not on the table nor in the column bar
-//     (B2I has no CSR or company-money columns, B2G no institution columns …);
-//   • its STANDARD columns (ours — "Standard" in the column bar); each user may save their own
-//     "My default" per view on top.
-// The view itself is just the list filter (business unit / CSR service line), so it stays in the link
-// and in saved templates.
+// The clients list arranged for a line of business (rewritten 10 Dec 2026).
+//
+// There are TWO axes, because the data has two (Client.businessUnitId → BusinessUnit, and
+// ClientServiceLine → ServiceLine). The old version flattened them into one list of five
+// (ALL · CSR · B2B · B2G · B2I), which put a service line (CSR) and three business units in
+// the same menu as if they were the same kind of thing. They are not: a CSR client can sit
+// under B2B, B2G or B2I, so "CSR" was never a sixth business unit.
+//
+//   • BUSINESS UNIT decides what a record IS — a company, a ministry, an institution. It picks
+//     the word for one record, the page title, the search box, and which column GROUPS exist
+//     (B2I has no CSR or company-money columns, B2G no institution columns …).
+//   • SERVICE LINE decides what we SELL them. Most service lines (KaaS, TaaS) only narrow the
+//     list. CSR also brings its own columns and reports along, so it is an OVERLAY on top of
+//     whatever business unit you are in: B2I + CSR = colleges we do CSR work with, with the
+//     CSR columns on.
+//
+// Both axes are ordinary list filters (businessUnitId / serviceLineId), so they stay in the
+// link, show as chips and save with templates. Each combination has its own column layout key
+// ("B2I", "B2I:CSR", "ALL"), so "My default" columns are remembered per combination.
 
 import type { ClientListItem } from '@/types/crm';
 
-export type BusinessViewCode = 'ALL' | 'CSR' | 'B2B' | 'B2G' | 'B2I';
+/** the business units we arrange the list for; ALL = every one of them */
+export type BusinessUnitCode = 'ALL' | 'B2B' | 'B2G' | 'B2I';
 
 export interface BusinessViewDef {
-  code: BusinessViewCode;
-  /** the switch's label */
+  /** layout key — "B2B", "B2B:CSR", "ALL" (used for "My default" columns) */
+  key: string;
+  bu: BusinessUnitCode;
+  /** service-line code when one is picked, else null */
+  sl: string | null;
+  /** the switch's label, e.g. "B2I · CSR" */
   label: string;
-  hint: string;
   /** one record — the first column's heading */
   noun: string;
   /** page title */
@@ -63,11 +77,25 @@ const B2I_DOCS = [
   'OTHER',
 ];
 
-export const BUSINESS_VIEWS: Record<BusinessViewCode, BusinessViewDef> = {
+// ── axis 1: business unit — what a record is ─────────────────────────────────
+
+interface BusinessUnitDef {
+  code: BusinessUnitCode;
+  label: string;
+  hint: string;
+  noun: string;
+  title: string;
+  search: string;
+  groups: readonly string[];
+  documents?: readonly string[];
+  columns: readonly string[];
+}
+
+export const BUSINESS_UNITS: Record<BusinessUnitCode, BusinessUnitDef> = {
   ALL: {
     code: 'ALL',
-    label: 'All clients',
-    hint: 'Every line of business',
+    label: 'All business units',
+    hint: 'Companies, government bodies and institutions together',
     noun: 'Client',
     title: 'Clients',
     search: 'Search name or CIN…',
@@ -88,38 +116,6 @@ export const BUSINESS_VIEWS: Record<BusinessViewCode, BusinessViewDef> = {
       'assignees',
     ],
   },
-  CSR: {
-    code: 'CSR',
-    label: 'CSR',
-    hint: 'Clients with CSR SPOCs · CSR figures & reports',
-    noun: 'Company',
-    title: 'CSR clients',
-    search: 'Search company or CIN…',
-    groups: [...COMMON_GROUPS, 'Company', 'CSR', 'Company financials'],
-    documents: CSR_DOCS,
-    columns: [
-      'name',
-      'keyAccount',
-      'category',
-      'csrFy',
-      'csrSpent',
-      'projects',
-      'industry',
-      'website',
-      'linkedin',
-      'pincode',
-      'address',
-      'branches',
-      'doc_BRSR',
-      'doc_CSR_REPORT',
-      'doc_IMPACT_REPORT',
-      'doc_ANNUAL_REPORT',
-      'doc_CSR_ACTION_PLAN',
-      'programs',
-      'paidUpCapital',
-      'authorisedCapital',
-    ],
-  },
   B2B: {
     code: 'B2B',
     label: 'B2B',
@@ -127,7 +123,7 @@ export const BUSINESS_VIEWS: Record<BusinessViewCode, BusinessViewDef> = {
     noun: 'Company',
     title: 'Companies',
     search: 'Search company or CIN…',
-    groups: [...COMMON_GROUPS, 'Company', 'Company financials'],
+    groups: [...COMMON_GROUPS, 'Company', 'CSR', 'Company financials'],
     documents: CSR_DOCS,
     columns: [
       'name',
@@ -213,23 +209,116 @@ export const BUSINESS_VIEWS: Record<BusinessViewCode, BusinessViewDef> = {
   },
 };
 
-export const BUSINESS_VIEW_ORDER: BusinessViewCode[] = ['ALL', 'CSR', 'B2B', 'B2G', 'B2I'];
+export const BUSINESS_UNIT_ORDER: BusinessUnitCode[] = ['ALL', 'B2B', 'B2G', 'B2I'];
 
-/** the view the list filters describe: business unit → B2B / B2G / B2I, CSR service line → CSR, else All */
-export function currentBusinessView(
-  filters: Record<string, string | undefined>,
-  ids: { csrLineId?: string; buIds: Partial<Record<'B2B' | 'B2G' | 'B2I', string>> }
-): BusinessViewCode {
-  if (filters.businessUnitId && !filters.serviceLineId) {
-    const hit = (['B2B', 'B2G', 'B2I'] as const).find(c => ids.buIds[c] === filters.businessUnitId);
-    if (hit) return hit;
-  }
-  if (ids.csrLineId && filters.serviceLineId === ids.csrLineId && !filters.businessUnitId)
-    return 'CSR';
-  return 'ALL';
+// ── axis 2: service line — what we sell them ─────────────────────────────────
+//
+// A service line with no entry here only narrows the list (KaaS, TaaS and anything an admin
+// adds later: they appear in the switch straight from the masters, no code change). CSR brings
+// its figures, programmes and reports along, so it adds groups, documents and columns.
+
+interface ServiceLineOverlay {
+  /** extra column groups this service line puts on the table */
+  groups?: readonly string[];
+  /** extra attachment columns (DOCUMENT_TYPE codes) */
+  documents?: readonly string[];
+  /** columns added to the standard set, straight after `after` */
+  columns?: readonly string[];
+  after?: string;
 }
 
-/** what one record is, from the add-on flags — for the "All clients" view's tag */
+export const SERVICE_LINE_OVERLAYS: Record<string, ServiceLineOverlay> = {
+  CSR: {
+    groups: ['CSR', 'Company financials'],
+    documents: CSR_DOCS,
+    after: 'keyAccount',
+    columns: [
+      'csrFy',
+      'csrSpent',
+      'csrObligation',
+      'csrBudget',
+      'csrUnspent',
+      'programs',
+      'projects',
+      'doc_BRSR',
+      'doc_CSR_REPORT',
+      'doc_IMPACT_REPORT',
+      'doc_ANNUAL_REPORT',
+      'doc_CSR_ACTION_PLAN',
+      'paidUpCapital',
+      'authorisedCapital',
+    ],
+  },
+};
+
+/** insert `extra` straight after `after`, keeping every column unique and in order */
+function merge(base: readonly string[], extra: readonly string[], after?: string): string[] {
+  const fresh = extra.filter(c => !base.includes(c));
+  if (!fresh.length) return [...base];
+  const at = after ? base.indexOf(after) : -1;
+  if (at < 0) return [...base, ...fresh];
+  return [...base.slice(0, at + 1), ...fresh, ...base.slice(at + 1)];
+}
+
+const uniq = (xs: readonly string[]) => Array.from(new Set(xs));
+
+/**
+ * The view for one business unit + service line. `slLabel` is the service line's own name from
+ * the masters, so a line an admin adds tomorrow reads properly without a code change.
+ */
+export function resolveView(
+  bu: BusinessUnitCode,
+  sl: { code: string; name: string } | null
+): BusinessViewDef {
+  const base = BUSINESS_UNITS[bu];
+  const overlay = sl ? SERVICE_LINE_OVERLAYS[sl.code] : undefined;
+  const slName = sl ? (sl.code === 'CSR' ? 'CSR' : sl.name) : null;
+  return {
+    key: sl ? `${bu}:${sl.code}` : bu,
+    bu,
+    sl: sl?.code ?? null,
+    label: slName ? `${base.label} · ${slName}` : base.label,
+    noun: base.noun,
+    title: slName ? `${base.title} · ${slName}` : base.title,
+    search: base.search,
+    groups: overlay?.groups ? uniq([...base.groups, ...overlay.groups]) : base.groups,
+    // a business unit with no list of its own already shows every document type, so there is
+    // nothing for a service line to add to it
+    documents: !base.documents
+      ? undefined
+      : overlay?.documents
+        ? uniq([...base.documents, ...overlay.documents])
+        : base.documents,
+    columns: overlay?.columns ? merge(base.columns, overlay.columns, overlay.after) : base.columns,
+  };
+}
+
+/** which business unit + service line the list filters describe */
+export function currentBusinessView(
+  filters: Record<string, string | undefined>,
+  masters: {
+    bus: { id: string; code: string | null }[];
+    sls: { id: string; code: string | null }[];
+  }
+): { bu: BusinessUnitCode; slId: string | null } {
+  const buCode = masters.bus.find(b => b.id === filters.businessUnitId)?.code;
+  const bu =
+    buCode && (BUSINESS_UNIT_ORDER as string[]).includes(buCode)
+      ? (buCode as BusinessUnitCode)
+      : 'ALL';
+  const slId = masters.sls.find(s => s.id === filters.serviceLineId)?.id ?? null;
+  return { bu, slId };
+}
+
+/**
+ * The layout key this combination used before the two axes were split (10 Dec 2026), so a
+ * user's saved "My default" columns survive the change. "ALL:CSR" was "CSR"; the rest match.
+ */
+export function legacyLayoutKey(key: string): string | null {
+  return key === 'ALL:CSR' ? 'CSR' : null;
+}
+
+/** what one record is, from the add-on flags — for the "All business units" view's tag */
 export function clientKind(
   c: Pick<
     ClientListItem,

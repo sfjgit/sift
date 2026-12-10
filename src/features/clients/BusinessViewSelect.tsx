@@ -1,71 +1,101 @@
 // File: BusinessViewSelect.tsx
 // Path: src/features/clients/BusinessViewSelect.tsx
 //
-// Which line of business the clients list is arranged for: All clients · CSR · B2B · B2G · B2I.
-// Picking one sets the list filter (business unit / CSR service line) and that view's columns — the
-// user's own "My default" for it when they saved one, else our Standard. What each view shows, and
-// what a record is called in it, lives in businessViews.ts. The filter is a normal list filter — it
-// shows as a chip, stays in the link and saves with templates.
+// How the clients list is arranged, on the two axes the data actually has (10 Dec 2026):
+//
+//   Business unit   All business units · B2B · B2G · B2I   — what a record IS
+//   Service line    All service lines · CSR · KaaS · TaaS   — what we SELL them
+//
+// They combine: B2I + CSR is "colleges we do CSR work with", with the CSR columns on. Service
+// lines come straight from the masters, so one an admin adds tomorrow appears here on its own.
+//
+// Picking either sets a normal list filter (businessUnitId / serviceLineId) — it shows as a
+// chip, stays in the link and saves with templates — and puts that combination's columns on:
+// the user's own "My default" for it, else for its business unit, else our Standard.
+// "Make this my default view" pins the combination you are in as the list you land on.
 
 'use client';
 
-import { Check, ChevronDown } from 'lucide-react';
+import { Check, ChevronDown, Star } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import type { TableController } from '@/components/data-table';
 import { useMyDefault } from '@/components/data-table/useMyDefault';
+import { useDefaultView } from '@/components/data-table/useDefaultView';
 import { useMasters } from '@/hooks/queries';
 import {
-  BUSINESS_VIEW_ORDER,
-  BUSINESS_VIEWS,
+  BUSINESS_UNITS,
+  BUSINESS_UNIT_ORDER,
   currentBusinessView,
-  type BusinessViewCode,
+  legacyLayoutKey,
+  resolveView,
+  type BusinessUnitCode,
+  type BusinessViewDef,
 } from '@/features/clients/businessViews';
 
-/** the view the list is in now, and each view's filter */
-export function useBusinessView(table: TableController) {
-  const bus = useMasters('business-units').data ?? [];
-  const sls = useMasters('service-lines').data ?? [];
-  const csrLineId = sls.find(s => s.code === 'CSR')?.id;
-  const buIds = Object.fromEntries(
-    (['B2B', 'B2G', 'B2I'] as const).map(c => [c, bus.find(b => b.code === c)?.id])
-  ) as Partial<Record<'B2B' | 'B2G' | 'B2I', string>>;
-  const filtersOf = (code: BusinessViewCode): Record<string, string> | null => {
-    if (code === 'ALL') return {};
-    if (code === 'CSR') return csrLineId ? { serviceLineId: csrLineId } : null;
-    const id = buIds[code];
-    return id ? { businessUnitId: id } : null;
-  };
-  const code = currentBusinessView(table.state.filters as Record<string, string>, {
-    csrLineId,
-    buIds,
+/** the business unit + service line the list is in now, and the view that follows from it */
+export function useBusinessView(table: TableController): {
+  view: BusinessViewDef;
+  bu: BusinessUnitCode;
+  slId: string | null;
+  bus: { id: string; code: string | null; name: string }[];
+  sls: { id: string; code: string | null; name: string }[];
+} {
+  const bus = (useMasters('business-units').data ?? []).filter(b => b.isActive);
+  const sls = (useMasters('service-lines').data ?? []).filter(s => s.isActive);
+  const { bu, slId } = currentBusinessView(table.state.filters as Record<string, string>, {
+    bus,
+    sls,
   });
-  return { code, def: BUSINESS_VIEWS[code], filtersOf };
+  const sl = slId ? (sls.find(s => s.id === slId) ?? null) : null;
+  const view = resolveView(bu, sl?.code ? { code: sl.code, name: sl.name } : null);
+  return { view, bu, slId, bus, sls };
 }
 
 export function BusinessViewSelect({ table }: { table: TableController }) {
-  const { code: current, filtersOf } = useBusinessView(table);
+  const { view, bu, slId, bus, sls } = useBusinessView(table);
   const myDefault = useMyDefault('clients');
-  const views = BUSINESS_VIEW_ORDER.map(c => ({
-    ...BUSINESS_VIEWS[c],
-    filters: filtersOf(c),
-  })).filter(v => v.filters);
+  const landing = useDefaultView('clients');
 
-  const pick = (code: BusinessViewCode) => {
-    const v = views.find(x => x.code === code);
-    if (!v?.filters) return;
+  /** the saved columns for a combination: its own, else its business unit's, else Standard */
+  const applyColumns = (key: string, buCode: BusinessUnitCode) => {
+    const legacy = legacyLayoutKey(key);
+    const cfg =
+      myDefault.configFor(key) ??
+      (legacy ? myDefault.configFor(legacy) : null) ??
+      myDefault.configFor(buCode);
+    if (!myDefault.apply(table, cfg)) table.actions.resetColumns();
+  };
+
+  const go = (nextBu: BusinessUnitCode, nextSlId: string | null) => {
     const filters = { ...table.state.filters };
+    const labels = { ...table.state.filterLabels };
     delete filters.businessUnitId;
     delete filters.serviceLineId;
-    table.actions.setFilters({ ...filters, ...v.filters }, table.state.filterLabels);
-    // the view's columns: my own default for it, else ours
-    if (!myDefault.apply(table, myDefault.configFor(code))) table.actions.resetColumns();
+    delete labels.businessUnitId;
+    delete labels.serviceLineId;
+    const buRow = nextBu === 'ALL' ? null : bus.find(b => b.code === nextBu);
+    const slRow = nextSlId ? sls.find(s => s.id === nextSlId) : null;
+    if (buRow) {
+      filters.businessUnitId = buRow.id;
+      labels.businessUnitId = buRow.name;
+    }
+    if (slRow) {
+      filters.serviceLineId = slRow.id;
+      labels.serviceLineId = slRow.name;
+    }
+    table.actions.setFilters(filters, labels);
+    applyColumns(slRow?.code ? `${nextBu}:${slRow.code}` : nextBu, nextBu);
   };
+
+  // a business unit with no row in the masters cannot be filtered on — leave it out
+  const units = BUSINESS_UNIT_ORDER.filter(c => c === 'ALL' || bus.some(b => b.code === c));
 
   return (
     <DropdownMenu>
@@ -73,9 +103,9 @@ export function BusinessViewSelect({ table }: { table: TableController }) {
         <button
           type="button"
           className="group relative inline-flex items-center gap-1 px-1 pb-1 text-[15px] font-bold tracking-wide text-primary"
-          title="Arrange the list for a line of business — its records and its columns"
+          title="Arrange the list — business unit (what a record is) and service line (what we sell them)"
         >
-          {BUSINESS_VIEWS[current].label}
+          {view.label}
           <ChevronDown className="size-4 opacity-70 transition-transform group-data-[state=open]:rotate-180" />
           <span
             aria-hidden
@@ -84,20 +114,63 @@ export function BusinessViewSelect({ table }: { table: TableController }) {
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-72">
-        <DropdownMenuLabel>Line of business view</DropdownMenuLabel>
-        {views.map(v => (
+        <DropdownMenuLabel>Business unit</DropdownMenuLabel>
+        {units.map(code => (
           <DropdownMenuItem
-            key={v.code}
-            onSelect={() => pick(v.code)}
+            key={code}
+            onSelect={() => go(code, slId)}
             className="flex items-start gap-2"
           >
-            <span className="mt-0.5 w-4">{v.code === current && <Check className="size-4" />}</span>
+            <span className="mt-0.5 w-4">{code === bu && <Check className="size-4" />}</span>
             <span className="flex-1">
-              <span className="block font-semibold">{v.label}</span>
-              <span className="block text-xs text-muted-foreground">{v.hint}</span>
+              <span className="block font-semibold">{BUSINESS_UNITS[code].label}</span>
+              <span className="block text-xs text-muted-foreground">
+                {BUSINESS_UNITS[code].hint}
+              </span>
             </span>
           </DropdownMenuItem>
         ))}
+
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel>Service line</DropdownMenuLabel>
+        <DropdownMenuItem onSelect={() => go(bu, null)} className="flex items-start gap-2">
+          <span className="mt-0.5 w-4">{!slId && <Check className="size-4" />}</span>
+          <span className="flex-1">
+            <span className="block font-semibold">All service lines</span>
+            <span className="block text-xs text-muted-foreground">
+              Everything this business unit buys
+            </span>
+          </span>
+        </DropdownMenuItem>
+        {sls.map(s => (
+          <DropdownMenuItem
+            key={s.id}
+            onSelect={() => go(bu, s.id)}
+            className="flex items-start gap-2"
+          >
+            <span className="mt-0.5 w-4">{s.id === slId && <Check className="size-4" />}</span>
+            <span className="flex-1">
+              <span className="block font-semibold">{s.name}</span>
+              {s.code === 'CSR' && (
+                <span className="block text-xs text-muted-foreground">
+                  Adds CSR figures, programmes & reports
+                </span>
+              )}
+            </span>
+          </DropdownMenuItem>
+        ))}
+
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => void landing.save(table, view.label)}>
+          <Star className={landing.hasMine ? 'fill-amber-400 text-amber-500' : undefined} />
+          <span className="flex-1">Make this my default view</span>
+        </DropdownMenuItem>
+        {landing.hasMine && (
+          <DropdownMenuItem onSelect={() => void landing.clear()}>
+            <span className="w-4" />
+            <span className="flex-1 text-muted-foreground">Clear my default view</span>
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

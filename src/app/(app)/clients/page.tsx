@@ -166,8 +166,8 @@ function ClientsPage() {
 
   const canEditClients = can('clients.update');
   const projectLabels = useProjectLabels();
-  // the line-of-business view (All / CSR / B2B / B2G / B2I): its word for a record, its columns
-  const { code: viewCode, def: view } = useBusinessView(table);
+  // how the list is arranged — business unit + service line: its word for a record, its columns
+  const { view } = useBusinessView(table);
 
   // every column (admins arrange access from these) → minus the ones my role may not see
   const allColumns = useMemo(
@@ -182,7 +182,7 @@ function ClientsPage() {
           canEdit: canEditClients,
           projectLabels,
           noun: view.noun,
-          showKind: viewCode === 'ALL',
+          showKind: view.bu === 'ALL',
         }),
         { defaults: view.columns, clientLabel: view.noun }
       ),
@@ -194,7 +194,6 @@ function ClientsPage() {
       canEditClients,
       projectLabels,
       view,
-      viewCode,
     ]
   );
   const defaultOrder = useMemo(() => [...view.columns], [view]);
@@ -270,7 +269,7 @@ function ClientsPage() {
         }
         filterPanel={{ title: 'Filter clients by' }}
         defaultColumnOrder={defaultOrder}
-        columnLayout={{ key: viewCode, label: view.label }}
+        columnLayout={{ key: view.key, label: view.label }}
         quickToggle={{
           ids: QUICK_RUN_COLUMNS,
           label: 'run buttons (Run all, Reports, Find offices)',
