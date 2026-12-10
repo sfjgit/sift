@@ -6,7 +6,7 @@
 
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { ChevronsUpDown, X } from 'lucide-react';
 import {
   Command,
@@ -67,6 +67,8 @@ export function Combobox({
   defaultOpen = false,
 }: ComboboxProps) {
   const [open, setOpen] = useState(defaultOpen);
+  // aria-controls has to name an element that exists, so it is only set while the list is open
+  const listId = useId();
   const current = options.find(o => o.value === value);
   const label = current?.label ?? (value ? selectedLabel : undefined);
 
@@ -78,6 +80,8 @@ export function Combobox({
           type="button"
           role="combobox"
           aria-expanded={open}
+          aria-haspopup="listbox"
+          aria-controls={open ? listId : undefined}
           aria-invalid={invalid || undefined}
           className={cn(
             'group/combo flex w-full min-w-0 items-center justify-between gap-1.5 rounded-lg border border-input bg-transparent pr-2 pl-2.5 text-left text-sm transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:bg-input/30 dark:hover:bg-input/50',
@@ -116,7 +120,7 @@ export function Combobox({
       <PopoverContent className="w-(--radix-popover-trigger-width) min-w-56 p-0" align="start">
         <Command shouldFilter={!onSearch}>
           <CommandInput placeholder={searchPlaceholder} onValueChange={onSearch} />
-          <CommandList>
+          <CommandList id={listId}>
             {loading ? (
               <div className="flex justify-center py-6">
                 <Spinner />

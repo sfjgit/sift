@@ -152,6 +152,31 @@ export function SpocFormDialog({
     queryFn: () => clientsApi.get(clientId),
     enabled: open && !!clientId,
   });
+  // What the client already answers, answered. A SPOC's business unit is the client's business
+  // unit; if the client is served by exactly one service line, that is this SPOC's service line;
+  // and a client with one office (or a primary one) is where they work. Asking again is asking
+  // someone to re-type what the CRM is already holding — and is how these end up wrong.
+  // Only ever fills a BLANK field while adding, so nothing a person chose is overwritten.
+  useEffect(() => {
+    if (!open || isEdit || !client) return;
+    const only = client.serviceLines?.length === 1 ? client.serviceLines[0].serviceLine.id : null;
+    const office =
+      client.locations?.find(l => l.isPrimary)?.id ??
+      (client.locations?.length === 1 ? client.locations[0].id : null);
+    const fill: [name: 'businessUnitId' | 'serviceLineId' | 'locationId', v: string | null][] = [
+      ['businessUnitId', client.businessUnit?.id ?? null],
+      ['serviceLineId', only],
+      ['locationId', office],
+    ];
+    for (const [name, value] of fill)
+      if (value && !form.getValues(name)) form.setValue(name, value, { shouldDirty: false });
+  }, [open, isEdit, client, form]);
+
+  const fromClient = {
+    bu: !isEdit && !!client?.businessUnit,
+    sl: !isEdit && client?.serviceLines?.length === 1,
+  };
+
   const locationOptions = (client?.locations ?? []).map(l => ({
     value: l.id,
     label: [l.name, l.city, l.state].filter(Boolean).join(', ') || 'Unnamed location',
@@ -313,6 +338,7 @@ export function SpocFormDialog({
             name="businessUnitId"
             label="Business unit"
             required
+            hint={fromClient.bu ? `From ${client?.name} — change it if it differs` : undefined}
             render={p => <MasterPicker kind="business-units" {...p} />}
           />
           <PickerField
@@ -320,6 +346,11 @@ export function SpocFormDialog({
             name="serviceLineId"
             label="Service line"
             required
+            hint={
+              fromClient.sl
+                ? `The only line ${client?.name} is served by — change it if it differs`
+                : undefined
+            }
             render={p => <MasterPicker kind="service-lines" {...p} />}
           />
         </FormGrid>

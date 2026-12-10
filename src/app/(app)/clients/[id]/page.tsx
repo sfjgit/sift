@@ -506,18 +506,8 @@ function ClientPage() {
     ),
     meetings: (
       <>
-        <MeetingsList
-          clientId={client.id}
-          clientName={client.name}
-          onBook={
-            can('client_notes.create')
-              ? () => {
-                  setCompose('meeting');
-                  jumpTo('activity');
-                }
-              : undefined
-          }
-        />
+        {/* booking is on the list itself now — no jump to another tab to start one */}
+        <MeetingsList clientId={client.id} clientName={client.name} />
         <SectionComments client={client} section="meetings" />
       </>
     ),

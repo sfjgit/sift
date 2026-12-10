@@ -36,6 +36,7 @@ import { UserAvatar } from '@/components/common/UserAvatar';
 import { Combobox } from '@/components/pickers/Combobox';
 import { UserPicker } from '@/components/pickers/pickers';
 import { ActivityTimeline } from '@/features/activity/ActivityTimeline';
+import { MeetingForm, NewMeetingForm } from '@/features/meetings/MeetingForm';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { usePermissions } from '@/features/auth/usePermissions';
 import { clientHooks, spocHooks } from '@/hooks/queries';
@@ -63,7 +64,10 @@ const MODES: { key: ComposeMode; label: string; icon: LucideIcon }[] = [
   { key: 'task', label: 'Task', icon: ListTodo },
 ];
 
-const KIND: Record<WorkTaskKind, { label: string; icon: LucideIcon; doneLabel: string; notePh: string }> = {
+const KIND: Record<
+  WorkTaskKind,
+  { label: string; icon: LucideIcon; doneLabel: string; notePh: string }
+> = {
   TASK: { label: 'Task', icon: ListTodo, doneLabel: 'Done', notePh: 'What was done? (optional)' },
   CALL: { label: 'Call', icon: Phone, doneLabel: 'Call done', notePh: 'What did they say?' },
   MEETING: {
@@ -75,7 +79,11 @@ const KIND: Record<WorkTaskKind, { label: string; icon: LucideIcon; doneLabel: s
 };
 
 const taskKey = (clientId: string, spocId?: string) => ['client-tasks', clientId, spocId ?? 'all'];
-const activityKey = (clientId: string, spocId?: string) => ['client-activity', clientId, spocId ?? 'all'];
+const activityKey = (clientId: string, spocId?: string) => [
+  'client-activity',
+  clientId,
+  spocId ?? 'all',
+];
 
 /** open tasks / calls / meetings — for the count beside the block title */
 export function useWorkTasks(clientId: string | undefined, spocId?: string) {
@@ -106,7 +114,16 @@ function dueInfo(dueAt: string | null) {
 
 // ── timeline filters ─────────────────────────────────────────────────────────
 
-type Bucket = 'comments' | 'calls' | 'emails' | 'whatsapp' | 'meetings' | 'tasks' | 'status' | 'changes' | 'other';
+type Bucket =
+  | 'comments'
+  | 'calls'
+  | 'emails'
+  | 'whatsapp'
+  | 'meetings'
+  | 'tasks'
+  | 'status'
+  | 'changes'
+  | 'other';
 
 const bucketOf = (a: ClientActivity): Bucket => {
   const meta = a.meta ?? {};
@@ -191,7 +208,8 @@ function Chip({
 /** history rows shown before "Show all" */
 const RECENT = 8;
 
-const fieldLabel = 'mb-1 block text-[11px] font-semibold tracking-wider text-muted-foreground uppercase';
+const fieldLabel =
+  'mb-1 block text-[11px] font-semibold tracking-wider text-muted-foreground uppercase';
 
 /** one open / done task row; closing asks for the note right in the row */
 function TaskRow({
@@ -200,12 +218,18 @@ function TaskRow({
   showSpoc,
   canWork,
   onChanged,
+  onOpenMeeting,
+  meetingOpen,
 }: {
   task: WorkTask;
   clientId: string;
   showSpoc: boolean;
   canWork: boolean;
   onChanged: () => void;
+  /** meetings have a whole form behind them — minutes, proposal, files, sign-off */
+  onOpenMeeting?: (taskId: string) => void;
+  /** that form, open right here under the task */
+  meetingOpen?: boolean;
 }) {
   const { user } = useAuth();
   const [closing, setClosing] = useState(false);
@@ -262,7 +286,9 @@ function TaskRow({
               </span>
             )}
             {task.status === 'IN_PROGRESS' && (
-              <span className="rounded bg-info/12 px-1.5 py-px font-medium text-info">In progress</span>
+              <span className="rounded bg-info/12 px-1.5 py-px font-medium text-info">
+                In progress
+              </span>
             )}
             <span className="inline-flex items-center gap-1">
               <UserAvatar person={task.assignee} size="xs" /> {fullName(task.assignee)}
@@ -274,7 +300,11 @@ function TaskRow({
             )}
             {done && task.closedAt && <span>closed {fmtRelative(task.closedAt)}</span>}
           </p>
-          {task.notes && <p className="mt-1 text-[13px] whitespace-pre-line text-muted-foreground">{task.notes}</p>}
+          {task.notes && (
+            <p className="mt-1 text-[13px] whitespace-pre-line text-muted-foreground">
+              {task.notes}
+            </p>
+          )}
           {done && task.closeNote && (
             <p className="mt-1 rounded-md bg-surface px-2.5 py-1.5 text-[13px] whitespace-pre-line">
               {task.closeNote}
@@ -314,6 +344,18 @@ function TaskRow({
             </div>
           )}
         </div>
+        {!closing && task.kind === 'MEETING' && onOpenMeeting && (
+          <Button
+            size="xs"
+            variant="outline"
+            className="shrink-0"
+            aria-expanded={!!meetingOpen}
+            aria-controls={meetingOpen ? `meeting-form-${task.id}` : undefined}
+            onClick={() => onOpenMeeting(task.id)}
+          >
+            <CalendarClock /> {meetingOpen ? 'Close meeting' : 'Open meeting'}
+          </Button>
+        )}
         {canWork && !closing && (
           <div className="flex shrink-0 items-center gap-1">
             {task.status === 'OPEN' && (
@@ -321,7 +363,9 @@ function TaskRow({
                 size="xs"
                 variant="outline"
                 disabled={busy}
-                onClick={() => run(() => clientsApi.updateTask(clientId, task.id, { status: 'IN_PROGRESS' }))}
+                onClick={() =>
+                  run(() => clientsApi.updateTask(clientId, task.id, { status: 'IN_PROGRESS' }))
+                }
               >
                 <Play /> Start
               </Button>
@@ -336,25 +380,42 @@ function TaskRow({
                 size="xs"
                 variant="ghost"
                 disabled={busy}
-                onClick={() => run(() => clientsApi.updateTask(clientId, task.id, { status: 'OPEN' }), 'Reopened')}
+                onClick={() =>
+                  run(
+                    () => clientsApi.updateTask(clientId, task.id, { status: 'OPEN' }),
+                    'Reopened'
+                  )
+                }
               >
                 Reopen
               </Button>
             )}
-            {!done && (task.createdBy.id === user?.id || task.assignee.id === user?.id || user?.isSuperAdmin) && (
-              <button
-                type="button"
-                aria-label="Remove"
-                disabled={busy}
-                onClick={() => run(() => clientsApi.deleteTask(clientId, task.id), 'Removed')}
-                className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-destructive"
-              >
-                <Trash2 className="size-3.5" />
-              </button>
-            )}
+            {!done &&
+              (task.createdBy.id === user?.id ||
+                task.assignee.id === user?.id ||
+                user?.isSuperAdmin) && (
+                <button
+                  type="button"
+                  aria-label="Remove"
+                  disabled={busy}
+                  onClick={() => run(() => clientsApi.deleteTask(clientId, task.id), 'Removed')}
+                  className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-destructive"
+                >
+                  <Trash2 className="size-3.5" />
+                </button>
+              )}
           </div>
         )}
       </div>
+      {meetingOpen && onOpenMeeting && (
+        <div className="pt-2">
+          <MeetingForm
+            id={`meeting-form-${task.id}`}
+            target={{ clientId, taskId: task.id }}
+            onClose={() => onOpenMeeting(task.id)}
+          />
+        </div>
+      )}
     </li>
   );
 }
@@ -389,7 +450,8 @@ function CommentList({
       setBusy(false);
     }
   };
-  if (!notes.length) return <p className="py-4 text-center text-sm text-muted-foreground">No comments yet.</p>;
+  if (!notes.length)
+    return <p className="py-4 text-center text-sm text-muted-foreground">No comments yet.</p>;
   return (
     <ul className="space-y-3">
       {notes.map(n => {
@@ -402,7 +464,10 @@ function CommentList({
                 <span>
                   <span className="font-medium">{fullName(n.author)}</span>
                   {showSpoc && n.spoc && (
-                    <Link href={`/spocs/${n.spoc.id}`} className="text-muted-foreground hover:text-primary">
+                    <Link
+                      href={`/spocs/${n.spoc.id}`}
+                      className="text-muted-foreground hover:text-primary"
+                    >
                       {' '}
                       · about {fullName(n.spoc)}
                     </Link>
@@ -432,7 +497,9 @@ function CommentList({
                       type="button"
                       aria-label="Delete comment"
                       disabled={busy}
-                      onClick={() => run(() => clientsApi.deleteNote(clientId, n.id), 'Comment deleted')}
+                      onClick={() =>
+                        run(() => clientsApi.deleteNote(clientId, n.id), 'Comment deleted')
+                      }
                       className="rounded p-0.5 opacity-0 group-hover:opacity-100 hover:text-destructive focus-visible:opacity-100"
                     >
                       <Trash2 className="size-3.5" />
@@ -442,12 +509,23 @@ function CommentList({
               </div>
               {editing === n.id ? (
                 <div className="mt-1.5 space-y-2">
-                  <Textarea autoFocus rows={3} value={draft} onChange={e => setDraft(e.target.value)} className="bg-card text-[14px]" />
+                  <Textarea
+                    autoFocus
+                    rows={3}
+                    value={draft}
+                    onChange={e => setDraft(e.target.value)}
+                    className="bg-card text-[14px]"
+                  />
                   <div className="flex gap-2">
                     <Button
                       size="xs"
                       disabled={busy || !draft.trim()}
-                      onClick={() => run(() => clientsApi.updateNote(clientId, n.id, draft.trim()), 'Comment updated')}
+                      onClick={() =>
+                        run(
+                          () => clientsApi.updateNote(clientId, n.id, draft.trim()),
+                          'Comment updated'
+                        )
+                      }
                     >
                       Save
                     </Button>
@@ -492,6 +570,8 @@ export function WorkPanel({
   const { can } = usePermissions();
   const canWork = can('client_notes.create');
 
+  // one meeting open at a time, unfolded under its own row
+  const [openMeeting, setOpenMeeting] = useState<string | null>(null);
   const tasksQ = useWorkTasks(clientId, spocId);
   const activityQ = useQuery({
     queryKey: activityKey(clientId, spocId),
@@ -530,10 +610,12 @@ export function WorkPanel({
       ok = 'Comment added';
     } else if (mode === 'email' || mode === 'whatsapp') {
       const channel: InteractionChannel = mode === 'email' ? 'EMAIL' : 'WHATSAPP';
-      job = () => clientsApi.logInteraction(clientId, { spocId: target, channel, note: note || null });
+      job = () =>
+        clientsApi.logInteraction(clientId, { spocId: target, channel, note: note || null });
       ok = mode === 'email' ? 'Email logged' : 'WhatsApp logged';
     } else if (mode === 'call') {
-      if (connected === null && !note && !when) return toast.error('Say if the call connected, or add a note');
+      if (connected === null && !note && !when)
+        return toast.error('Say if the call connected, or add a note');
       job = async () => {
         if (connected !== null || note)
           await clientsApi.logInteraction(clientId, {
@@ -552,18 +634,18 @@ export function WorkPanel({
       };
       ok = when ? 'Call saved — follow-up added' : 'Call logged';
     } else {
-      // meeting / task
-      if (!title.trim()) return toast.error(mode === 'meeting' ? 'Give the meeting a title' : 'Say what needs doing');
+      // task only — a meeting is written by NewMeetingForm above, whole, in one save
+      if (!title.trim()) return toast.error('Say what needs doing');
       job = () =>
         clientsApi.createTask(clientId, {
           spocId: target,
-          kind: mode === 'meeting' ? 'MEETING' : 'TASK',
+          kind: 'TASK',
           title: title.trim(),
           notes: note || null,
           dueAt: toIso(when),
           ...(assigneeId && { assigneeId }),
         });
-      ok = mode === 'meeting' ? 'Meeting added' : 'Task added';
+      ok = 'Task added';
     }
     setBusy(true);
     try {
@@ -654,85 +736,117 @@ export function WorkPanel({
             )}
           </div>
 
-          <div className="space-y-2.5 p-3">
-            {(mode === 'meeting' || mode === 'task') && (
-              <div className="grid gap-2.5 sm:grid-cols-[1fr_210px_200px]">
-                <div>
-                  <label className={fieldLabel}>{mode === 'meeting' ? 'Meeting title' : 'What needs doing'}</label>
-                  <Input
-                    value={title}
-                    onChange={e => setTitle(e.target.value)}
-                    placeholder={mode === 'meeting' ? 'e.g. Intro call with CSR head' : 'e.g. Send the proposal'}
-                    className="h-8 bg-card"
-                  />
-                </div>
-                <div>
-                  <label className={fieldLabel}>{mode === 'meeting' ? 'When' : 'Due'}</label>
-                  <Input type="datetime-local" value={when} onChange={e => setWhen(e.target.value)} className="h-8 bg-card" />
-                </div>
-                <div>
-                  <label className={fieldLabel}>Assigned to</label>
-                  <UserPicker
-                    purpose="assign"
-                    value={assigneeId ?? user?.id ?? null}
-                    onChange={setAssigneeId}
-                    clearable={false}
-                    selectedLabel={user ? `${fullName(user)} (you)` : undefined}
-                    className="bg-card"
-                  />
-                </div>
-              </div>
-            )}
-
-            {mode === 'call' && (
-              <div className="flex flex-wrap items-end gap-x-5 gap-y-2.5">
-                <div>
-                  <span className={fieldLabel}>Did it connect?</span>
-                  <div className="flex gap-1.5">
-                    <Chip on={connected === true} onClick={() => setConnected(connected === true ? null : true)}>
-                      Connected
-                    </Chip>
-                    <Chip on={connected === false} onClick={() => setConnected(connected === false ? null : false)}>
-                      Not connected
-                    </Chip>
-                  </div>
-                </div>
-                <div>
-                  <label className={fieldLabel}>Call again on (optional)</label>
-                  <Input type="datetime-local" value={when} onChange={e => setWhen(e.target.value)} className="h-8 w-52 bg-card" />
-                </div>
-                {when && (
-                  <div className="min-w-48 flex-1">
-                    <label className={fieldLabel}>Follow-up is about</label>
+          {/* a meeting is not a title and a date — it is the meeting. One step, one save. */}
+          {mode === 'meeting' ? (
+            <div className="p-3">
+              <NewMeetingForm
+                clientId={clientId}
+                spocId={about ?? spocId}
+                onClose={() => onModeChange('comment')}
+                onCreated={r => {
+                  onModeChange('comment');
+                  refresh();
+                  setOpenMeeting(r.taskId);
+                }}
+              />
+            </div>
+          ) : (
+            <div className="space-y-2.5 p-3">
+              {mode === 'task' && (
+                <div className="grid gap-2.5 sm:grid-cols-[1fr_210px_200px]">
+                  <div>
+                    <label className={fieldLabel}>What needs doing</label>
                     <Input
                       value={title}
                       onChange={e => setTitle(e.target.value)}
-                      placeholder="Follow-up call"
+                      placeholder="e.g. Send the proposal"
                       className="h-8 bg-card"
                     />
                   </div>
-                )}
-              </div>
-            )}
+                  <div>
+                    <label className={fieldLabel}>Due</label>
+                    <Input
+                      type="datetime-local"
+                      value={when}
+                      onChange={e => setWhen(e.target.value)}
+                      className="h-8 bg-card"
+                    />
+                  </div>
+                  <div>
+                    <label className={fieldLabel}>Assigned to</label>
+                    <UserPicker
+                      purpose="assign"
+                      value={assigneeId ?? user?.id ?? null}
+                      onChange={setAssigneeId}
+                      clearable={false}
+                      selectedLabel={user ? `${fullName(user)} (you)` : undefined}
+                      className="bg-card"
+                    />
+                  </div>
+                </div>
+              )}
 
-            <Textarea
-              value={text}
-              onChange={e => setText(e.target.value)}
-              onKeyDown={e => {
-                if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') submit();
-              }}
-              rows={mode === 'comment' ? 3 : 2}
-              maxLength={2000}
-              placeholder={textPlaceholder[mode]}
-              className="resize-none bg-card text-[14px]"
-            />
-            <div className="flex items-center justify-between">
-              <span className="text-xs text-muted-foreground">Ctrl + Enter to save</span>
-              <Button size="sm" onClick={submit} disabled={busy}>
-                {submitLabel[mode]}
-              </Button>
+              {mode === 'call' && (
+                <div className="flex flex-wrap items-end gap-x-5 gap-y-2.5">
+                  <div>
+                    <span className={fieldLabel}>Did it connect?</span>
+                    <div className="flex gap-1.5">
+                      <Chip
+                        on={connected === true}
+                        onClick={() => setConnected(connected === true ? null : true)}
+                      >
+                        Connected
+                      </Chip>
+                      <Chip
+                        on={connected === false}
+                        onClick={() => setConnected(connected === false ? null : false)}
+                      >
+                        Not connected
+                      </Chip>
+                    </div>
+                  </div>
+                  <div>
+                    <label className={fieldLabel}>Call again on (optional)</label>
+                    <Input
+                      type="datetime-local"
+                      value={when}
+                      onChange={e => setWhen(e.target.value)}
+                      className="h-8 w-52 bg-card"
+                    />
+                  </div>
+                  {when && (
+                    <div className="min-w-48 flex-1">
+                      <label className={fieldLabel}>Follow-up is about</label>
+                      <Input
+                        value={title}
+                        onChange={e => setTitle(e.target.value)}
+                        placeholder="Follow-up call"
+                        className="h-8 bg-card"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <Textarea
+                value={text}
+                onChange={e => setText(e.target.value)}
+                onKeyDown={e => {
+                  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') submit();
+                }}
+                rows={mode === 'comment' ? 3 : 2}
+                maxLength={2000}
+                placeholder={textPlaceholder[mode]}
+                className="resize-none bg-card text-[14px]"
+              />
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-muted-foreground">Ctrl + Enter to save</span>
+                <Button size="sm" onClick={submit} disabled={busy}>
+                  {submitLabel[mode]}
+                </Button>
+              </div>
             </div>
-          </div>
+          )}
         </div>
       )}
 
@@ -746,7 +860,11 @@ export function WorkPanel({
             </span>
           </h3>
           {done.length > 0 && (
-            <button type="button" onClick={() => setShowDone(s => !s)} className="text-xs text-primary hover:underline">
+            <button
+              type="button"
+              onClick={() => setShowDone(s => !s)}
+              className="text-xs text-primary hover:underline"
+            >
               {showDone ? 'Hide' : 'Show'} {done.length} done
             </button>
           )}
@@ -758,7 +876,16 @@ export function WorkPanel({
         ) : (
           <ul className="divide-y rounded-lg border px-3">
             {[...open, ...(showDone ? done : [])].map(t => (
-              <TaskRow key={t.id} task={t} clientId={clientId} showSpoc={!spocId} canWork={canWork} onChanged={refresh} />
+              <TaskRow
+                key={t.id}
+                task={t}
+                clientId={clientId}
+                showSpoc={!spocId}
+                canWork={canWork}
+                onChanged={refresh}
+                meetingOpen={openMeeting === t.id}
+                onOpenMeeting={taskId => setOpenMeeting(p => (p === taskId ? null : taskId))}
+              />
             ))}
           </ul>
         )}

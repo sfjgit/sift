@@ -28,6 +28,17 @@ import type {
   AiTurn,
   AiCanvasView,
 } from '@/types/ai';
+import type {
+  KeyAccountClient,
+  KeyAccountSpoc,
+  KeyAccountStats,
+  MeetingFile,
+  MeetingFileKind,
+  MeetingInput,
+  MeetingListItem,
+  MeetingResponse,
+  MeetingStats,
+} from '@/types/meetings';
 import { createResource } from './resource';
 import type { ListParams } from '@/types/api';
 import type {
@@ -385,6 +396,70 @@ export const authLogsApi = {
 };
 
 // ── reports / search ─────────────────────────────────────────────────────────
+
+// ── meetings ─────────────────────────────────────────────────────────────────
+//
+// One meeting lives on its client (the task is the meeting); the list and the calendar read
+// every client at once. The web writes the standard fields only — `categoryId`, not `category`;
+// `revenueAmountRs`, not `revenueGenerated`.
+
+export const meetingsApi = {
+  /** the Meetings page: list, calendar (pass from / to) and the approval queue */
+  list: (params?: ListParams) => api.get<MeetingListItem[]>('/meetings', params),
+  stats: (params?: ListParams) => api.get<MeetingStats>('/meetings/stats', params),
+
+  /** the pick lists on their own — a meeting being created does not exist yet */
+  options: () => api.get<MeetingResponse['options']>('/meetings/options'),
+
+  /**
+   * Book it and fill it in with one save. SPOC first: name the person and the client follows
+   * from them. Returns the meeting it created, so the form carries straight on editing it.
+   */
+  create: (body: MeetingInput & { title: string; spocId?: string | null; clientId?: string }) =>
+    api.post<{ taskId: string; clientId: string; meeting: MeetingResponse['meeting'] }>(
+      '/meetings',
+      body
+    ),
+
+  /** the full meeting behind one MEETING task, plus this tenant's pick lists */
+  get: (clientId: string, taskId: string) =>
+    api.get<MeetingResponse>(`/clients/${clientId}/tasks/${taskId}/meeting`),
+  save: (clientId: string, taskId: string, body: MeetingInput) =>
+    api.put<MeetingResponse['meeting']>(`/clients/${clientId}/tasks/${taskId}/meeting`, body),
+
+  /** MOM, proposal, signed MOU, credit letter, sales pitch, visit photo */
+  uploadFile: (clientId: string, taskId: string, kind: MeetingFileKind, file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    form.append('kind', kind);
+    return api.upload<MeetingFile>(
+      `/clients/${clientId}/tasks/${taskId}/meeting/files`,
+      form
+    );
+  },
+  fileUrl: (clientId: string, taskId: string, fileId: string) =>
+    api.get<{ url: string; fileName: string }>(
+      `/clients/${clientId}/tasks/${taskId}/meeting/files/${fileId}/url`
+    ),
+  deleteFile: (clientId: string, taskId: string, fileId: string) =>
+    api.delete(`/clients/${clientId}/tasks/${taskId}/meeting/files/${fileId}`),
+
+  /** the lead signs off a completed meeting, or sends it back */
+  decide: (clientId: string, taskId: string, decision: 'APPROVED' | 'REJECTED', note?: string) =>
+    api.post<MeetingResponse['meeting']>(
+      `/clients/${clientId}/tasks/${taskId}/meeting/approval`,
+      { decision, ...(note && { note }) }
+    ),
+};
+
+/** clients and people someone has put their name against, with what they are worth */
+export const keyAccountsApi = {
+  clients: (params?: ListParams) =>
+    api.get<KeyAccountClient[]>('/key-accounts', { ...params, of: 'clients' }),
+  spocs: (params?: ListParams) =>
+    api.get<KeyAccountSpoc[]>('/key-accounts', { ...params, of: 'spocs' }),
+  stats: (params?: ListParams) => api.get<KeyAccountStats>('/key-accounts/stats', params),
+};
 
 /** the logged-in user's own things */
 export const meApi = {

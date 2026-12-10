@@ -51,6 +51,7 @@ import { NotificationsPopover } from './Notifications';
 import { PinToggle, SidebarContent } from './Sidebar';
 import { HelpMenu, ReportBugButton, QuickAddMenu, ShortcutsLayer, UserMenu } from './TopbarMenus';
 import { announceLayoutChange, useAutoHideDesktop, useEdgeReveal } from './useEdgeReveal';
+import { useMeetingReminders } from '@/features/meetings/useMeetingReminders';
 
 function ImpersonationBanner() {
   // rendered only after auth resolves (client-side), so the cookie can be read directly
@@ -141,6 +142,9 @@ function useInFrame() {
 export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { isLoading, isAuthenticated, expired } = useAuth();
+  // "your meeting is in 30 minutes" — in-app, wherever you are (see useMeetingReminders).
+  // Only once signed in: before that there is nothing to ask the server for.
+  useMeetingReminders(isAuthenticated);
   const {
     sidebarCollapsed,
     toggleSidebar,

@@ -28,6 +28,7 @@ import {
   Briefcase,
   CalendarClock,
   IdCard,
+  IndianRupee,
   ListTodo,
   MapPin,
   MessageCircle,
@@ -86,6 +87,7 @@ import { RunsList } from '@/features/clients/detail/RunsList';
 import { DataFlagPills, ProjectTags, SpocKeyStar } from '@/features/marks/SalesMarks';
 import { AssignDialog } from '@/features/spocs/AssignDialog';
 import { WorkPanel, useWorkTasks, type ComposeMode } from '@/features/work/WorkPanel';
+import { SpocMeetings } from '@/features/meetings/SpocMeetings';
 import { clientHooks, spocHooks } from '@/hooks/queries';
 import { useAction } from '@/hooks/useResource';
 import { clientsApi, spocsApi } from '@/lib/api/endpoints';
@@ -106,6 +108,7 @@ type BlockId =
   | 'description'
   | 'system'
   | 'activity'
+  | 'meetings'
   | 'emails'
   | 'quality'
   | 'ownership'
@@ -435,6 +438,7 @@ function SpocPage() {
         ...(seeActivity
           ? [{ id: 'activity' as const, label: 'Activity & tasks', count: openTasks }]
           : []),
+        { id: 'meetings' as const, label: 'Meetings & revenue' },
         ...(can('outreach.read') ? [{ id: 'emails' as const, label: 'Email drafts' }] : []),
       ],
     },
@@ -770,6 +774,15 @@ function SpocPage() {
               />
             </Block>
           )}
+
+          <Block id="meetings" title="Meetings & revenue" icon={IndianRupee}>
+            <SpocMeetings
+              spocId={spoc.id}
+              spocName={fullName(spoc)}
+              clientId={spoc.client.id}
+              clientName={spoc.client.name}
+            />
+          </Block>
 
           <ReportWhenViewing spoc={spoc} />
 

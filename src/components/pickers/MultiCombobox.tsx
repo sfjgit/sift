@@ -7,7 +7,7 @@
 
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { ChevronsUpDown, X } from 'lucide-react';
 import {
   Command,
@@ -58,6 +58,7 @@ export function MultiCombobox({
   onSearch,
 }: MultiComboboxProps) {
   const [open, setOpen] = useState(false);
+  const listId = useId();
   const selected = useMemo(() => new Set(value), [value]);
   const byValue = useMemo(() => new Map(options.map(o => [o.value, o])), [options]);
 
@@ -71,6 +72,7 @@ export function MultiCombobox({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverAnchor asChild>
         <div
+          data-slot="multicombobox"
           aria-invalid={invalid || undefined}
           className={cn(
             'flex min-h-8 w-full min-w-0 flex-wrap items-center gap-1 rounded-lg border border-input bg-transparent py-1 pr-1 pl-1.5 text-sm transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:bg-input/30',
@@ -107,6 +109,9 @@ export function MultiCombobox({
               type="button"
               role="combobox"
               aria-expanded={open}
+              aria-haspopup="listbox"
+              // only while the list exists — a dangling aria-controls is worse than none
+              aria-controls={open ? listId : undefined}
               className="flex h-6 min-w-16 flex-1 items-center justify-between gap-1 rounded-md px-1 text-left outline-none disabled:cursor-not-allowed"
             >
               <span className="truncate text-muted-foreground">
@@ -120,7 +125,7 @@ export function MultiCombobox({
       <PopoverContent className="w-(--radix-popover-trigger-width) min-w-64 p-0" align="start">
         <Command shouldFilter={!onSearch}>
           <CommandInput placeholder={searchPlaceholder} onValueChange={onSearch} />
-          <CommandList>
+          <CommandList id={listId}>
             {loading ? (
               <div className="flex justify-center py-6">
                 <Spinner />

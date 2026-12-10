@@ -1,45 +1,45 @@
 // File: MeetingsList.tsx
 // Path: src/features/clients/detail/MeetingsList.tsx
 //
-// Every meeting with this client (CASPA "Existing Meetings"): when, with which
-// SPOC, agenda, who holds it, status and the minutes written when it was
-// closed. Meetings are booked and closed from Activity & tasks.
+// Every meeting with this client (CASPA "Existing Meetings"). Book one at the top and it opens
+// straight away; open an existing one and it unfolds in place, under its own row — minutes,
+// proposal, revenue, MOU, files and the lead's sign-off. None of that could be opened from the
+// web at all before 10 Dec 2026.
+//
+// The rows, the badges and the form are MeetingRows / MeetingForm, the same ones the SPOC page
+// and the Meetings page use, so there is one meeting list in the codebase rather than three.
 
 'use client';
 
-import Link from 'next/link';
-import { CalendarClock } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { InlineEmpty } from '@/components/common/SubSection';
-import { Pill } from '@/components/common/badges';
 import { downloadRecords } from '@/components/data-table/exporter';
-import { useWorkTasks } from '@/features/work/WorkPanel';
+import { MeetingRows, NoMeetings } from '@/features/meetings/MeetingRows';
+import { NewMeetingForm } from '@/features/meetings/MeetingForm';
+import { useMeetingList } from '@/features/meetings/queries';
 import { usePermissions } from '@/features/auth/usePermissions';
-import { fmtDateTime, fullName } from '@/lib/format';
+import { fmtDateTime, fmtInr, fullName } from '@/lib/format';
 
-const STATUS: Record<string, { label: string; tone: 'info' | 'primary' | 'success' }> = {
-  OPEN: { label: 'Planned', tone: 'info' },
-  IN_PROGRESS: { label: 'In progress', tone: 'primary' },
-  DONE: { label: 'Held', tone: 'success' },
-};
+export function MeetingsList({ clientId, clientName }: { clientId: string; clientName: string }) {
+  const { can, isSuperAdmin } = usePermissions();
+  const [booking, setBooking] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
 
-export function MeetingsList({
-  clientId,
-  clientName,
-  onBook,
-}: {
-  clientId: string;
-  clientName: string;
-  /** opens the meeting composer in Activity & tasks */
-  onBook?: () => void;
-}) {
-  const { data, isLoading } = useWorkTasks(clientId);
-  const { isSuperAdmin } = usePermissions();
-  const meetings = (data ?? [])
-    .filter(t => t.kind === 'MEETING')
-    .sort((a, b) => (b.dueAt ?? b.createdAt).localeCompare(a.dueAt ?? a.createdAt));
-
-  if (isLoading) return <InlineEmpty>Loading meetings…</InlineEmpty>;
+  const q = useMeetingList(
+    useMemo(
+      () => ({
+        clientId,
+        bucket: 'all' as const,
+        limit: 200,
+        sortBy: 'dueAt' as const,
+        sortDir: 'desc' as const,
+      }),
+      [clientId]
+    )
+  );
+  const meetings = useMemo(() => q.data ?? [], [q.data]);
+  const canBook = can('client_notes.create');
 
   const exportAll = () =>
     void downloadRecords(
@@ -47,11 +47,13 @@ export function MeetingsList({
         When: m.dueAt ? fmtDateTime(m.dueAt) : '',
         SPOC: m.spoc ? fullName(m.spoc) : '',
         Agenda: m.title,
-        Notes: m.notes ?? '',
+        Category: m.meeting?.categoryRef?.label ?? '',
         With: fullName(m.assignee),
-        Status: STATUS[m.status]?.label ?? m.status,
+        Status: m.meeting?.meetingStatus ?? (m.status === 'DONE' ? 'Held' : 'Planned'),
+        Approval: m.meeting?.approvalStatus ?? '',
+        Revenue: m.meeting?.revenueAmountRs ? fmtInr(m.meeting.revenueAmountRs) : '',
+        Proposal: m.meeting?.proposalAmountRs ? fmtInr(m.meeting.proposalAmountRs) : '',
         Minutes: m.closeNote ?? '',
-        'Booked by': fullName(m.createdBy),
       })),
       `${clientName}-meetings`.replace(/[^\w-]+/g, '-'),
       'xlsx'
@@ -59,10 +61,10 @@ export function MeetingsList({
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">
           {meetings.length
-            ? `${meetings.length} meeting${meetings.length === 1 ? '' : 's'} — book or close one in Activity & tasks`
+            ? `${meetings.length} meeting${meetings.length === 1 ? '' : 's'} — open one for its minutes, proposal and files`
             : 'No meetings yet.'}
         </p>
         <span className="flex gap-2">
@@ -71,67 +73,47 @@ export function MeetingsList({
               Export to Excel
             </Button>
           )}
-          {onBook && (
-            <Button size="sm" variant="outline" onClick={onBook}>
-              <CalendarClock /> Book a meeting
+          {canBook && !booking && (
+            <Button size="sm" onClick={() => setBooking(true)}>
+              <Plus /> New meeting
             </Button>
           )}
         </span>
       </div>
-      {meetings.length > 0 && (
-        <div className="crm-box overflow-x-auto">
-          <table className="crm-sheet">
-            <thead>
-              <tr>
-                <th>When</th>
-                <th>SPOC</th>
-                <th>Agenda</th>
-                <th>With</th>
-                <th>Status</th>
-                <th>Minutes / outcome</th>
-              </tr>
-            </thead>
-            <tbody>
-              {meetings.map(m => (
-                <tr key={m.id}>
-                  <td className="whitespace-nowrap tabular">
-                    {m.dueAt ? fmtDateTime(m.dueAt) : '—'}
-                  </td>
-                  <td className="whitespace-nowrap">
-                    {m.spoc ? (
-                      <Link href={`/spocs/${m.spoc.id}`} className="text-primary hover:underline">
-                        {fullName(m.spoc)}
-                      </Link>
-                    ) : (
-                      '—'
-                    )}
-                  </td>
-                  <td className="max-w-72">
-                    <span className="font-medium">{m.title}</span>
-                    {m.notes && (
-                      <span
-                        className="block truncate text-xs text-muted-foreground"
-                        title={m.notes}
-                      >
-                        {m.notes}
-                      </span>
-                    )}
-                  </td>
-                  <td className="whitespace-nowrap">{fullName(m.assignee)}</td>
-                  <td>
-                    <Pill tone={STATUS[m.status]?.tone ?? 'info'}>
-                      {STATUS[m.status]?.label ?? m.status}
-                    </Pill>
-                  </td>
-                  <td className="max-w-80 whitespace-pre-wrap">
-                    {m.closeNote ?? <span className="text-muted-foreground">—</span>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+
+      {booking && (
+        <NewMeetingForm
+          clientId={clientId}
+          clientName={clientName}
+          onClose={() => setBooking(false)}
+          onCreated={r => {
+            setBooking(false);
+            setOpen(r.taskId);
+          }}
+        />
       )}
+
+      <div className="crm-box overflow-hidden">
+        <MeetingRows
+          rows={meetings}
+          loading={q.isLoading}
+          showClient={false}
+          openTaskId={open}
+          onOpenChange={setOpen}
+          empty={
+            <NoMeetings
+              what="No meetings with this client yet"
+              action={
+                canBook && (
+                  <Button size="sm" variant="outline" onClick={() => setBooking(true)}>
+                    <Plus /> Book the first one
+                  </Button>
+                )
+              }
+            />
+          }
+        />
+      </div>
     </div>
   );
 }
