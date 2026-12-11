@@ -37,13 +37,16 @@ import {
   CircleSlash,
   Copy,
   IndianRupee,
+  Megaphone,
+  Phone,
   Target,
+  TrendingUp,
   ContactRound,
   Link2,
-  Phone,
   Search,
   UserX,
 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Segmented } from '@/components/ui/segmented';
 import { PageTitle } from '@/components/common/PageHeader';
@@ -51,6 +54,7 @@ import { Panel } from '@/components/common/Panel';
 import { StatCard } from '@/components/common/StatCard';
 import { Combobox } from '@/components/pickers/Combobox';
 import { RequirePermission } from '@/features/auth/RequirePermission';
+import { usePermissions } from '@/features/auth/usePermissions';
 import { CoverageBars } from '@/features/coverage/CoverageBars';
 import { useMasters } from '@/hooks/queries';
 import { useDebounce } from 'use-debounce';
@@ -171,6 +175,7 @@ function Breakdown({
 }
 
 function CoveragePage() {
+  const { can } = usePermissions();
   const [owner, setOwner] = useState<Owner>('all');
   const [buId, setBuId] = useState<string | null>(null);
   const [slId, setSlId] = useState<string | null>(null);
@@ -256,6 +261,41 @@ function CoveragePage() {
             className="h-9 pl-8"
           />
         </div>
+      </div>
+
+      {/* ── the actions CASPA kept on this toolbar: qualify, call, campaign ── */}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[13px] font-medium text-muted-foreground">Work this slice:</span>
+        <Button size="sm" variant="outline" asChild>
+          <Link href={spocLink('callPriority=true')}>
+            <Phone /> Call priority
+          </Link>
+        </Button>
+        <Button size="sm" variant="outline" asChild>
+          <Link href={spocLink('leadStage=MQL')}>
+            <Target /> MQL leads
+          </Link>
+        </Button>
+        <Button size="sm" variant="outline" asChild>
+          <Link href={spocLink('leadStage=SQL')}>
+            <TrendingUp /> SQL leads
+          </Link>
+        </Button>
+        {can('outreach.manage') && (
+          <Button size="sm" asChild>
+            <Link
+              href={`/campaigns/new${
+                buId || slId
+                  ? `?${[buId && `businessUnitId=${buId}`, slId && `serviceLineId=${slId}`]
+                      .filter(Boolean)
+                      .join('&')}`
+                  : ''
+              }`}
+            >
+              <Megaphone /> New campaign for these
+            </Link>
+          </Button>
+        )}
       </div>
 
       {/* ── the headline: who we hold, and who we cannot reach at all ── */}

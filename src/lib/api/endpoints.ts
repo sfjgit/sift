@@ -98,6 +98,15 @@ import type {
   StepRun,
   StepRunDetail,
 } from '@/types/crm';
+import type { MyWeek, TeamWeek, WeeklyReview, WeeklyReviewInput } from '@/types/weeklyReview';
+import type { SpocReleaseRequest } from '@/types/spocRelease';
+import type {
+  CampaignDetail,
+  CampaignInput,
+  CampaignListItem,
+  SpocMessage,
+} from '@/types/campaigns';
+import type { LeadStage } from '@/types/crm';
 import type {
   AppNotification,
   AuthLog,
@@ -280,6 +289,13 @@ export const spocsApi = {
   bulkAssign: (spocIds: string[], assignToId: string, reason?: string) =>
     api.patch<BulkResult>('/spocs/bulk-assign', { spocIds, assignToId, reason }),
   toggleKeyAccount: (id: string) => api.post<Spoc>(`/spocs/${id}/key-account`),
+  /** mark one SPOC's lead stage (MQL / SQL) and/or the call-today flag */
+  setLead: (id: string, body: { stage?: LeadStage; callPriority?: boolean }) =>
+    api.patch<void>(`/spocs/${id}/lead`, body),
+  setLeadBulk: (spocIds: string[], body: { stage?: LeadStage; callPriority?: boolean }) =>
+    api.post<{ changed: number }>('/spocs/lead/bulk', { spocIds, ...body }),
+  /** every campaign message sent to this SPOC, with its provider events */
+  messages: (id: string) => api.get<SpocMessage[]>(`/spocs/${id}/messages`),
   /** counts for the Stats panel — same filters as the list */
   stats: (params?: ListParams) => api.get<SpocStats>('/spocs/stats', params),
   /** set any of these fields on many SPOCs; projects add / remove / replace */
@@ -428,6 +444,41 @@ export const assignmentsApi = {
       '/assignments/transfer',
       body
     ),
+};
+
+// ── SPOC release / takeover requests ─────────────────────────────────────────
+
+export const spocReleaseApi = {
+  list: (params?: { box?: 'to_decide' | 'mine' | 'all'; status?: string }) =>
+    api.get<SpocReleaseRequest[]>('/spoc-releases', params),
+  raise: (spocId: string, body: { kind: 'RELEASE' | 'TAKEOVER'; reason: string }) =>
+    api.post<{ id: string }>(`/spocs/${spocId}/release-request`, body),
+  decide: (id: string, decision: 'APPROVED' | 'REJECTED', note?: string) =>
+    api.post<void>(`/spoc-releases/${id}/decide`, { decision, ...(note && { note }) }),
+  cancel: (id: string) => api.post<void>(`/spoc-releases/${id}/cancel`),
+};
+
+// ── weekly plan & review ─────────────────────────────────────────────────────
+
+export const weeklyReviewApi = {
+  mine: (params?: { year?: number; week?: number; userId?: string }) =>
+    api.get<MyWeek>('/weekly-review', params),
+  save: (body: WeeklyReviewInput) => api.put<WeeklyReview>('/weekly-review', body),
+  team: (params?: { year?: number; week?: number }) =>
+    api.get<TeamWeek>('/weekly-review/team', params),
+};
+
+// ── campaigns ────────────────────────────────────────────────────────────────
+//
+// We own them; n8n runs them (/svc/campaigns/*). This is the people-facing side.
+
+export const campaignsApi = {
+  list: (params?: ListParams) => api.get<CampaignListItem[]>('/campaigns', params),
+  get: (id: string) => api.get<CampaignDetail>(`/campaigns/${id}`),
+  create: (body: CampaignInput) => api.post<{ id: string }>('/campaigns', body),
+  update: (id: string, body: Partial<CampaignInput> & { status?: CampaignDetail['status'] }) =>
+    api.patch<void>(`/campaigns/${id}`, body),
+  audienceCount: (id: string) => api.get<{ count: number }>(`/campaigns/${id}/audience-count`),
 };
 
 // ── dashboard: coverage ──────────────────────────────────────────────────────

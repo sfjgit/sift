@@ -45,7 +45,7 @@ export interface ChangelogEntry {
   inProgress?: string[];
 }
 
-export const LAST_UPDATED = '2026-11-25';
+export const LAST_UPDATED = '2026-12-11';
 
 // ── features by area ─────────────────────────────────────────────────────────
 
@@ -771,9 +771,9 @@ export const CASPA_PARITY: { page: string; source: string; rows: ParityRow[] }[]
       'http://15.252.54.149/caspa/ signed in as a super admin and as two sales people, so this is what each role actually sees, not what the PHP looks like it does. Only sales / marketing / CRM pages are listed: CASPA also runs training, delivery, attendance, NDAs, invoices and payroll, and none of that is ours to rebuild.',
     rows: [
       {
-        old: 'combined_spoc_dashboard.php — the SPOC dashboard. NOT in the super admin menu: it belongs to the sales roles, who reach it directly',
-        now: 'SPOC Dashboard (/dashboard) — about 70% of it',
-        status: 'partial',
+        old: 'combined_spoc_dashboard.php — the SPOC dashboard + MQL / SQL / Call Priority marks, the per-SPOC message log, and the campaign actions on the toolbar',
+        now: 'SPOC Dashboard (/dashboard) with Call priority / MQL / SQL / New-campaign-for-these buttons; MQL/SQL/Call marks + a Msgs column (click for the message log) on the SPOC list; Campaigns (/campaigns) for the sends.',
+        status: 'done',
       },
       {
         old: 'Dashboard: total CSR spend and the biggest CSR spenders (live: ₹3.19 lakh crore across 7,061 clients)',
@@ -806,9 +806,9 @@ export const CASPA_PARITY: { page: string; source: string; rows: ParityRow[] }[]
         status: 'done',
       },
       {
-        old: 'meeting_review_form.php — Weekly Plan & Review: per BU and service line, meetings held (in person / virtual), new clients or data grabbed, emails planned, proposals, closed, amount (₹), remarks, this week and next week\'s plan',
-        now: '—',
-        status: 'not-started',
+        old: 'meeting_review_form.php — Weekly Plan & Review: per BU, meetings (in person / virtual), data grabbing, emails planned, proposals submitted / closed (no. + ₹), remarks, this week and next week\'s plan',
+        now: 'Weekly review (/weekly-review): one card per business unit, this week + next week; a lead\'s team view with the roll-up and who has not filed. Past weeks lock. CASPA\'s day-of-week edit gates dropped as workflow cruft.',
+        status: 'done',
       },
       {
         old: 'leadtargets.php / kaas_leadtargets.php — Target vs Achieved per salesperson, and the KPI behind it',
@@ -821,9 +821,9 @@ export const CASPA_PARITY: { page: string; source: string; rows: ParityRow[] }[]
         status: 'not-started',
       },
       {
-        old: 'approve_spocs.php — a handler asks to RELEASE a SPOC; who asked, why, the outcome and who decided',
-        now: '—  (our Approvals screen approves SPOCs for outreach, which is a different thing)',
-        status: 'not-started',
+        old: 'approve_spocs.php — a handler asks to RELEASE a SPOC (give it up) or TAKEOVER one; a lead approves / rejects',
+        now: 'SPOC releases (/spoc-releases): the queue with CASPA\'s columns; raise from a SPOC\'s menu; an approved request changes the owner and writes to Assignments → History.',
+        status: 'done',
       },
       {
         old: 'validate_client.php — Validate Client Name / Validate SPOC (de-duplicating and cleaning what was imported)',
@@ -1150,6 +1150,16 @@ export const CASPA_PARITY: { page: string; source: string; rows: ParityRow[] }[]
 
 export const PENDING: PendingItem[] = [
   {
+    title: 'Lead qualification + campaigns — DONE (11 Dec 2026), end to end',
+    waitsOn: 'user',
+    note: 'CASPA\'s MQL / SQL / Call Priority / WhatsApp layer, rebuilt as proper tables. Backend: lead stages on SPOC (NONE→MQL→SQL + call-priority) with marking API; Campaign / CampaignRecipient / MessageEvent models; campaign CRUD; the n8n service surface (audience pull, dispatch confirm, webhook ingest) — contract in crm-core-service/docs/N8N_CAMPAIGN_API.md. Web: a Lead column on the SPOC list with +MQL / SQL / Call-today marking (per row and bulk), lead-stage + call-priority filters, a Campaigns page (/campaigns) with a builder (audience filter + live count + Fresh/FU stage + templated message + schedule) and a results view (sent/delivered/opened/replied, all from the provider webhooks). Only waiting on: hand Chetan a service key.',
+  },
+  {
+    title: 'Hand Chetan a service key with campaigns:read + campaigns:write, and point his n8n at docs/N8N_CAMPAIGN_API.md',
+    waitsOn: 'user',
+    note: 'n8n cannot pull an audience or report sends until it has a key. The endpoints are live.',
+  },
+  {
     title:
       'Weekly Plan & Review (CASPA meeting_review_form.php) — per BU and service line: meetings held in person / virtual, new clients or data grabbed, emails planned, proposals, closed, amount (₹), remarks, this week and next week’s plan',
     waitsOn: 'owner',
@@ -1166,9 +1176,9 @@ export const PENDING: PendingItem[] = [
     note: 'A whole sales-management surface we have nothing for. Part of it is HR, not CRM (CTC, date of joining, employment status, exit date) — worth agreeing where the line is before building any of it.',
   },
   {
-    title: 'SPOC release requests (CASPA approve_spocs.php) — a handler asks to give a SPOC up, a lead decides',
-    waitsOn: 'owner',
-    note: 'Belongs next to Assignments. Our Approvals screen approves SPOCs for outreach, which is a different thing. Columns: SPOC, client, source, requested, wanted to release, reason given, outcome, decided by / on, comment.',
+    title: 'SPOC release / takeover requests — DONE (11 Dec 2026)',
+    waitsOn: 'dev',
+    note: 'Built from approve_spocs.php. /spoc-releases is the lead\'s queue (To decide / Raised by me / All); raise RELEASE or TAKEOVER from a SPOC\'s action menu. Because our handlerId is required, an approved RELEASE hands the SPOC to the deciding lead (who redistributes via Assignments); a TAKEOVER hands it to the requester. Every approve writes the move to ClientSpocAssignment, so it appears in Assignments → History.',
   },
   {
     title: 'Calendar & scheduler — what is left: week and agenda views, the streak heatmap, and the emailed reminders (reminder before, morning digest, weekly summary, overdue nudge)',
@@ -1421,7 +1431,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       'Exports (tables, reports, AI canvas, client export details, AI usage) are for the super admin only — hidden in the app and refused by the server.',
       'Copying is off for everyone but the super admin: no text selection, copy / cut blocked (input boxes still work), copy items removed from menus.',
       'Colour themes: Blue, Indigo, Violet, Teal, Rose, Orange, Graphite — pick from the account menu or Settings → Preferences; works in light and dark, remembered per device. Graphite is now the default.',
-      'Screenshot protection for everyone but the super admin: a faint watermark on every page (name, employee ID, email, date and time), printing / Save as PDF prints a blank page, and the page blurs while the window is out of focus.',
+      'Screenshot protection for everyone but the super admin: printing / Save as PDF prints a blank page, and the page blurs while the window is out of focus. (The faint name/email watermark was removed on 11 Dec 2026 — no longer wanted.)',
     ],
   },
   {

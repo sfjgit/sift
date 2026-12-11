@@ -10,26 +10,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  Building2,
-  CalendarDays,
-  Check,
-  ChevronDown,
-  GitBranch,
-  GraduationCap,
-  HeartHandshake,
-  IndianRupee,
-  Landmark,
-  ListFilter,
-  MapPin,
-  RotateCcw,
-  Search,
-  SlidersHorizontal,
-  Star,
-  Users,
-  X,
-  type LucideIcon,
-} from 'lucide-react';
+import { Check, ChevronDown, ListFilter, RotateCcw, Search, X } from 'lucide-react';
 import { useDebounce } from 'use-debounce';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -45,27 +26,12 @@ import {
 import { Spinner } from '@/components/common/states';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useChipLabel } from './FilterBar';
-import { filterTone, type FilterTone } from './filterTones';
 import { useLookups, useMasters, useUserOptions } from '@/hooks/queries';
 import { useGeoCities, useGeoCountries, useGeoStates } from '@/hooks/geo';
 import { fmtDate, fullName } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { FilterDef } from './types';
 import type { TableController } from './useTableState';
-
-const GROUP_ICON: Record<string, LucideIcon> = {
-  Ownership: Users,
-  'Sales marks': Star,
-  Company: Building2,
-  'CSR programmes': HeartHandshake,
-  'Figures (latest FY)': IndianRupee,
-  'Pipeline & data': GitBranch,
-  'Search by column': Search,
-  Government: Landmark,
-  Institution: GraduationCap,
-  Location: MapPin,
-  Dates: CalendarDays,
-};
 
 const split = (v?: string) => (v ? v.split(',').filter(Boolean) : []);
 const multiOf = (def: FilterDef) => 'multi' in def && !!def.multi;
@@ -581,7 +547,6 @@ function FilterCell({
   draft,
   onChange,
   focus,
-  tone,
 }: {
   def: FilterDef;
   value?: string;
@@ -589,58 +554,58 @@ function FilterCell({
   draft: Record<string, string>;
   onChange: Change;
   focus?: boolean;
-  tone: FilterTone;
 }) {
   const [open, setOpen] = useState(!!focus);
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          className={cn(
-            'flex h-12 min-w-0 items-center gap-2 rounded-lg border-[1.5px] px-2.5 text-left shadow-xs transition-colors',
-            value ? tone.on : tone.cell,
-            focus && 'ring-2 ring-primary/40'
-          )}
-          title={def.hint ?? def.label}
-        >
-          <span className="min-w-0 flex-1">
-            <span className={cn('block truncate text-[12px] font-semibold', tone.text)}>
-              {def.label}
-            </span>
+    <div className="min-w-0">
+      {/* the label sits above the control, CASPA style */}
+      <label className="mb-1 block truncate text-[11.5px] font-semibold tracking-wide text-muted-foreground uppercase">
+        {def.label}
+      </label>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            className={cn(
+              'flex h-9 w-full min-w-0 items-center gap-2 rounded-md border bg-muted/40 px-2.5 text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:bg-input/30',
+              value ? 'border-primary/40 bg-primary/5 dark:bg-primary/10' : 'border-input',
+              focus && 'ring-2 ring-primary/40'
+            )}
+            title={def.hint ?? def.label}
+          >
             <span
               className={cn(
-                'block truncate text-[13px]',
-                value ? 'font-semibold text-foreground' : 'text-muted-foreground/70'
+                'min-w-0 flex-1 truncate text-[13px]',
+                value ? 'font-medium text-foreground' : 'text-muted-foreground'
               )}
             >
-              {value ? <Picked def={def} value={value} stored={stored} /> : 'Any'}
+              {value ? <Picked def={def} value={value} stored={stored} /> : 'All'}
             </span>
-          </span>
-          <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-80 space-y-2 p-3">
-        <div className="flex items-center gap-2">
-          <p className="text-[14px] font-semibold">{def.label}</p>
-          {value && (
-            <button
-              type="button"
-              onClick={() => onChange(null)}
-              className="ml-auto text-[12.5px] font-medium text-primary hover:underline"
-            >
-              Clear
-            </button>
-          )}
-        </div>
-        {def.hint && <p className="text-xs text-muted-foreground">{def.hint}</p>}
-        <Control def={def} value={value} stored={stored} draft={draft} onChange={onChange} />
-      </PopoverContent>
-    </Popover>
+            <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-80 space-y-2 p-3">
+          <div className="flex items-center gap-2">
+            <p className="text-[14px] font-semibold">{def.label}</p>
+            {value && (
+              <button
+                type="button"
+                onClick={() => onChange(null)}
+                className="ml-auto text-[12.5px] font-medium text-primary hover:underline"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          {def.hint && <p className="text-xs text-muted-foreground">{def.hint}</p>}
+          <Control def={def} value={value} stored={stored} draft={draft} onChange={onChange} />
+        </PopoverContent>
+      </Popover>
+    </div>
   );
 }
 
-const CELLS = 'grid grid-cols-[repeat(auto-fill,minmax(13.5rem,1fr))] gap-1.5';
+const CELLS = 'grid grid-cols-[repeat(auto-fill,minmax(12.5rem,1fr))] gap-x-4 gap-y-3';
 
 function groupsOf(filters: FilterDef[]) {
   const out = new Map<string, FilterDef[]>();
@@ -723,28 +688,19 @@ export function FilterSheet({
   const count = everyFilter.filter(f => draft[f.key]).length;
 
   const section = (group: string, defs: FilterDef[]) => {
-    const Icon = GROUP_ICON[group] ?? SlidersHorizontal;
     const on = defs.filter(d => draft[d.key]).length;
-    const tone = filterTone(group);
     return (
-      <section key={group} className={cn('overflow-hidden rounded-xl border-[1.5px]', tone.box)}>
-        <h3
-          className={cn(
-            'flex items-center gap-2 px-3 py-1.5 text-[13px] font-bold tracking-wide uppercase',
-            tone.head
-          )}
-        >
-          <Icon className="size-4" /> {group}
-          <span className="text-[12px] font-medium tracking-normal normal-case opacity-80">
-            {defs.length} {defs.length === 1 ? 'filter' : 'filters'}
-          </span>
+      <section key={group} className="space-y-2.5">
+        {/* CASPA-style: a plain orange header over a thin rule — no boxes, icons or badges */}
+        <h3 className="flex items-center gap-2 border-b pb-1 text-[12px] font-bold tracking-[0.08em] text-[#d9730d] uppercase dark:text-orange-400">
+          {group}
           {on > 0 && (
-            <span className="ml-auto rounded-full bg-white/90 px-2 text-[12px] font-semibold tracking-normal text-foreground normal-case">
-              {on} on
+            <span className="rounded-full bg-[#d9730d]/10 px-1.5 text-[11px] font-semibold text-[#d9730d] dark:text-orange-300">
+              {on}
             </span>
           )}
         </h3>
-        <div className={cn(CELLS, 'p-2.5')}>
+        <div className={CELLS}>
           {defs.map(def => (
             <FilterCell
               key={def.key}
@@ -754,7 +710,6 @@ export function FilterSheet({
               draft={draft}
               onChange={set(def.key)}
               focus={focusKey === def.key}
-              tone={tone}
             />
           ))}
         </div>

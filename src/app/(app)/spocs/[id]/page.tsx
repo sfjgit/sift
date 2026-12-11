@@ -24,6 +24,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
   ArrowRightLeft,
+  Handshake,
   BadgeCheck,
   Briefcase,
   CalendarClock,
@@ -86,6 +87,8 @@ import { OutreachList } from '@/features/clients/detail/OutreachList';
 import { RunsList } from '@/features/clients/detail/RunsList';
 import { DataFlagPills, ProjectTags, SpocKeyStar } from '@/features/marks/SalesMarks';
 import { AssignDialog } from '@/features/spocs/AssignDialog';
+import { ReleaseRequestDialog } from '@/features/spocs/ReleaseRequestDialog';
+import { useAuth } from '@/features/auth/AuthProvider';
 import { WorkPanel, useWorkTasks, type ComposeMode } from '@/features/work/WorkPanel';
 import { SpocMeetings } from '@/features/meetings/SpocMeetings';
 import { clientHooks, spocHooks } from '@/hooks/queries';
@@ -348,6 +351,8 @@ function SpocPage() {
   const record = useRecordMode();
   const reporting = !!record && !record.editing;
   const [assigning, setAssigning] = useState(false);
+  const [releasing, setReleasing] = useState(false);
+  const { user } = useAuth();
 
   // the client's offices for "Works at"
   const clientId = spoc?.client.id;
@@ -514,6 +519,10 @@ function SpocPage() {
                       <ArrowRightLeft /> Reassign
                     </DropdownMenuItem>
                   )}
+                  <DropdownMenuItem onSelect={() => setReleasing(true)}>
+                    <Handshake />
+                    {spoc.handler?.id === user?.id ? 'Request release' : 'Request takeover'}
+                  </DropdownMenuItem>
                   {can('spocs.delete') && superAdmin && (
                     <DropdownMenuItem
                       variant="destructive"
@@ -1300,6 +1309,13 @@ function SpocPage() {
       </div>
 
       <AssignDialog spocs={[spoc]} open={assigning} onOpenChange={setAssigning} />
+      <ReleaseRequestDialog
+        spocId={spoc.id}
+        spocName={fullName(spoc)}
+        kind={spoc.handler?.id === user?.id ? 'RELEASE' : 'TAKEOVER'}
+        open={releasing}
+        onOpenChange={setReleasing}
+      />
     </div>
   );
 }
