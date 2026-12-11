@@ -235,3 +235,133 @@ export interface KeyAccountStats {
   /** key accounts with nothing booked — the ones worth chasing */
   noNextMeeting: number;
 }
+
+// ── coverage (the CEO dashboard) ─────────────────────────────────────────────
+//
+// Reach and gaps, not money: how much of the book we can actually contact. The same shape
+// serves every slice — which business unit or service line is a filter on the request.
+
+export interface Coverage {
+  clients: { total: number; withSpoc: number; withoutSpoc: number };
+  spocs: {
+    total: number;
+    uniqueEmails: number;
+    duplicateEmails: number;
+    /** SPOC rows sharing those addresses */
+    duplicateRows: number;
+    perClient: number;
+    clientsCovered: number;
+  };
+  reach: {
+    email: number;
+    noEmail: number;
+    mobile: number;
+    noMobile: number;
+    linkedin: number;
+    noLinkedin: number;
+    emailAndMobile: number;
+    anyGap: number;
+  };
+  csr: {
+    totalSpentRs: string;
+    clientsWithFigure: number;
+    topSpenders: { id: string; name: string; fy: string | null; spentRs: string }[];
+  };
+  programs: { withPrograms: number; withoutPrograms: number };
+  /** our definition: a client with a task, call or meeting on it — confirm with the team */
+  worked: { clients: number; notWorked: number };
+  categoriesRepresented: number;
+  byBusinessUnit: { id: string; label: string; code: string | null; spocs: number }[];
+  byServiceLine: { id: string; label: string; code: string | null; spocs: number }[];
+}
+
+export type CoverageField =
+  | 'category'
+  | 'state'
+  | 'designation'
+  | 'salesStatus'
+  | 'handler'
+  | 'businessUnit'
+  | 'serviceLine';
+
+export interface CoverageBar {
+  key: string;
+  label: string;
+  count: number;
+}
+
+export type CoverageGroupBy = 'category' | 'businessUnit' | 'serviceLine' | 'state';
+
+/** CASPA's Category Report, one row per group */
+export interface CoverageReportRow {
+  key: string;
+  label: string;
+  totalClients: number;
+  clientsWithSpoc: number;
+  clientsWithoutSpoc: number;
+  spocs: number;
+  hasEmail: number;
+  noEmail: number;
+  hasMobile: number;
+  noMobile: number;
+  hasEmailAndMobile: number;
+  hasLinkedin: number;
+  noLinkedin: number;
+}
+
+// ── assignments (who works which client, who owns which SPOC) ────────────────
+//
+// CASPA's client_assignment_report.php, and its words: "Assigned Clients", "Assign Sales",
+// "Key Account". Separate from handovers: an assignment is a state you edit, a handover is an
+// event recorded because somebody left.
+
+export type AssignmentTab = 'clients' | 'spocs' | 'unassigned' | 'unassigned_spocs' | 'history';
+
+export interface AssignmentClientRow {
+  id: string;
+  legacyId: number | null;
+  name: string;
+  entityType: string;
+  businessUnit: (NamedRef & { code: string | null }) | null;
+  category: { id: string; label: string } | null;
+  state: string | null;
+  pincode: string | null;
+  keyAccount: Person[];
+  /** CASPA's "Assign Sales" — the people on the client right now */
+  assignSales: Person[];
+  assignedAt: string | null;
+  spocs: number;
+  /** SPOC counts per service line, keyed by its code: { KAAS: 4, TAAS: 1, CSR: 2 } */
+  byServiceLine: Record<string, number>;
+}
+
+export interface AssignmentSpocRow {
+  id: string;
+  legacyId: number | null;
+  firstName: string;
+  lastName: string | null;
+  designation: string | null;
+  email: string | null;
+  phone: string | null;
+  isPrimary: boolean;
+  owner: (Person & { isActive: boolean }) | null;
+  keyAccount: Person | null;
+  salesStatus: { id: string; label: string } | null;
+  businessUnit: (NamedRef & { code: string | null }) | null;
+  serviceLine: (NamedRef & { code: string | null }) | null;
+  client: { id: string; name: string; legacyId: number | null };
+  category: { id: string; label: string } | null;
+}
+
+export interface AssignmentHistoryRow {
+  when: string;
+  kind: 'Client' | 'SPOC';
+  client: NamedRef | null;
+  spoc: { id: string; name: string } | null;
+  what: string;
+  field: string;
+  previous: string;
+  next: string;
+  by: Person | null;
+  note: string | null;
+}

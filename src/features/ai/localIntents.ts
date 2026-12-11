@@ -35,7 +35,8 @@ const TAIL = /\s*(?:page|screen|tab|section|list|module|please)$/;
 
 // extra words people use for pages (href → names)
 const ALIASES: Record<string, string[]> = {
-  '/dashboard': ['home', 'dashboard', 'overview', 'main page', 'homepage'],
+  '/dashboard': ['home', 'dashboard', 'coverage', 'gaps', 'reach', 'overview', 'main page', 'homepage'],
+  '/workspace': ['workspace', 'my work', 'today', 'my board', 'my tasks'],
   '/clients': ['clients', 'client', 'companies', 'accounts', 'leads', 'client list'],
   '/spocs': ['spocs', 'spoc', 'contacts', 'people at clients', 'spoc list'],
   '/map': ['map', 'office map', 'offices', 'client map'],

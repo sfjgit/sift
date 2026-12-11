@@ -18,11 +18,70 @@ import { PersonCell, UserAvatar } from '@/components/common/UserAvatar';
 import type { DataColumn, FilterDef } from '@/components/data-table';
 import { fmtDate, fmtRelative, fullName, placeOf } from '@/lib/format';
 import { DATA_FLAG, DataFlagPills, ProjectTags, SpocKeyStar } from '@/features/marks/SalesMarks';
+import { LeadBadge, LeadMarkMenu } from '@/features/spocs/LeadMark';
+import { MessageLogCell } from '@/features/campaigns/MessageLog';
 import { spocsApi } from '@/lib/api/endpoints';
 import type { Spoc, SpocDataFlag } from '@/types/crm';
 
 export const spocFilters: FilterDef[] = [
   { key: 'clientId', label: 'Client', type: 'client' },
+  {
+    key: 'leadStage',
+    label: 'Lead stage',
+    type: 'select',
+    multi: true,
+    group: 'Sales',
+    options: [
+      { value: 'MQL', label: 'MQL — marketing qualified' },
+      { value: 'SQL', label: 'SQL — sales qualified' },
+      { value: 'NONE', label: 'Not qualified yet' },
+    ],
+  },
+  {
+    key: 'callPriority',
+    label: 'Call priority',
+    type: 'select',
+    group: 'Sales',
+    options: [{ value: 'true', label: 'Flagged to call today' }],
+  },
+  {
+    // the SPOC Dashboard's "Has data" chips open this list through this filter
+    key: 'has',
+    label: 'Has',
+    type: 'select',
+    multi: true,
+    group: 'Data quality',
+    options: [
+      { value: 'email', label: 'Has email' },
+      { value: 'phone', label: 'Has mobile' },
+      { value: 'linkedin', label: 'Has LinkedIn' },
+      { value: 'designation', label: 'Has designation' },
+    ],
+    hint: 'Pick several to find people who have all of them.',
+  },
+  {
+    key: 'duplicateEmail',
+    label: 'Duplicate email',
+    type: 'select',
+    group: 'Data quality',
+    options: [{ value: 'true', label: 'Shares an address with someone' }],
+  },
+  {
+    // and the "Missing data" chips through this one
+    key: 'missing',
+    label: 'Missing',
+    type: 'select',
+    multi: true,
+    group: 'Data quality',
+    options: [
+      { value: 'email', label: 'No email' },
+      { value: 'phone', label: 'No mobile' },
+      { value: 'linkedin', label: 'No LinkedIn' },
+      { value: 'designation', label: 'No designation' },
+      { value: 'any', label: 'Missing anything' },
+    ],
+    hint: 'Pick several to find people missing all of them; "Missing anything" finds any one gap.',
+  },
   { key: 'handlerId', label: 'Handler', type: 'user', multi: true },
   {
     key: 'businessUnitId',
@@ -186,9 +245,7 @@ export const spocColumns = ({
                 </a>
               )}
             </span>
-            <span className="truncate text-xs text-muted-foreground">
-              {s.designation ?? ''}
-            </span>
+            <span className="truncate text-xs text-muted-foreground">{s.designation ?? ''}</span>
           </div>
         </div>
       );
@@ -200,6 +257,52 @@ export const spocColumns = ({
     header: 'Key account',
     meta: { label: 'Key account', width: 90 },
     cell: ({ row }) => <SpocKeyStar spoc={row.original} canEdit={canEdit} />,
+  },
+  {
+    // CASPA's MQL / SQL mark + Call Priority — click to set when you can edit
+    id: 'lead',
+    accessorFn: s => (s.leadStage === 'NONE' ? (s.callPriority ? 'Call' : '') : s.leadStage),
+    header: 'Lead',
+    meta: { label: 'Lead (MQL / SQL)', width: 110 },
+    cell: ({ row }) => {
+      const spoc = row.original;
+      if (!canEdit)
+        return spoc.leadStage === 'NONE' && !spoc.callPriority ? (
+          <span className="text-muted-foreground">—</span>
+        ) : (
+          <LeadBadge stage={spoc.leadStage} callPriority={spoc.callPriority} />
+        );
+      return (
+        <LeadMarkMenu spocId={spoc.id} stage={spoc.leadStage} callPriority={spoc.callPriority}>
+          <button
+            type="button"
+            className="inline-flex items-center gap-1 rounded px-0.5 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
+            {spoc.leadStage === 'NONE' && !spoc.callPriority ? (
+              <span className="rounded-full border border-dashed border-info/50 px-2 py-0.5 text-[11px] font-medium text-info">
+                + MQL
+              </span>
+            ) : (
+              <LeadBadge stage={spoc.leadStage} callPriority={spoc.callPriority} />
+            )}
+          </button>
+        </LeadMarkMenu>
+      );
+    },
+  },
+  {
+    // CASPA's "WhatsApp Msgs" — count of campaign messages, click to see the log
+    id: 'messages',
+    accessorFn: s => s._count?.campaignRecipients ?? 0,
+    header: 'Msgs',
+    meta: { label: 'Campaign messages', width: 70, defaultHidden: true },
+    cell: ({ row }) => (
+      <MessageLogCell
+        spocId={row.original.id}
+        spocName={fullName(row.original)}
+        count={row.original._count?.campaignRecipients ?? 0}
+      />
+    ),
   },
   ...(showClient
     ? [

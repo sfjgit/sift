@@ -21,7 +21,7 @@ const R = (text: string, pages?: string[]): Suggestion => ({ text, mode: 'canvas
 const CL = ['/clients'];
 const SP = ['/spocs', '/approvals'];
 const RUN = ['/pipeline-runs'];
-const CV = ['/ai-canvas', '/dashboard', '/reports'];
+const CV = ['/ai-canvas', '/dashboard', '/workspace', '/reports'];
 
 export const SUGGESTIONS: Suggestion[] = [
   // clients (lists)

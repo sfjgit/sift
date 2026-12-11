@@ -582,6 +582,14 @@ export interface Spoc {
   dataFlagBy: Person | null;
   /** one holder per SPOC */
   keyAccountUser: Person | null;
+  /** lead qualification: NONE → MQL → SQL, and the "call today" flag */
+  leadStage: LeadStage;
+  leadStageAt: string | null;
+  leadStageBy: Person | null;
+  callPriority: boolean;
+  callPriorityAt: string | null;
+  /** campaign messages sent to this SPOC (CASPA's "WhatsApp Msgs" count) */
+  _count?: { campaignRecipients: number };
   /** PROJECT lookup ids */
   projectIds: string[];
   projectSetAt: string | null;
@@ -602,6 +610,7 @@ export interface Spoc {
   revenueBand: LookupRef | null;
 }
 
+export type LeadStage = 'NONE' | 'MQL' | 'SQL';
 export type SpocDataFlag = 'CONTACT_WRONG' | 'EMAIL_WRONG' | 'BOTH_WRONG';
 
 export interface StatBucket {

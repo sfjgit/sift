@@ -29,6 +29,14 @@ import type {
   AiCanvasView,
 } from '@/types/ai';
 import type {
+  AssignmentClientRow,
+  AssignmentHistoryRow,
+  AssignmentSpocRow,
+  Coverage,
+  CoverageBar,
+  CoverageField,
+  CoverageGroupBy,
+  CoverageReportRow,
   KeyAccountClient,
   KeyAccountSpoc,
   KeyAccountStats,
@@ -90,6 +98,15 @@ import type {
   StepRun,
   StepRunDetail,
 } from '@/types/crm';
+import type { MyWeek, TeamWeek, WeeklyReview, WeeklyReviewInput } from '@/types/weeklyReview';
+import type { SpocReleaseRequest } from '@/types/spocRelease';
+import type {
+  CampaignDetail,
+  CampaignInput,
+  CampaignListItem,
+  SpocMessage,
+} from '@/types/campaigns';
+import type { LeadStage } from '@/types/crm';
 import type {
   AppNotification,
   AuthLog,
@@ -272,6 +289,13 @@ export const spocsApi = {
   bulkAssign: (spocIds: string[], assignToId: string, reason?: string) =>
     api.patch<BulkResult>('/spocs/bulk-assign', { spocIds, assignToId, reason }),
   toggleKeyAccount: (id: string) => api.post<Spoc>(`/spocs/${id}/key-account`),
+  /** mark one SPOC's lead stage (MQL / SQL) and/or the call-today flag */
+  setLead: (id: string, body: { stage?: LeadStage; callPriority?: boolean }) =>
+    api.patch<void>(`/spocs/${id}/lead`, body),
+  setLeadBulk: (spocIds: string[], body: { stage?: LeadStage; callPriority?: boolean }) =>
+    api.post<{ changed: number }>('/spocs/lead/bulk', { spocIds, ...body }),
+  /** every campaign message sent to this SPOC, with its provider events */
+  messages: (id: string) => api.get<SpocMessage[]>(`/spocs/${id}/messages`),
   /** counts for the Stats panel — same filters as the list */
   stats: (params?: ListParams) => api.get<SpocStats>('/spocs/stats', params),
   /** set any of these fields on many SPOCs; projects add / remove / replace */
@@ -397,6 +421,80 @@ export const authLogsApi = {
 
 // ── reports / search ─────────────────────────────────────────────────────────
 
+// ── assignments ──────────────────────────────────────────────────────────────
+//
+// Reads come from here; three of the four actions already had endpoints and are reused, so
+// there is one place that assigns a client rather than two that can drift.
+
+export const assignmentsApi = {
+  clients: (params?: ListParams) =>
+    api.get<AssignmentClientRow[]>('/assignments', { ...params, tab: 'clients' }),
+  unassignedClients: (params?: ListParams) =>
+    api.get<AssignmentClientRow[]>('/assignments', { ...params, tab: 'unassigned' }),
+  spocs: (params?: ListParams) =>
+    api.get<AssignmentSpocRow[]>('/assignments', { ...params, tab: 'spocs' }),
+  unassignedSpocs: (params?: ListParams) =>
+    api.get<AssignmentSpocRow[]>('/assignments', { ...params, tab: 'unassigned_spocs' }),
+  history: (params?: ListParams) =>
+    api.get<AssignmentHistoryRow[]>('/assignments', { ...params, tab: 'history' }),
+
+  /** "Transfer Client + SPOCs" — both move together, in one transaction */
+  transfer: (body: { clientIds: string[]; toUserId: string; withSpocs?: boolean; note?: string }) =>
+    api.post<{ clients: number; newlyAssigned: number; spocs: number }>(
+      '/assignments/transfer',
+      body
+    ),
+};
+
+// ── SPOC release / takeover requests ─────────────────────────────────────────
+
+export const spocReleaseApi = {
+  list: (params?: { box?: 'to_decide' | 'mine' | 'all'; status?: string }) =>
+    api.get<SpocReleaseRequest[]>('/spoc-releases', params),
+  raise: (spocId: string, body: { kind: 'RELEASE' | 'TAKEOVER'; reason: string }) =>
+    api.post<{ id: string }>(`/spocs/${spocId}/release-request`, body),
+  decide: (id: string, decision: 'APPROVED' | 'REJECTED', note?: string) =>
+    api.post<void>(`/spoc-releases/${id}/decide`, { decision, ...(note && { note }) }),
+  cancel: (id: string) => api.post<void>(`/spoc-releases/${id}/cancel`),
+};
+
+// ── weekly plan & review ─────────────────────────────────────────────────────
+
+export const weeklyReviewApi = {
+  mine: (params?: { year?: number; week?: number; userId?: string }) =>
+    api.get<MyWeek>('/weekly-review', params),
+  save: (body: WeeklyReviewInput) => api.put<WeeklyReview>('/weekly-review', body),
+  team: (params?: { year?: number; week?: number }) =>
+    api.get<TeamWeek>('/weekly-review/team', params),
+};
+
+// ── campaigns ────────────────────────────────────────────────────────────────
+//
+// We own them; n8n runs them (/svc/campaigns/*). This is the people-facing side.
+
+export const campaignsApi = {
+  list: (params?: ListParams) => api.get<CampaignListItem[]>('/campaigns', params),
+  get: (id: string) => api.get<CampaignDetail>(`/campaigns/${id}`),
+  create: (body: CampaignInput) => api.post<{ id: string }>('/campaigns', body),
+  update: (id: string, body: Partial<CampaignInput> & { status?: CampaignDetail['status'] }) =>
+    api.patch<void>(`/campaigns/${id}`, body),
+  audienceCount: (id: string) => api.get<{ count: number }>(`/campaigns/${id}/audience-count`),
+};
+
+// ── dashboard: coverage ──────────────────────────────────────────────────────
+//
+// Reach and gaps — who we can actually contact. Rebuilt from CASPA's combined SPOC dashboard,
+// which measured this and nothing else (there is no money anywhere in it). One endpoint for
+// every slice: the business unit / service line you want is a filter, not another page.
+
+export const coverageApi = {
+  summary: (params?: ListParams) => api.get<Coverage>('/dashboard/coverage', params),
+  by: (field: CoverageField, params?: ListParams) =>
+    api.get<CoverageBar[]>('/dashboard/coverage/by', { ...params, field }),
+  report: (groupBy: CoverageGroupBy, params?: ListParams) =>
+    api.get<CoverageReportRow[]>('/dashboard/coverage/report', { ...params, groupBy }),
+};
+
 // ── meetings ─────────────────────────────────────────────────────────────────
 //
 // One meeting lives on its client (the task is the meeting); the list and the calendar read
@@ -432,10 +530,7 @@ export const meetingsApi = {
     const form = new FormData();
     form.append('file', file);
     form.append('kind', kind);
-    return api.upload<MeetingFile>(
-      `/clients/${clientId}/tasks/${taskId}/meeting/files`,
-      form
-    );
+    return api.upload<MeetingFile>(`/clients/${clientId}/tasks/${taskId}/meeting/files`, form);
   },
   fileUrl: (clientId: string, taskId: string, fileId: string) =>
     api.get<{ url: string; fileName: string }>(
@@ -446,10 +541,10 @@ export const meetingsApi = {
 
   /** the lead signs off a completed meeting, or sends it back */
   decide: (clientId: string, taskId: string, decision: 'APPROVED' | 'REJECTED', note?: string) =>
-    api.post<MeetingResponse['meeting']>(
-      `/clients/${clientId}/tasks/${taskId}/meeting/approval`,
-      { decision, ...(note && { note }) }
-    ),
+    api.post<MeetingResponse['meeting']>(`/clients/${clientId}/tasks/${taskId}/meeting/approval`, {
+      decision,
+      ...(note && { note }),
+    }),
 };
 
 /** clients and people someone has put their name against, with what they are worth */

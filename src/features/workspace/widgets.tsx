@@ -721,7 +721,7 @@ function AiWidget() {
     if (!q.trim()) return;
     setBusy(true);
     try {
-      setA(await guideApi.ask(q.trim(), '/dashboard?tab=workspace'));
+      setA(await guideApi.ask(q.trim(), '/workspace?tab=workspace'));
       setQ('');
     } catch (e) {
       toast.error((e as ApiError).message);

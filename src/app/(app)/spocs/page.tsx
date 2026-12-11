@@ -38,6 +38,7 @@ import { tourTarget } from '@/features/tour/tour.constants';
 import { useTour } from '@/features/tour/useTour';
 import { spocsTour } from '@/features/tour/tours/catalog';
 import { AssignDialog } from '@/features/spocs/AssignDialog';
+import { LeadBulkButtons } from '@/features/spocs/LeadMark';
 import { BulkSetDialog } from '@/features/spocs/BulkSetDialog';
 import { SpocStats } from '@/features/spocs/SpocStats';
 import { useProjectLabels } from '@/features/marks/SalesMarks';
@@ -50,6 +51,7 @@ import { spocsApi } from '@/lib/api/endpoints';
 import { fetchAllPages } from '@/lib/api/resource';
 import { useUi } from '@/stores/ui';
 import type { Spoc } from '@/types/crm';
+import { BusinessViewSelect } from '@/features/clients/BusinessViewSelect';
 
 type Quick = 'all' | 'mine' | 'ready' | 'inactive';
 
@@ -163,6 +165,8 @@ function SpocsPage() {
           )
         }
         title="SPOCs"
+        // the same business unit × service line switch the clients list has, in the same place
+        titleAddon={<BusinessViewSelect table={table} applyColumns={false} module="spocs" />}
         titleHint="Your contacts across every client — who owns them, how reachable they are, and where they stand."
         moreItems={
           <>
@@ -231,6 +235,7 @@ function SpocsPage() {
                       <ListChecks /> Update field
                     </Button>
                   )}
+                  {canEdit && <LeadBulkButtons spocIds={rows.map(r => r.id)} onDone={clear} />}
                   {can('spocs.assign') && (
                     <Button size="sm" onClick={() => setAssigning({ rows, clear })}>
                       <ArrowRightLeft /> Reassign

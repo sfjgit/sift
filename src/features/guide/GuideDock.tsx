@@ -545,7 +545,7 @@ export function GuideDock() {
                     <Volume2 className="size-4" /> Read it to me
                   </button>
                   <Link
-                    href="/dashboard?tab=today"
+                    href="/workspace?tab=today"
                     onClick={() => setOpen(false)}
                     className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-primary py-2 font-semibold text-primary-foreground hover:opacity-90"
                   >
