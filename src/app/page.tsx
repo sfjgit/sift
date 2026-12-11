@@ -61,7 +61,7 @@ const FEATURES = [
 export default function LandingPage() {
   const signedIn = useBrowserValue(hasSessionCookie, false);
   const cta = signedIn
-    ? { href: '/dashboard', label: 'Open workspace' }
+    ? { href: '/workspace', label: 'Open workspace' }
     : { href: '/sign-in', label: 'Sign in' };
 
   return (

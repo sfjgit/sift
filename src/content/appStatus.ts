@@ -766,6 +766,123 @@ export const AREAS: Area[] = [
 
 export const CASPA_PARITY: { page: string; source: string; rows: ParityRow[] }[] = [
   {
+    page: 'Sales & marketing — checked against the live CASPA test server (11 Dec 2026)',
+    source:
+      'http://15.252.54.149/caspa/ signed in as a super admin and as two sales people, so this is what each role actually sees, not what the PHP looks like it does. Only sales / marketing / CRM pages are listed: CASPA also runs training, delivery, attendance, NDAs, invoices and payroll, and none of that is ours to rebuild.',
+    rows: [
+      {
+        old: 'combined_spoc_dashboard.php — the SPOC dashboard. NOT in the super admin menu: it belongs to the sales roles, who reach it directly',
+        now: 'SPOC Dashboard (/dashboard) — about 70% of it',
+        status: 'partial',
+      },
+      {
+        old: 'Dashboard: total CSR spend and the biggest CSR spenders (live: ₹3.19 lakh crore across 7,061 clients)',
+        now: 'SPOC Dashboard — CSR spend card: total + top 10 spenders, each a link to the client (our dev data: ₹25,728 Cr across 852)',
+        status: 'done',
+      },
+      {
+        old: 'Dashboard: Programs coverage — clients with / without skilling programmes and placement execution (live: 28,999 vs 41,399 and 1,720 vs 68,678)',
+        now: 'SPOC Dashboard — Programmes panel: clients with / without a CSR programme. Placement execution not tracked here yet.',
+        status: 'partial',
+      },
+      {
+        old: 'Dashboard: Worked / Not worked, for SPOCs and for clients (live: 6,331 vs 81,062 and 1,774 vs 13,885)',
+        now: 'SPOC Dashboard — Worked panel for clients, with OUR definition (has a task / call / meeting). Confirm the rule, and the SPOC side is still to add.',
+        status: 'partial',
+      },
+      {
+        old: 'Dashboard: SPOCs by CSR category, and a "Categories represented" count',
+        now: 'Categories-represented count is computed; SPOCs-by-CSR-category band still needs CASPA\'s exact band boundaries from the team.',
+        status: 'partial',
+      },
+      {
+        old: 'client_assignment_report.php — Assigned / Unassigned clients and SPOCs, history, and the four assign actions',
+        now: 'Assignments (/assignments), same five tabs, same columns, same four actions',
+        status: 'done',
+      },
+      {
+        old: 'meeting_approval.php — a lead approves a completed meeting',
+        now: 'On the meeting itself, where the meeting is read',
+        status: 'done',
+      },
+      {
+        old: 'meeting_review_form.php — Weekly Plan & Review: per BU and service line, meetings held (in person / virtual), new clients or data grabbed, emails planned, proposals, closed, amount (₹), remarks, this week and next week\'s plan',
+        now: '—',
+        status: 'not-started',
+      },
+      {
+        old: 'leadtargets.php / kaas_leadtargets.php — Target vs Achieved per salesperson, and the KPI behind it',
+        now: '—',
+        status: 'not-started',
+      },
+      {
+        old: 'performance_leadtargets.php (+ ongoing / yet-to-start), pm_leadtargets.php — PR (year-month) completed, ongoing, yet to start',
+        now: '—',
+        status: 'not-started',
+      },
+      {
+        old: 'approve_spocs.php — a handler asks to RELEASE a SPOC; who asked, why, the outcome and who decided',
+        now: '—  (our Approvals screen approves SPOCs for outreach, which is a different thing)',
+        status: 'not-started',
+      },
+      {
+        old: 'validate_client.php — Validate Client Name / Validate SPOC (de-duplicating and cleaning what was imported)',
+        now: '—  (bulk field edit and the data-quality columns cover part of it)',
+        status: 'partial',
+      },
+      {
+        old: 'marketing_dashboard_outreach.php — Campaign Performance',
+        now: 'Outreach (/outreach) — packs and sends, not campaign performance',
+        status: 'partial',
+      },
+      {
+        old: 'b2i_activity_dashboard.php — Call Status Report: per message, delivered / not delivered / read / replied / clicked',
+        now: 'Calls and their result are on the timeline; the per-message WhatsApp tracking is not ours',
+        status: 'partial',
+      },
+      {
+        old: 'DATA-OPS POV (the "_Developer" accounts — CSR / KaaS / TaaS / B2G data associates, checked 11 Dec 2026 as dev06/dev19/dev21). A SECOND role we had not seen: these people feed the database, they do not sell. Their menu is enrichment, not targets.',
+        now: 'The pipeline runs cover most of it (enrich · apollo · validate · reports · figures)',
+        status: 'partial',
+      },
+      {
+        old: 'enrichment_management.php — the campaign engine: Fresh Mail + Follow-up FU1–FU5, per client category / industry / distance band, with mail templates (FM Sub / FM Body / FU bodies). This is a staged EMAIL CAMPAIGN sender.',
+        now: 'We write outreach emails (step8_emails) but do NOT send Fresh/FU1–5 as a campaign on a schedule',
+        status: 'partial',
+      },
+      {
+        old: 'view_apollo_credits_1.php — Apollo credit balance / usage tracking',
+        now: 'We call Apollo (step6_apollo) but do not show credits left',
+        status: 'partial',
+      },
+      {
+        old: 'scheduler_update.php — the cron that drives the campaign sends and enrichment runs',
+        now: 'Runs are started by hand or per client; no org-wide scheduler (OFF by owner choice — GCP cost)',
+        status: 'not-started',
+      },
+      {
+        old: 'domain_health_dashboard.php — SendGrid domain / sender health (deliverability)',
+        now: '—  (we have no bulk email sending to monitor yet)',
+        status: 'not-started',
+      },
+      {
+        old: 'csr_data_report.php / data_completeness_report.php — data completeness per client / SPOC',
+        now: 'Coverage figures on the SPOC Dashboard cover the SPOC side',
+        status: 'partial',
+      },
+      {
+        old: 'spoc_dynamic_dashboard.php — SPOC reports: state against service line (CSR / ESG / KaaS / OEM / Skilling / TaaS)',
+        now: 'Reports (/reports) — build your own; this exact cross-tab is not a preset',
+        status: 'partial',
+      },
+      {
+        old: 'dynamic_relationship_dashboard.php — Client reports, one column per salesperson',
+        now: 'Reports (/reports)',
+        status: 'partial',
+      },
+    ],
+  },
+  {
     page: 'Client page',
     source:
       'update_d_csr_sales.php (6,616 lines, checked section by section on 16 Nov), view_d_csr.php',
@@ -1033,6 +1150,27 @@ export const CASPA_PARITY: { page: string; source: string; rows: ParityRow[] }[]
 
 export const PENDING: PendingItem[] = [
   {
+    title:
+      'Weekly Plan & Review (CASPA meeting_review_form.php) — per BU and service line: meetings held in person / virtual, new clients or data grabbed, emails planned, proposals, closed, amount (₹), remarks, this week and next week’s plan',
+    waitsOn: 'owner',
+    note: 'The biggest sales workflow we have nothing for. Found 11 Dec 2026 on the live server — both sales logins have it, the super admin menu does not. Needs the PHP file to copy the weekly cycle exactly.',
+  },
+  {
+    title: 'SPOC Dashboard: total CSR spend + biggest CSR spenders, Programs coverage, Worked / Not worked, SPOCs by CSR category, Categories count',
+    waitsOn: 'dev',
+    note: 'The five figures the live dashboard has and ours does not (11 Dec 2026). CSR spend and programmes we already hold, so those are mostly display. "Worked / Not worked" needs a definition first — CASPA derives it from campaign activity, which we do not send the same way.',
+  },
+  {
+    title: 'Target vs Achieved / PR (year-month) for salespeople (CASPA leadtargets.php, kaas_leadtargets.php, performance_leadtargets.php, pm_leadtargets.php)',
+    waitsOn: 'owner',
+    note: 'A whole sales-management surface we have nothing for. Part of it is HR, not CRM (CTC, date of joining, employment status, exit date) — worth agreeing where the line is before building any of it.',
+  },
+  {
+    title: 'SPOC release requests (CASPA approve_spocs.php) — a handler asks to give a SPOC up, a lead decides',
+    waitsOn: 'owner',
+    note: 'Belongs next to Assignments. Our Approvals screen approves SPOCs for outreach, which is a different thing. Columns: SPOC, client, source, requested, wanted to release, reason given, outcome, decided by / on, comment.',
+  },
+  {
     title: 'Calendar & scheduler — what is left: week and agenda views, the streak heatmap, and the emailed reminders (reminder before, morning digest, weekly summary, overdue nudge)',
     waitsOn: 'user',
     note: 'The month calendar, the meetings list and in-app / desktop reminders 30 minutes before a meeting shipped 10 Dec 2026 (/meetings). Everything still open needs a server-side scheduler, and automatic email timers are OFF by the owner’s choice (Google Cloud cost) — so this waits on that decision, not on dev.',
@@ -1116,6 +1254,17 @@ export const CHANGELOG: ChangelogEntry[] = [
       'The meeting form is TABS, not one long scroll — Meeting · Minutes · Proposal · Programme · Files · Visit & notes — so each part is one short screen instead of three screens of scrolling, and a dot on a tab shows which parts already have something in them. Save sits in the form\'s own bar, so it never needs scrolling to.',
       'A meeting starts with WHO, not which client: pick the person, and their client (and a first title) fill themselves in. That is how meetings are actually arranged, and it is one field instead of two.',
       'The meeting form opens in place — under its row on a client, a SPOC or the Meetings page — never as a sheet or a dialog over the top. One open at a time; Escape closes it; closing puts the keyboard back on the row you opened.',
+      'New page — Assignments (/assignments), rebuilt from CASPA’s client_assignment_report.php with its five tabs and its words: Assigned Clients · Assigned SPOCs · Unassigned Clients · Unassigned SPOCs · History. Client rows carry Id, Client Name, State, Category, Pincode, Key Account, Assign Sales and a count pill per service line (KaaS / TaaS / CSR), so you can see at a glance which parts of the business actually have somebody at that client. Actions are CASPA’s four: Assign Client, Transfer Client + SPOCs, Remove Assignment, Reassign SPOC Owner.',
+      'Three of those four already had endpoints and are reused rather than rewritten, so there is one place that assigns a client instead of two that can drift. Only Transfer Client + SPOCs is new: it moves the client AND the SPOCs at it in ONE transaction, because doing that in two steps is how a client ends up with a new owner whose SPOCs still belong to whoever left.',
+      'Assignments and Handovers are deliberately separate screens: an assignment is a STATE you edit (who is on this client today), a handover is an EVENT recorded because somebody left, kept so it can be reversed. CASPA ran the two together.',
+      'History needed no new table — ClientAssignment and ClientSpocAssignment already keep every row that ever existed with who did it and when it ended, so the history IS the data rather than a second copy of it that can disagree. CASPA kept two separate ownership logs for this.',
+      '“Unassigned SPOCs” means the one thing it can mean here: every SPOC has a handler (the column cannot be empty, unlike CASPA’s spoc_by), so the tab lists the ones whose owner is no longer an active user — in practice, nobody is working them. On the live data that is 11,120 of them, which is worth somebody’s attention.',
+      'New page — SPOC Dashboard (/dashboard), rebuilt from CASPA’s combined_spoc_dashboard.php. Total Clients · Clients (distinct in view, with SPOC) · Clients without SPOC · SPOCs (with the average per client) · Unique emails; a Missing data band (No email, No mobile, No LinkedIn, Any gap); SPOCs by client category, by state and by designation; and a Category Report that cuts Total Clients / Clients (with SPOC) / SPOCs / Has Email / No Email / Has Mobile / No Mobile / Has Email & Mobile / Has LinkedIn by Client Category, Business Unit, Service Line or State. No money on it — there is none on CASPA’s either.',
+      'Both of CASPA’s chip rows are there — “Missing data” (No email, No mobile, No LinkedIn, Any gap, Duplicate email) and “Has data” (Has email, Has mobile, Has email & mobile, Has LinkedIn) — and every one of them opens the SPOC list filtered to exactly those people. That needed real filters to land on, so the SPOC list now takes Has, Missing and Duplicate email; picking several of Has or Missing ANDs them, which is how “Has email & mobile” works.',
+      'Every label on that page is CASPA’s own word, taken from the file as it appeared on screen — not ours and not a nicer synonym. The people who will read it have used those words for years; a renamed label only means somebody asks what it is and nobody can answer.',
+      'Every figure on it opens the records behind it, the way CASPA’s did (“click any number to see those records”). That needed a real filter to land on, so the SPOC list now takes a Missing filter — no email, no mobile, no LinkedIn, no designation, or missing anything — which is useful on its own and is what the dashboard’s gap tiles open.',
+      'CASPA had SIX near-identical files for that dashboard (CSR / KaaS / TaaS / B2G / B2I / combined); two copies of the same one have already drifted 500 lines apart, and the per-vertical clones differ by thousands. Ours is ONE page: which slice you want is the business-unit × service-line switch. That is only possible because the CRM keeps one client record with each unit’s facts beside it instead of a table per vertical.',
+      'The old dashboard (Today, boards, pipeline, activity) moved to /workspace — it is personal work, which is a different job from the company’s coverage. Tours, guides and the assistant were moved with it.',
       'Report view (the printed-look pages on a client or a SPOC) opens as a GRID: sheets side by side, each only as tall as what is on it, and the type a size bigger than it was — the report was set at print sizes (10.5–13.5px) and read on a screen. More fits on screen because the sheets sit next to each other and have stopped being held open to a full page of paper, not because anything shrank. A bar across the top jumps straight to any section, and One column / Pages are there when you want them. Printing is unchanged.',
       'Forms you sit and fill in (the meeting form first) now use a centred column with a cap on how wide it gets, and bigger controls inside it — 44px fields and 15px text instead of 32px and 14px. A row of fields stretched across a wide screen makes the eye travel back for every one of them; on a narrow screen the cap does nothing and the form takes the width it has. Dense tables and toolbars are untouched — the sizing is scoped to the form.',
       'The pickers tell a screen reader what they open (aria-haspopup / aria-controls, set only while the list exists).',

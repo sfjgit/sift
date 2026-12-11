@@ -18,7 +18,7 @@ export interface PageGuide {
 
 export const PAGE_GUIDES: PageGuide[] = [
   {
-    route: '/dashboard',
+    route: '/workspace',
     title: 'Dashboard',
     purpose:
       'Your workspace. Today shows your overdue, today and next-week tasks, calls and meetings across every client. Overview, Pipeline and Activity are the tabs for figures, sales status and what happened lately.',
@@ -166,7 +166,7 @@ export function guideFor(pathname: string): PageGuide | null {
 
 /** the onboarding path: one stop per main page, in order */
 export const ONBOARDING: { route: string; label: string; tourId?: string }[] = [
-  { route: '/dashboard', label: 'Your Today board', tourId: 'welcome' },
+  { route: '/workspace', label: 'Your Today board', tourId: 'welcome' },
   { route: '/clients', label: 'Clients and the line-of-business views', tourId: 'clients' },
   { route: '/spocs', label: 'SPOCs and contact lists', tourId: 'spocs' },
   { route: '/reports', label: 'Reports', tourId: 'reports' },

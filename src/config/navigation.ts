@@ -73,11 +73,19 @@ export const NAV_SECTIONS: NavSection[] = [
     tone: 'indigo',
     items: [
       {
-        label: 'Dashboard',
+        // CASPA's own name for this page — the people reading it have called it that for years
+        label: 'SPOC Dashboard',
         href: '/dashboard',
-        icon: LayoutDashboard,
+        icon: Gauge,
+        perm: 'clients.read',
         tour: 'nav-dashboard',
-        keywords: ['home'],
+        keywords: ['home', 'spoc dashboard', 'missing data', 'category report', 'caspa', 'ceo'],
+      },
+      {
+        label: 'My workspace',
+        href: '/workspace',
+        icon: LayoutDashboard,
+        keywords: ['today', 'my work', 'my board', 'tasks', 'boards'],
       },
     ],
   },
@@ -102,6 +110,15 @@ export const NAV_SECTIONS: NavSection[] = [
         perm: 'spocs.read',
         tour: 'nav-spocs',
         keywords: ['contacts', 'people', 'leads'],
+      },
+      {
+        // who works which client / owns which SPOC (a state). Handovers (an event, because
+        // somebody left) stay under Admin — they are deliberately different screens.
+        label: 'Assignments',
+        href: '/assignments',
+        icon: ArrowRightLeft,
+        perm: 'clients.read',
+        keywords: ['assign', 'reassign', 'owner', 'assign sales', 'unassigned', 'transfer'],
       },
       {
         label: 'Key accounts',

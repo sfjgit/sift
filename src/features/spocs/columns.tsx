@@ -23,6 +23,44 @@ import type { Spoc, SpocDataFlag } from '@/types/crm';
 
 export const spocFilters: FilterDef[] = [
   { key: 'clientId', label: 'Client', type: 'client' },
+  {
+    // the SPOC Dashboard's "Has data" chips open this list through this filter
+    key: 'has',
+    label: 'Has',
+    type: 'select',
+    multi: true,
+    group: 'Data quality',
+    options: [
+      { value: 'email', label: 'Has email' },
+      { value: 'phone', label: 'Has mobile' },
+      { value: 'linkedin', label: 'Has LinkedIn' },
+      { value: 'designation', label: 'Has designation' },
+    ],
+    hint: 'Pick several to find people who have all of them.',
+  },
+  {
+    key: 'duplicateEmail',
+    label: 'Duplicate email',
+    type: 'select',
+    group: 'Data quality',
+    options: [{ value: 'true', label: 'Shares an address with someone' }],
+  },
+  {
+    // and the "Missing data" chips through this one
+    key: 'missing',
+    label: 'Missing',
+    type: 'select',
+    multi: true,
+    group: 'Data quality',
+    options: [
+      { value: 'email', label: 'No email' },
+      { value: 'phone', label: 'No mobile' },
+      { value: 'linkedin', label: 'No LinkedIn' },
+      { value: 'designation', label: 'No designation' },
+      { value: 'any', label: 'Missing anything' },
+    ],
+    hint: 'Pick several to find people missing all of them; "Missing anything" finds any one gap.',
+  },
   { key: 'handlerId', label: 'Handler', type: 'user', multi: true },
   {
     key: 'businessUnitId',
@@ -186,9 +224,7 @@ export const spocColumns = ({
                 </a>
               )}
             </span>
-            <span className="truncate text-xs text-muted-foreground">
-              {s.designation ?? ''}
-            </span>
+            <span className="truncate text-xs text-muted-foreground">{s.designation ?? ''}</span>
           </div>
         </div>
       );

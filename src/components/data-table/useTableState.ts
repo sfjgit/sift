@@ -71,9 +71,7 @@ export function useTableState(id: string, filterKeys: string[], defaults: Defaul
 
   const [state, setState] = useState<TableState>(() => {
     const prefs: Partial<TablePrefs> =
-      typeof window === 'undefined'
-        ? {}
-        : (useTablePrefs.getState().prefs[key] ?? legacyPrefs(id));
+      typeof window === 'undefined' ? {} : (useTablePrefs.getState().prefs[key] ?? legacyPrefs(id));
     const url = defaults.syncUrl === false ? null : readUrl(filterKeys);
     const cols = columnsCurrent(prefs, defaults.layoutVersion);
     return {
@@ -90,7 +88,40 @@ export function useTableState(id: string, filterKeys: string[], defaults: Defaul
   });
 
   /** true when the page opened with filters in the URL — skip auto default view */
-  const [fromUrl] = useState(() => defaults.syncUrl !== false && readUrl(filterKeys) !== null);
+  const [fromUrl, setFromUrl] = useState(
+    () => defaults.syncUrl !== false && readUrl(filterKeys) !== null
+  );
+
+  /**
+   * Adopt the address bar once, on mount.
+   *
+   * A client-side navigation (<Link href="/spocs?missing=email">) updates the URL AFTER this
+   * component has already rendered once, so the useState initialiser above can still be looking
+   * at the PREVIOUS page's address — it finds no filters, and the writer below then strips them
+   * out of the URL. Every link into a filtered list silently landed on an unfiltered one
+   * (10 Dec 2026): /spocs?missing=email became /spocs?sort=-createdAt before you could read it.
+   *
+   * So read it again here, where the URL is settled, and hold the writer off until we have.
+   */
+  const [urlReady, setUrlReady] = useState(defaults.syncUrl === false);
+  useEffect(() => {
+    if (urlReady) return;
+    const url = readUrl(filterKeysRef.current);
+    /* eslint-disable react-hooks/set-state-in-effect */
+    if (url) {
+      if (Object.keys(url.filters).length) setFromUrl(true);
+      setState(s => ({
+        ...s,
+        page: url.page,
+        search: url.search || s.search,
+        sort: url.sort ?? s.sort,
+        // what the link asked for wins; anything else already set is kept
+        filters: { ...s.filters, ...url.filters },
+      }));
+    }
+    setUrlReady(true);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [urlReady]);
 
   // persist personal prefs: this browser now, the server a moment later
   const touched = useRef(false); // the user changed something this visit
@@ -174,7 +205,9 @@ export function useTableState(id: string, filterKeys: string[], defaults: Defaul
   // mirror query state into the URL
   const syncUrl = defaults.syncUrl !== false;
   useEffect(() => {
-    if (!syncUrl) return;
+    // never write before the address bar has been read, or the filters a link carried are
+    // deleted before they are ever applied
+    if (!syncUrl || !urlReady) return;
     // only touch the keys this table owns — other params (?run=, ?tab=) survive
     const sp = new URLSearchParams(window.location.search);
     ['q', 'page', 'sort', ...filterKeysRef.current].forEach(k => sp.delete(k));
@@ -187,7 +220,7 @@ export function useTableState(id: string, filterKeys: string[], defaults: Defaul
     if (next !== `${window.location.pathname}${window.location.search}`) {
       window.history.replaceState(window.history.state, '', next);
     }
-  }, [syncUrl, state.search, state.page, state.sort, state.filters]);
+  }, [syncUrl, urlReady, state.search, state.page, state.sort, state.filters]);
 
   const patch = useCallback((p: Partial<TableState>) => setState(s => ({ ...s, ...p })), []);
 
@@ -198,7 +231,8 @@ export function useTableState(id: string, filterKeys: string[], defaults: Defaul
       setSearch: (search: string) => patch({ search, page: 1 }),
       setSort: (sort: SortState | null) => patch({ sort, page: 1 }),
       setDensity: (density: Density) => patch({ density }),
-      setColumnVisibility: (columnVisibility: Record<string, boolean>) => patch({ columnVisibility }),
+      setColumnVisibility: (columnVisibility: Record<string, boolean>) =>
+        patch({ columnVisibility }),
       setColumnOrder: (columnOrder: string[]) => patch({ columnOrder }),
       setFilter: (key: string, value: string | null, label?: string) =>
         setState(s => {
@@ -216,7 +250,13 @@ export function useTableState(id: string, filterKeys: string[], defaults: Defaul
       /** replace every filter at once (the filter sheet's Apply) */
       setFilters: (filters: Record<string, string>, filterLabels: Record<string, string>) =>
         patch({ filters, filterLabels, page: 1 }),
-      clearFilters: () => patch({ filters: defaultsRef.current.filters ?? {}, filterLabels: {}, search: '', page: 1 }),
+      clearFilters: () =>
+        patch({
+          filters: defaultsRef.current.filters ?? {},
+          filterLabels: {},
+          search: '',
+          page: 1,
+        }),
       resetColumns: () => patch({ columnVisibility: {}, columnOrder: [] }),
       applyView: (v: TableViewConfig) =>
         setState(s => ({

@@ -50,6 +50,7 @@ import { spocsApi } from '@/lib/api/endpoints';
 import { fetchAllPages } from '@/lib/api/resource';
 import { useUi } from '@/stores/ui';
 import type { Spoc } from '@/types/crm';
+import { BusinessViewSelect } from '@/features/clients/BusinessViewSelect';
 
 type Quick = 'all' | 'mine' | 'ready' | 'inactive';
 
@@ -163,6 +164,8 @@ function SpocsPage() {
           )
         }
         title="SPOCs"
+        // the same business unit × service line switch the clients list has, in the same place
+        titleAddon={<BusinessViewSelect table={table} applyColumns={false} module="spocs" />}
         titleHint="Your contacts across every client — who owns them, how reachable they are, and where they stand."
         moreItems={
           <>

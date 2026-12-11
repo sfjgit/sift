@@ -9,7 +9,7 @@ import { defineTour } from './defineTour';
 export const welcomeTour = defineTour({
   id: 'welcome',
   version: 1,
-  route: '/dashboard',
+  route: '/workspace',
   title: 'Welcome to SFJBS CRM',
   description: 'A two-minute lap around the workspace: navigation, search, quick add and your dashboard.',
   steps: [

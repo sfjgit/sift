@@ -13,6 +13,10 @@
 // chip, stays in the link and saves with templates — and puts that combination's columns on:
 // the user's own "My default" for it, else for its business unit, else our Standard.
 // "Make this my default view" pins the combination you are in as the list you land on.
+//
+// The SPOC list uses the same switch with `applyColumns={false}`: a SPOC list has no per-unit
+// column sets to swap, it just needs the same two filters in the same place, so the two pages
+// are arranged the same way and there is one switch in the codebase rather than two.
 
 'use client';
 
@@ -58,13 +62,23 @@ export function useBusinessView(table: TableController): {
   return { view, bu, slId, bus, sls };
 }
 
-export function BusinessViewSelect({ table }: { table: TableController }) {
+export function BusinessViewSelect({
+  table,
+  /** the clients list swaps its columns per combination; other lists only filter */
+  applyColumns = true,
+  module = 'clients',
+}: {
+  table: TableController;
+  applyColumns?: boolean;
+  module?: string;
+}) {
   const { view, bu, slId, bus, sls } = useBusinessView(table);
-  const myDefault = useMyDefault('clients');
-  const landing = useDefaultView('clients');
+  const myDefault = useMyDefault(module);
+  const landing = useDefaultView(module);
 
   /** the saved columns for a combination: its own, else its business unit's, else Standard */
-  const applyColumns = (key: string, buCode: BusinessUnitCode) => {
+  const putColumnsOn = (key: string, buCode: BusinessUnitCode) => {
+    if (!applyColumns) return;
     const legacy = legacyLayoutKey(key);
     const cfg =
       myDefault.configFor(key) ??
@@ -91,7 +105,7 @@ export function BusinessViewSelect({ table }: { table: TableController }) {
       labels.serviceLineId = slRow.name;
     }
     table.actions.setFilters(filters, labels);
-    applyColumns(slRow?.code ? `${nextBu}:${slRow.code}` : nextBu, nextBu);
+    putColumnsOn(slRow?.code ? `${nextBu}:${slRow.code}` : nextBu, nextBu);
   };
 
   // a business unit with no row in the masters cannot be filtered on — leave it out

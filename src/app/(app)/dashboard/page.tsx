@@ -1,576 +1,610 @@
 // File: page.tsx
 // Path: src/app/(app)/dashboard/page.tsx
+//
+// SPOC DASHBOARD — rebuilt from CASPA's combined_spoc_dashboard.php (10 Dec 2026).
+//
+// EVERY WORD ON THIS PAGE IS CASPA'S OWN. Not ours, not a nicer synonym: "Total Clients",
+// "Clients without SPOC", "Any gap", "Has email & mobile", "Category Report" and "Click any
+// number to see those records" are lifted from that file exactly as they appeared on screen.
+// The people reading this page have used those words for years; renaming them to something we
+// prefer only means they ask what it means and nobody can answer. If a label needs changing,
+// change it to another of CASPA's words or leave it alone.
+//
+// It measures what that page measured: who we hold, and who we cannot contact. No money on it —
+// there is none on CASPA's either.
+//
+// Two differences from the original, both on purpose:
+//   • CASPA had SIX near-identical files for this (CSR / KaaS / TaaS / B2G / B2I / combined)
+//     which have already drifted thousands of lines apart. This is one page; the slice you
+//     want is the business unit × service line switch, the same control the clients list uses.
+//     The data model is what makes that possible — one client, per-unit facts beside it.
+//   • every figure opens the records behind it, as CASPA's did. A number you cannot open is
+//     decoration.
+//
+// Your own work (Today, boards, activity) moved to /workspace — it is a different job.
 
 'use client';
 
-import Link from 'next/link';
 import { useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { format, subDays, subMonths } from 'date-fns';
 import {
-  ArrowRight,
+  AlertTriangle,
+  AtSign,
   BadgeCheck,
   Building2,
+  CheckCircle2,
+  CircleSlash,
+  Copy,
+  IndianRupee,
+  Target,
   ContactRound,
-  Hourglass,
-  Sparkles,
-  UserRoundCheck,
-  UserPlus,
+  Link2,
+  Phone,
+  Search,
+  UserX,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Segmented } from '@/components/ui/segmented';
-import { HelpButton } from '@/features/help/HelpSheet';
-import { PageHeader } from '@/components/common/PageHeader';
+import { PageTitle } from '@/components/common/PageHeader';
 import { Panel } from '@/components/common/Panel';
 import { StatCard } from '@/components/common/StatCard';
-import { EmptyState } from '@/components/common/states';
-import { Skeleton } from '@/components/ui/skeleton';
-import {
-  HBarChart,
-  Legend,
-  STATUS_COLORS,
-  SegmentBar,
-  TrendChart,
-  bucketLabel,
-} from '@/components/charts/Charts';
-import { ActivityTimeline } from '@/features/activity/ActivityTimeline';
-import { useAuth } from '@/features/auth/AuthProvider';
-import { usePermissions } from '@/features/auth/usePermissions';
-import { tourTarget } from '@/features/tour/tour.constants';
-import { useTour } from '@/features/tour/useTour';
-import { welcomeTour } from '@/features/tour/tours/catalog';
-import { reportsApi } from '@/lib/api/endpoints';
+import { Combobox } from '@/components/pickers/Combobox';
+import { RequirePermission } from '@/features/auth/RequirePermission';
+import { CoverageBars } from '@/features/coverage/CoverageBars';
+import { useMasters } from '@/hooks/queries';
+import { useDebounce } from 'use-debounce';
+import { coverageApi } from '@/lib/api/endpoints';
 import { fmtNumber } from '@/lib/format';
+
+/** big rupee figures the way the business says them: ₹1,308 Cr, ₹5.2 L */
+const crore = (v: string | number) => {
+  const n = Number(v) || 0;
+  if (n >= 1e7) return `₹${fmtNumber(Math.round(n / 1e7))} Cr`;
+  if (n >= 1e5) return `₹${(n / 1e5).toFixed(1)} L`;
+  return `₹${fmtNumber(n)}`;
+};
 import { cn } from '@/lib/utils';
-import { useUi } from '@/stores/ui';
-import { useIsPhone } from '@/hooks/useMediaQuery';
-import { TodayBoard, useMyWork } from '@/features/dashboard/TodayBoard';
-import { WorkspaceBoard } from '@/features/workspace/WorkspaceBoard';
-import { DashboardTabs, useDashboardTab } from '@/features/dashboard/DashboardTabs';
-import type { TrendInterval } from '@/types/reports';
+import type { CoverageField, CoverageGroupBy } from '@/types/meetings';
 
-type Range = '7d' | '30d' | '90d' | '12m';
+type Owner = 'me' | 'team' | 'all';
 
-const RANGES: Record<
-  Range,
-  { label: string; from: () => Date; interval: TrendInterval; hint: string }
-> = {
-  '7d': { label: '7D', from: () => subDays(new Date(), 7), interval: 'day', hint: 'last 7 days' },
-  '30d': {
-    label: '30D',
-    from: () => subDays(new Date(), 30),
-    interval: 'day',
-    hint: 'last 30 days',
-  },
-  '90d': {
-    label: '90D',
-    from: () => subDays(new Date(), 90),
-    interval: 'week',
-    hint: 'last 90 days',
-  },
-  '12m': {
-    label: '12M',
-    from: () => subMonths(new Date(), 12),
-    interval: 'month',
-    hint: 'last 12 months',
-  },
-};
+const OWNERS: { value: Owner; label: string }[] = [
+  { value: 'me', label: 'Mine' },
+  { value: 'team', label: 'My team' },
+  { value: 'all', label: 'Everyone' },
+];
 
-const greeting = () => {
-  const h = new Date().getHours();
-  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
-};
+const GROUPS: { value: CoverageGroupBy; label: string }[] = [
+  { value: 'category', label: 'Client Category' },
+  { value: 'businessUnit', label: 'Business Unit' },
+  { value: 'serviceLine', label: 'Service Line' },
+  { value: 'state', label: 'State' },
+];
 
-export default function DashboardPage() {
-  const router = useRouter();
-  const { user } = useAuth();
-  const { can } = usePermissions();
-  const { openClientDialog, openSpocDialog } = useUi();
-  const [range, setRange] = useState<Range>('30d');
-  const phone = useIsPhone();
-  const [tab, setTab] = useDashboardTab();
-  const work = useMyWork();
-  const dueNow = work.lanes.overdue.length + work.lanes.today.length;
-  const r = RANGES[range];
-  const from = useMemo(() => format(r.from(), 'yyyy-MM-dd'), [r]);
-  // every widget here comes from /reports/*, which needs reports.read too
-  const canReports = can('reports.read');
-  const canClients = canReports && can('clients.read');
-  const canSpocs = canReports && can('spocs.read');
+/**
+ * One of CASPA's chips: the figure, and the way straight to those rows.
+ * `tone="gap"` is something missing (bad when it is a big share), `tone="have"` is something
+ * we hold — the two groups CASPA labelled "Missing data" and "Has data".
+ */
+function Chip({
+  label,
+  count,
+  total,
+  href,
+  icon: Icon,
+  tone = 'gap',
+  sub,
+}: {
+  label: string;
+  count: number;
+  total: number;
+  href?: string;
+  icon: typeof AtSign;
+  tone?: 'gap' | 'have';
+  sub?: string;
+}) {
+  const pct = total ? Math.round((count / total) * 100) : 0;
+  const bad = tone === 'gap' && pct >= 40;
+  const body = (
+    <>
+      <Icon
+        aria-hidden
+        className={cn('size-4 shrink-0', bad ? 'text-destructive' : 'text-muted-foreground')}
+      />
+      <span className="min-w-0 flex-1">
+        <span className="block text-[13px] font-medium">{label}</span>
+        <span className="block text-xs text-muted-foreground">{sub ?? `${pct}% of SPOCs`}</span>
+      </span>
+      <span className={cn('shrink-0 text-[17px] font-semibold tabular', bad && 'text-destructive')}>
+        {fmtNumber(count)}
+      </span>
+    </>
+  );
+  const box = cn(
+    'flex items-center gap-2 rounded-lg border px-3 py-2',
+    bad ? 'border-destructive/30 bg-destructive/5' : 'bg-card',
+    href &&
+      'transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
+  );
+  // only a real filter to land on becomes a link; otherwise it is a plain figure, not a dead link
+  return href ? (
+    <Link href={href} className={box}>
+      {body}
+    </Link>
+  ) : (
+    <div className={box}>{body}</div>
+  );
+}
 
-  const overview = useQuery({
-    queryKey: ['reports', 'overview', from],
-    queryFn: () => reportsApi.overview({ from }),
-    enabled: canClients || canSpocs,
+function Breakdown({
+  title,
+  field,
+  params,
+  filterKey,
+  filterTo,
+  tone,
+}: {
+  title: string;
+  field: CoverageField;
+  params: Record<string, string | undefined>;
+  filterKey?: string;
+  /** category and state are facts about the CLIENT, so those bars open the clients list */
+  filterTo?: '/clients' | '/spocs';
+  tone?: 'primary' | 'info' | 'violet';
+}) {
+  const q = useQuery({
+    queryKey: ['coverage', 'by', field, params],
+    queryFn: () => coverageApi.by(field, params),
+  });
+  return (
+    <Panel title={title}>
+      <CoverageBars
+        rows={q.data ?? []}
+        loading={q.isLoading}
+        filterKey={filterKey}
+        filterTo={filterTo}
+        tone={tone}
+      />
+    </Panel>
+  );
+}
+
+function CoveragePage() {
+  const [owner, setOwner] = useState<Owner>('all');
+  const [buId, setBuId] = useState<string | null>(null);
+  const [slId, setSlId] = useState<string | null>(null);
+  const [groupBy, setGroupBy] = useState<CoverageGroupBy>('category');
+  const [text, setText] = useState('');
+  const [search] = useDebounce(text, 300);
+
+  const bus = useMasters('business-units').data ?? [];
+  const sls = useMasters('service-lines').data ?? [];
+
+  const params = useMemo(
+    () => ({
+      owner,
+      businessUnitId: buId || undefined,
+      serviceLineId: slId || undefined,
+      search: search || undefined,
+    }),
+    [owner, buId, slId, search]
+  );
+
+  const summary = useQuery({
+    queryKey: ['coverage', 'summary', params],
+    queryFn: () => coverageApi.summary(params),
+  });
+  const report = useQuery({
+    queryKey: ['coverage', 'report', groupBy, params],
+    queryFn: () => coverageApi.report(groupBy, params),
   });
 
-  const trendSpocs = useQuery({
-    queryKey: ['reports', 'trend', 'spocs', from, r.interval],
-    queryFn: () => reportsApi.trend({ entity: 'spocs', interval: r.interval, from }),
-    enabled: canSpocs,
-  });
-  const trendClients = useQuery({
-    queryKey: ['reports', 'trend', 'clients', from, r.interval],
-    queryFn: () => reportsApi.trend({ entity: 'clients', interval: r.interval, from }),
-    enabled: canClients,
-  });
-
-  const bySales = useQuery({
-    queryKey: ['reports', 'breakdown', 'spocs', 'salesStatus'],
-    queryFn: () => reportsApi.breakdown({ entity: 'spocs', groupBy: 'salesStatus', limit: 8 }),
-    enabled: canSpocs,
-  });
-  const byHandler = useQuery({
-    queryKey: ['reports', 'breakdown', 'spocs', 'handler-band'],
-    queryFn: () =>
-      reportsApi.breakdown({
-        entity: 'spocs',
-        groupBy: 'handler',
-        splitBy: 'validationBand',
-        limit: 6,
-      }),
-    enabled: canSpocs,
-  });
-  const bySize = useQuery({
-    queryKey: ['reports', 'breakdown', 'clients', 'employeeSize'],
-    queryFn: () => reportsApi.breakdown({ entity: 'clients', groupBy: 'employeeSize', limit: 10 }),
-    enabled: canClients,
-  });
-  const activity = useQuery({
-    queryKey: ['reports', 'activities', 'dashboard'],
-    queryFn: () => reportsApi.activities({ limit: 40 }),
-    enabled: canClients,
-  });
-
-  useTour(welcomeTour, { ready: !overview.isLoading });
-
-  const o = overview.data;
-  const trendData = useMemo(() => {
-    const map = new Map<string, Record<string, string | number>>();
-    trendClients.data?.points.forEach(p =>
-      map.set(p.bucket, { bucket: p.bucket, clients: p.total, spocs: 0 })
-    );
-    trendSpocs.data?.points.forEach(p =>
-      map.set(p.bucket, {
-        ...(map.get(p.bucket) ?? { bucket: p.bucket, clients: 0 }),
-        spocs: p.total,
-      })
-    );
-    return [...map.values()].sort((a, b) => String(a.bucket).localeCompare(String(b.bucket)));
-  }, [trendClients.data, trendSpocs.data]);
-
-  const trendSeries = [
-    ...(canClients ? [{ key: 'clients', label: 'New clients' }] : []),
-    ...(canSpocs ? [{ key: 'spocs', label: 'New SPOCs' }] : []),
-  ];
-
-  const bandKeys = [
-    { key: 'READY', label: 'Ready', color: STATUS_COLORS.good },
-    { key: 'REVIEW', label: 'Review', color: STATUS_COLORS.warning },
-    { key: 'NOT_USABLE', label: 'Not usable', color: STATUS_COLORS.critical },
-    { key: '__none', label: 'Unscored', color: STATUS_COLORS.neutral },
-  ];
-
-  const handlerRows = (byHandler.data?.rows ?? []).map(row => ({
-    key: row.key,
-    label: row.label,
-    ...Object.fromEntries(bandKeys.map(b => [b.key, row.split?.[b.key] ?? 0])),
-  }));
-
-  // on wide screens the dashboard is exactly one screen tall: the two panel rows
-  // share the height left under the KPIs, charts stretch to their panel, and long
-  // lists scroll inside it — no blank space anywhere
-  const rowPanel = 'flex min-h-0 flex-col';
-  const rowBody = 'min-h-0 flex-1 overflow-y-auto p-3';
+  const d = summary.data;
+  const spocTotal = d?.spocs.total ?? 0;
+  // the filters a gap chip carries into the SPOC list
+  const spocLink = (q: string) => {
+    const bits = [q];
+    if (buId) bits.push(`businessUnitId=${buId}`);
+    if (slId) bits.push(`serviceLineId=${slId}`);
+    return `/spocs?${bits.join('&')}`;
+  };
 
   return (
-    <div className="flex flex-col gap-3 md:h-[calc(100svh-var(--topbar-h,3.5rem)-1.5rem)]">
-      <PageHeader
-        title={
-          <>
-            {greeting()}, {user?.firstName}{' '}
-            <span className="inline-block origin-bottom-right animate-[wave_1.6s_ease-in-out_1]">
-              👋
+    <div className="space-y-4">
+      <div>
+        <PageTitle hint="Clients and SPOCs in your scope, and what is missing on them.">
+          SPOC Dashboard
+        </PageTitle>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Click any number to see those records. Your own work moved to{' '}
+          <Link href="/workspace" className="font-medium text-primary hover:underline">
+            My workspace
+          </Link>
+          .
+        </p>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Segmented value={owner} onChange={setOwner} options={OWNERS} />
+        <Combobox
+          value={buId}
+          onChange={setBuId}
+          options={bus.filter(b => b.isActive).map(b => ({ value: b.id, label: b.name }))}
+          placeholder="All business units"
+          clearable
+          className="w-44"
+        />
+        <Combobox
+          value={slId}
+          onChange={setSlId}
+          options={sls.filter(s => s.isActive).map(s => ({ value: s.id, label: s.name }))}
+          placeholder="All service lines"
+          clearable
+          className="w-44"
+        />
+        <div className="relative min-w-44 flex-1">
+          <Search
+            aria-hidden
+            className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            value={text}
+            onChange={e => setText(e.target.value)}
+            placeholder="Search client…"
+            aria-label="Search clients"
+            className="h-9 pl-8"
+          />
+        </div>
+      </div>
+
+      {/* ── the headline: who we hold, and who we cannot reach at all ── */}
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
+        <StatCard
+          label="Total Clients"
+          value={d?.clients.total}
+          hint="in scope, with or without a SPOC"
+          icon={Building2}
+          href="/clients"
+          loading={summary.isLoading}
+        />
+        <StatCard
+          label="Clients"
+          value={d?.clients.withSpoc}
+          hint="distinct in view · with SPOC"
+          icon={ContactRound}
+          accent="success"
+          loading={summary.isLoading}
+        />
+        <StatCard
+          label="Clients without SPOC"
+          value={d?.clients.withoutSpoc}
+          hint="in scope, no SPOC in this view"
+          icon={UserX}
+          accent="danger"
+          href="/clients?missing=spocs"
+          loading={summary.isLoading}
+        />
+        <StatCard
+          label="SPOCs"
+          value={d?.spocs.total}
+          hint={d ? `${d.spocs.perClient} avg per client` : undefined}
+          icon={ContactRound}
+          href="/spocs"
+          loading={summary.isLoading}
+        />
+        <StatCard
+          label="Unique emails"
+          value={d?.spocs.uniqueEmails}
+          hint={
+            d?.spocs.duplicateEmails ? `${d.spocs.duplicateEmails} duplicate email` : 'all distinct'
+          }
+          icon={AtSign}
+          accent="info"
+          loading={summary.isLoading}
+        />
+      </div>
+
+      {/* ── the gaps, each one a way into the rows ── */}
+      <Panel title="Missing data" description="Click any number to see those records.">
+        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+          <Chip
+            label="No email"
+            count={d?.reach.noEmail ?? 0}
+            total={spocTotal}
+            icon={AtSign}
+            href={spocLink('missing=email')}
+          />
+          <Chip
+            label="No mobile"
+            count={d?.reach.noMobile ?? 0}
+            total={spocTotal}
+            icon={Phone}
+            href={spocLink('missing=phone')}
+          />
+          <Chip
+            label="No LinkedIn"
+            count={d?.reach.noLinkedin ?? 0}
+            total={spocTotal}
+            icon={Link2}
+            href={spocLink('missing=linkedin')}
+          />
+          <Chip
+            label="Any gap"
+            count={d?.reach.anyGap ?? 0}
+            total={spocTotal}
+            icon={AlertTriangle}
+            href={spocLink('missing=any')}
+          />
+          <Chip
+            label="Duplicate email"
+            count={d?.spocs.duplicateRows ?? 0}
+            total={spocTotal}
+            icon={Copy}
+            sub={
+              d?.spocs.duplicateEmails
+                ? `${fmtNumber(d.spocs.duplicateEmails)} addresses shared`
+                : undefined
+            }
+            href={spocLink('duplicateEmail=true')}
+          />
+        </div>
+      </Panel>
+
+      <Panel title="Has data" description="Click any number to see those records.">
+        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+          <Chip
+            label="Has email"
+            tone="have"
+            count={d?.reach.email ?? 0}
+            total={spocTotal}
+            icon={AtSign}
+            href={spocLink('has=email')}
+          />
+          <Chip
+            label="Has mobile"
+            tone="have"
+            count={d?.reach.mobile ?? 0}
+            total={spocTotal}
+            icon={Phone}
+            href={spocLink('has=phone')}
+          />
+          <Chip
+            label="Has email &amp; mobile"
+            tone="have"
+            count={d?.reach.emailAndMobile ?? 0}
+            total={spocTotal}
+            icon={BadgeCheck}
+            href={spocLink('has=email,phone')}
+          />
+          <Chip
+            label="Has LinkedIn"
+            tone="have"
+            count={d?.reach.linkedin ?? 0}
+            total={spocTotal}
+            icon={Link2}
+            href={spocLink('has=linkedin')}
+          />
+        </div>
+        {d && (
+          <p className="mt-2 text-xs text-muted-foreground">
+            Has email &amp; mobile: {fmtNumber(d.reach.emailAndMobile)} of {fmtNumber(spocTotal)}{' '}
+            SPOCs.
+          </p>
+        )}
+      </Panel>
+
+      {/* ── where they are ── */}
+      <div className="grid gap-3 lg:grid-cols-3">
+        <Breakdown
+          title="SPOCs by client category"
+          field="category"
+          params={params}
+          filterTo="/clients"
+          filterKey="categoryId"
+        />
+        <Breakdown
+          title="SPOCs by state"
+          field="state"
+          params={params}
+          filterTo="/clients"
+          filterKey="state"
+          tone="info"
+        />
+        <Breakdown title="SPOCs by designation" field="designation" params={params} tone="violet" />
+      </div>
+
+      {/* ── CSR money, programmes and who has been worked ── */}
+      <div className="grid gap-3 lg:grid-cols-2">
+        <Panel
+          title="CSR spend"
+          description="The biggest CSR spenders in scope — the figure CASPA leads with."
+        >
+          <div className="mb-3 flex items-baseline gap-2">
+            <IndianRupee aria-hidden className="size-5 text-success" />
+            <span className="text-2xl font-semibold tabular text-success">
+              {d ? crore(d.csr.totalSpentRs) : '—'}
             </span>
-          </>
-        }
-        description={format(new Date(), 'EEEE, d MMMM')}
-        actions={
-          <>
-            <HelpButton module="dashboard" />
-            <div {...tourTarget('dashboard-range')}>
-              <Segmented
-                value={range}
-                onChange={setRange}
-                options={(Object.keys(RANGES) as Range[]).map(k => ({
-                  value: k,
-                  label: RANGES[k].label,
-                  title: RANGES[k].hint,
-                }))}
+            <span className="text-xs text-muted-foreground">
+              across {fmtNumber(d?.csr.clientsWithFigure ?? 0)} clients with a figure
+            </span>
+          </div>
+          {d?.csr.topSpenders.length ? (
+            <ol className="space-y-1">
+              {d.csr.topSpenders.map((c, i) => (
+                <li key={c.id} className="flex items-center gap-2 text-[13.5px]">
+                  <span className="w-4 text-right tabular text-muted-foreground">{i + 1}</span>
+                  <Link
+                    href={`/clients/${c.id}`}
+                    className="min-w-0 flex-1 truncate hover:text-primary"
+                  >
+                    {c.name}
+                  </Link>
+                  {c.fy && <span className="text-xs text-muted-foreground">{c.fy}</span>}
+                  <span className="shrink-0 font-semibold tabular text-success">
+                    {crore(c.spentRs)}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="text-[13px] text-muted-foreground">No CSR figures in this slice.</p>
+          )}
+        </Panel>
+
+        <div className="space-y-3">
+          <Panel title="Programmes" description="Clients with a CSR skilling programme on file.">
+            <div className="grid grid-cols-2 gap-2">
+              <Chip
+                label="Has a programme"
+                tone="have"
+                count={d?.programs.withPrograms ?? 0}
+                total={d?.clients.total ?? 0}
+                icon={CheckCircle2}
+              />
+              <Chip
+                label="No programme"
+                count={d?.programs.withoutPrograms ?? 0}
+                total={d?.clients.total ?? 0}
+                icon={CircleSlash}
               />
             </div>
-            {can('clients.create') && (
-              <Button variant="outline" size="sm" onClick={() => openClientDialog(true)}>
-                <Building2 /> Add client
-              </Button>
-            )}
-            {can('spocs.create') && (
-              <Button size="sm" onClick={() => openSpocDialog({})}>
-                <UserPlus /> Add SPOC
-              </Button>
-            )}
-          </>
-        }
-      />
-
-      {/* the workspace: one tab at a time, each one screen */}
-      <DashboardTabs
-        tab={tab}
-        onTab={setTab}
-        counts={{ today: dueNow }}
-        show={{
-          overview: canClients || canSpocs,
-          pipeline: canClients || canSpocs,
-          activity: canClients,
-        }}
-      />
-
-      {tab === 'workspace' && <WorkspaceBoard />}
-      {tab === 'today' && <TodayBoard phone={phone} />}
-
-      {tab !== 'today' && tab !== 'workspace' && !canClients && !canSpocs && (
-        <EmptyState
-          icon={Sparkles}
-          title="Your workspace is ready"
-          description="Your role doesn’t include client or SPOC access yet. Ask an admin to grant it, or explore the help center."
-          action={
-            <Button asChild variant="outline" size="sm">
-              <Link href="/help">Open help center</Link>
-            </Button>
-          }
-        />
-      )}
-
-      {/* KPIs */}
-      {tab === 'overview' && (canClients || canSpocs) && (
-        <div
-          className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6"
-          {...tourTarget('dashboard-kpis')}
-        >
-          {canClients && (
-            <>
-              <StatCard
-                compact
-                label="Clients"
-                icon={Building2}
-                value={o?.clients?.total}
-                loading={overview.isLoading}
-                href="/clients"
-                hint={o?.clients ? `+${fmtNumber(o.clients.newInRange)} in ${r.hint}` : undefined}
-              />
-              <StatCard
-                compact
-                label="Pending approval"
-                icon={Hourglass}
-                accent="warning"
-                value={o?.clients?.byStatus.PENDING}
-                loading={overview.isLoading}
-                href="/clients?status=PENDING"
-                hint="to activate"
-              />
-              <StatCard
-                compact
-                label="Active clients"
-                icon={BadgeCheck}
-                accent="success"
-                value={o?.clients?.byStatus.ACTIVE}
-                loading={overview.isLoading}
-                href="/clients?status=ACTIVE"
-              />
-            </>
-          )}
-          {canSpocs && (
-            <>
-              <StatCard
-                compact
-                label="Active SPOCs"
-                icon={ContactRound}
-                accent="info"
-                value={o?.spocs?.total}
-                loading={overview.isLoading}
-                href="/spocs"
-                hint={o?.spocs ? `+${fmtNumber(o.spocs.newInRange)} in ${r.hint}` : undefined}
-              />
-              <StatCard
-                compact
-                label="My SPOCs"
-                icon={UserRoundCheck}
-                accent="violet"
-                value={o?.spocs?.mine}
-                loading={overview.isLoading}
-                href={`/spocs?handlerId=${user?.id}`}
-                hint="you handle"
-              />
-              <StatCard
-                compact
-                label="Ready to contact"
-                icon={Sparkles}
-                accent="success"
-                value={o?.spocs?.byBand.READY}
-                loading={overview.isLoading}
-                href="/spocs?validationBand=READY"
-                hint="score ≥ 75"
-              />
-            </>
-          )}
-        </div>
-      )}
-
-      {/* growth · data quality */}
-      {tab === 'overview' && (canClients || canSpocs) && (
-        <div className="grid min-h-0 gap-3 md:flex-1 xl:grid-cols-12">
-          <Panel
-            title="Growth"
-            description={`New records, ${r.hint}`}
-            actions={<Legend series={trendSeries} />}
-            className={cn(rowPanel, canSpocs ? 'xl:col-span-9' : 'xl:col-span-12')}
-            bodyClassName={rowBody}
-          >
-            {trendClients.isLoading || trendSpocs.isLoading ? (
-              <Skeleton className="h-full min-h-[220px] w-full" />
-            ) : (
-              <TrendChart
-                data={trendData}
-                series={trendSeries}
-                xFormatter={bucketLabel(r.interval)}
-                height="fill"
-              />
-            )}
           </Panel>
 
-          {canSpocs && (
-            <Panel
-              title="Data quality"
-              description="SPOC validation, email and client status"
-              {...tourTarget('dashboard-quality')}
-              className={cn(rowPanel, 'xl:col-span-3')}
-              bodyClassName={rowBody}
-              actions={
-                <Button asChild variant="ghost" size="xs">
-                  <Link href="/reports?template=quality">
-                    Details <ArrowRight />
-                  </Link>
-                </Button>
-              }
-            >
-              {overview.isLoading || !o?.spocs ? (
-                <Skeleton className="h-full min-h-[200px] w-full" />
-              ) : (
-                <div className="space-y-3">
-                  <SegmentBar
-                    segments={[
-                      {
-                        key: 'READY',
-                        label: 'Ready',
-                        value: o.spocs.byBand.READY,
-                        color: STATUS_COLORS.good,
-                      },
-                      {
-                        key: 'REVIEW',
-                        label: 'Review',
-                        value: o.spocs.byBand.REVIEW,
-                        color: STATUS_COLORS.warning,
-                      },
-                      {
-                        key: 'NOT_USABLE',
-                        label: 'Not usable',
-                        value: o.spocs.byBand.NOT_USABLE,
-                        color: STATUS_COLORS.critical,
-                      },
-                      {
-                        key: 'UNSCORED',
-                        label: 'Unscored',
-                        value: o.spocs.byBand.UNSCORED,
-                        color: STATUS_COLORS.neutral,
-                      },
-                    ]}
-                    onSelect={k => k !== 'UNSCORED' && router.push(`/spocs?validationBand=${k}`)}
-                  />
-                  <div>
-                    <p className="mb-1.5 text-xs font-medium text-muted-foreground">Email status</p>
-                    <SegmentBar
-                      segments={[
-                        {
-                          key: 'GOOD',
-                          label: 'Verified',
-                          value: o.spocs.byEmailStatus.GOOD,
-                          color: STATUS_COLORS.good,
-                        },
-                        {
-                          key: 'RISKY',
-                          label: 'Risky',
-                          value: o.spocs.byEmailStatus.RISKY,
-                          color: STATUS_COLORS.warning,
-                        },
-                        {
-                          key: 'BAD',
-                          label: 'Bounces',
-                          value: o.spocs.byEmailStatus.BAD,
-                          color: STATUS_COLORS.critical,
-                        },
-                        {
-                          key: 'UNVERIFIED',
-                          label: 'Unverified',
-                          value: o.spocs.byEmailStatus.UNVERIFIED,
-                          color: STATUS_COLORS.neutral,
-                        },
-                      ]}
-                      onSelect={k => router.push(`/spocs?emailStatus=${k}`)}
-                    />
-                  </div>
-                  {o.clients && (
-                    <div>
-                      <p className="mb-1.5 text-xs font-medium text-muted-foreground">
-                        Client status
-                      </p>
-                      <SegmentBar
-                        segments={[
-                          {
-                            key: 'ACTIVE',
-                            label: 'Active',
-                            value: o.clients.byStatus.ACTIVE ?? 0,
-                            color: STATUS_COLORS.good,
-                          },
-                          {
-                            key: 'PENDING',
-                            label: 'Pending',
-                            value: o.clients.byStatus.PENDING ?? 0,
-                            color: STATUS_COLORS.warning,
-                          },
-                          {
-                            key: 'INACTIVE',
-                            label: 'Inactive',
-                            value: o.clients.byStatus.INACTIVE ?? 0,
-                            color: STATUS_COLORS.neutral,
-                          },
-                        ]}
-                        onSelect={k => router.push(`/clients?status=${k}`)}
-                      />
-                    </div>
-                  )}
-                </div>
-              )}
-            </Panel>
-          )}
-        </div>
-      )}
-
-      {/* pipeline · handlers · company size */}
-      {tab === 'pipeline' && (canClients || canSpocs) && (
-        <div className="grid min-h-0 gap-3 md:flex-1 md:grid-cols-2 xl:grid-cols-3">
-          {canSpocs && (
-            <Panel
-              title="Pipeline by sales status"
-              description="Active SPOCs · click a bar to open them"
-              className={rowPanel}
-              bodyClassName={rowBody}
-            >
-              <BreakdownBars
-                query={bySales}
-                labelWidth={110}
-                empty="No SPOCs yet"
-                onSelect={k => router.push(`/spocs?salesStatusId=${k}`)}
+          <Panel
+            title="Worked"
+            description="Clients someone has a task, call or meeting on. (Our definition — confirm the rule with the team.)"
+          >
+            <div className="grid grid-cols-2 gap-2">
+              <Chip
+                label="Worked"
+                tone="have"
+                count={d?.worked.clients ?? 0}
+                total={d?.clients.total ?? 0}
+                icon={Target}
               />
-            </Panel>
-          )}
-          {canSpocs && (
-            <Panel
-              title="Top handlers"
-              description="SPOCs owned, by quality band"
-              actions={<Legend series={bandKeys} className="max-w-[200px] justify-end gap-x-2" />}
-              className={rowPanel}
-              bodyClassName={rowBody}
-            >
-              {byHandler.isLoading ? (
-                <Skeleton className="h-full min-h-[200px] w-full" />
-              ) : handlerRows.length ? (
-                <HBarChart
-                  data={handlerRows}
-                  series={bandKeys}
-                  labelWidth={110}
-                  height="fill"
-                  onSelect={(k, band) =>
-                    router.push(
-                      `/spocs?handlerId=${k}${band && band !== '__none' ? `&validationBand=${band}` : ''}`
-                    )
-                  }
-                />
-              ) : (
-                <EmptyState compact title="No handlers yet" />
-              )}
-            </Panel>
-          )}
-          {canClients && (
-            <Panel
-              title="Clients by employee size"
-              description="Company size band · click a bar to open them"
-              className={rowPanel}
-              bodyClassName={rowBody}
-            >
-              <BreakdownBars
-                query={bySize}
-                labelWidth={110}
-                empty="No employee sizes yet"
-                onSelect={k => router.push(`/clients?employeeSizeId=${k}`)}
+              <Chip
+                label="Not worked"
+                count={d?.worked.notWorked ?? 0}
+                total={d?.clients.total ?? 0}
+                icon={CircleSlash}
               />
-            </Panel>
-          )}
+            </div>
+          </Panel>
         </div>
-      )}
+      </div>
 
-      {tab === 'activity' && canClients && (
-        <Panel
-          title="Recent activity"
-          description="Across the clients you can see — newest first"
-          {...tourTarget('dashboard-activity')}
-          className={cn(rowPanel, 'md:flex-1')}
-          bodyClassName={rowBody}
-        >
-          <ActivityTimeline
-            items={activity.data?.data}
-            loading={activity.isLoading}
-            showClient
-            compact
+      {/* ── the matrix: CASPA's Category Report, groupable ── */}
+      <Panel
+        title="Category Report"
+        description="Click any number to see those records."
+        actions={
+          <Combobox
+            value={groupBy}
+            onChange={v => v && setGroupBy(v as CoverageGroupBy)}
+            options={GROUPS}
+            className="w-44"
+            size="sm"
           />
-        </Panel>
-      )}
+        }
+      >
+        <div className="crm-box overflow-x-auto">
+          <table className="crm-sheet">
+            <caption className="sr-only">
+              Category Report by {GROUPS.find(g => g.value === groupBy)?.label}
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">{GROUPS.find(g => g.value === groupBy)?.label}</th>
+                <th scope="col" className="text-right">
+                  Total Clients
+                </th>
+                <th scope="col" className="text-right">
+                  Clients (with SPOC)
+                </th>
+                <th scope="col" className="text-right">
+                  No SPOC
+                </th>
+                <th scope="col" className="text-right">
+                  SPOCs
+                </th>
+                <th scope="col" className="text-right">
+                  Has Email
+                </th>
+                <th scope="col" className="text-right">
+                  No Email
+                </th>
+                <th scope="col" className="text-right">
+                  Has Mobile
+                </th>
+                <th scope="col" className="text-right">
+                  No Mobile
+                </th>
+                <th scope="col" className="text-right">
+                  Has Email &amp; Mobile
+                </th>
+                <th scope="col" className="text-right">
+                  Has LinkedIn
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {report.isLoading ? (
+                <tr>
+                  <td colSpan={11} className="py-6 text-center text-muted-foreground">
+                    Counting…
+                  </td>
+                </tr>
+              ) : !report.data?.length ? (
+                <tr>
+                  <td colSpan={11} className="py-6 text-center text-muted-foreground">
+                    Nothing in this slice yet
+                  </td>
+                </tr>
+              ) : (
+                report.data.map(r => (
+                  <tr key={r.key || r.label}>
+                    <td className="font-medium">{r.label}</td>
+                    <td className="text-right tabular">{fmtNumber(r.totalClients)}</td>
+                    <td className="text-right tabular text-success">
+                      {fmtNumber(r.clientsWithSpoc)}
+                    </td>
+                    <td
+                      className={cn(
+                        'text-right tabular',
+                        r.clientsWithoutSpoc > 0 && 'font-semibold text-destructive'
+                      )}
+                    >
+                      {fmtNumber(r.clientsWithoutSpoc)}
+                    </td>
+                    <td className="text-right tabular">{fmtNumber(r.spocs)}</td>
+                    <td className="text-right tabular">{fmtNumber(r.hasEmail)}</td>
+                    <td className="text-right tabular text-muted-foreground">
+                      {fmtNumber(r.noEmail)}
+                    </td>
+                    <td className="text-right tabular">{fmtNumber(r.hasMobile)}</td>
+                    <td className="text-right tabular text-muted-foreground">
+                      {fmtNumber(r.noMobile)}
+                    </td>
+                    <td className="text-right tabular font-medium">
+                      {fmtNumber(r.hasEmailAndMobile)}
+                    </td>
+                    <td className="text-right tabular">{fmtNumber(r.hasLinkedin)}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
     </div>
   );
 }
 
-/** One-series bar list from a /reports/breakdown query (rows without a value are left out). */
-function BreakdownBars({
-  query,
-  labelWidth,
-  empty,
-  onSelect,
-}: {
-  query: { isLoading: boolean; data?: { rows: { key: string; label: string; total: number }[] } };
-  labelWidth: number;
-  empty: string;
-  onSelect: (key: string) => void;
-}) {
-  if (query.isLoading) return <Skeleton className="h-full min-h-[200px] w-full" />;
-  const rows = (query.data?.rows ?? []).filter(row => row.key !== '__none');
-  if (!rows.length) return <EmptyState compact title={empty} />;
+export default function Page() {
   return (
-    <HBarChart
-      data={rows.map(row => ({ key: row.key, label: row.label, total: row.total }))}
-      series={[{ key: 'total', label: 'Count' }]}
-      onSelect={k => k !== '__none' && onSelect(k)}
-      labelWidth={labelWidth}
-      height="fill"
-    />
+    <RequirePermission perm="clients.read">
+      <CoveragePage />
+    </RequirePermission>
   );
 }
