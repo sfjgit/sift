@@ -105,6 +105,7 @@ import type {
   CampaignInput,
   CampaignListItem,
   SpocMessage,
+  CampaignTemplate,
 } from '@/types/campaigns';
 import type { LeadStage } from '@/types/crm';
 import type {
@@ -479,6 +480,11 @@ export const campaignsApi = {
   update: (id: string, body: Partial<CampaignInput> & { status?: CampaignDetail['status'] }) =>
     api.patch<void>(`/campaigns/${id}`, body),
   audienceCount: (id: string) => api.get<{ count: number }>(`/campaigns/${id}/audience-count`),
+
+  /** reusable Fresh + FU1..FU5 sequences */
+  templates: () => api.get<CampaignTemplate[]>('/campaigns/templates'),
+  createTemplate: (body: Omit<CampaignTemplate, 'id' | 'createdAt' | 'createdBy'>) =>
+    api.post<{ id: string }>('/campaigns/templates', body),
 };
 
 // ── dashboard: coverage ──────────────────────────────────────────────────────

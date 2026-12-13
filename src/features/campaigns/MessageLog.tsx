@@ -103,16 +103,15 @@ function MessageLogDialog({
                   <Pill tone={m.campaign.channel === 'WHATSAPP' ? 'success' : 'info'}>
                     {m.campaign.channel === 'WHATSAPP' ? 'WhatsApp' : 'Email'}
                   </Pill>
-                  <Pill tone="neutral">
-                    {m.campaign.stage === 'FRESH' ? 'Fresh' : m.campaign.stage}
-                  </Pill>
+                  <Pill tone="neutral">{m.stage === 'FRESH' ? 'Fresh' : m.stage}</Pill>
                   <Pill tone={TONE[m.status]}>{m.status}</Pill>
                 </div>
-                {m.campaign.subject && (
-                  <p className="mt-1 text-[13px] text-muted-foreground">{m.campaign.subject}</p>
+                {m.campaign.campaignNo && (
+                  <p className="mt-1 text-[13px] text-muted-foreground">{m.campaign.campaignNo}</p>
                 )}
                 <p className="mt-1 text-xs text-muted-foreground">
                   to {m.campaign.channel === 'WHATSAPP' ? m.phone : m.email}
+                  {m.senderEmail ? ` · from ${m.senderEmail}` : ''}
                   {m.sentAt ? ` · sent ${fmtDateTime(m.sentAt)}` : ''}
                 </p>
                 {m.events.length > 0 && (
