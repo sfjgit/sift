@@ -25,7 +25,12 @@ if (process.env.NODE_ENV !== 'production') {
   }
 }
 
-export const getTour = (tourId: string) => TOUR_REGISTRY.get(tourId);
+/**
+ * A catalog tour, or the one-off step the assistant put up (the pointer). The pointer
+ * lives in the store rather than the registry because it is built per question.
+ */
+export const getTour = (tourId: string, adHoc?: TourDefinition | null) =>
+  (adHoc && adHoc.id === tourId ? adHoc : undefined) ?? TOUR_REGISTRY.get(tourId);
 
 // "/clients/[id]" → matches /clients/abc but not /clients/new or /clients
 const toMatcher = (route: string) =>

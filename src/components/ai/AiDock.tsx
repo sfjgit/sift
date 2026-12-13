@@ -23,6 +23,7 @@ import { MarkdownLite } from '@/components/common/MarkdownLite';
 import { APPLY_URL_EVENT } from '@/components/data-table/useTableState';
 import dynamic from 'next/dynamic';
 import { areaOf, readActive, writeActive, type Incoming } from '@/features/ai/threadArea';
+import { useTourStore } from '@/features/tour/tourStore';
 
 // the canvas (charts, org chart) is fetched the first time the dock opens
 const CanvasWorkspace = dynamic(
@@ -91,6 +92,19 @@ const pickOption = (said: string, options: string[]) => {
   if (!m) return null;
   const n = ORDINALS[m[1]!.toLowerCase()]!;
   return (n === -1 ? options[options.length - 1] : options[n - 1]) ?? null;
+};
+
+/**
+ * Put the spotlight on the thing the answer is about. `optional` so a target that is not
+ * on screen ends the pointer quietly rather than floating a popover over nothing — the
+ * written answer always stands on its own. After a navigation we wait a moment first, and
+ * the tour's own MutationObserver covers the rest of the render.
+ */
+const pointTo = (p: { target: string; title: string; body: string }, afterNav: boolean) => {
+  const show = () =>
+    useTourStore.getState().point({ id: 'point', target: p.target, title: p.title, body: p.body, optional: true });
+  if (afterNav) window.setTimeout(show, 400);
+  else show();
 };
 
 /** what Jarvis says aloud for a long written answer: its first line */
@@ -217,6 +231,7 @@ export function AiDock() {
               60
             );
           }
+          if (r.pointAt) pointTo(r.pointAt, true);
           if (r.message) toast.success(r.message, { duration: 6000 });
           say({ type: 'clarify', message: r.message ?? 'Done.' });
           return setCard(null);
@@ -243,6 +258,13 @@ export function AiDock() {
             question: r.message ?? '',
             options: r.options ?? [],
           };
+        // the spotlight dims the page and blocks clicks everywhere else, so leaving the
+        // answer card up would show a panel nobody can touch. The bubble carries the answer.
+        if (r.pointAt) {
+          pointTo(r.pointAt, false);
+          say({ type: 'clarify', message: spokenOf(r.message) });
+          return setCard(null);
+        }
         say({ type: 'clarify', message: spokenOf(r.message) });
         setCard({
           prompt,

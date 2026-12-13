@@ -190,6 +190,12 @@ export interface AiThreadReply {
   action?: { type: 'navigate'; url: string; samePage: boolean } | { type: 'stats' };
   /** an action to confirm (assign, set status) */
   proposal?: AiActionProposal;
+  /**
+   * Show them the control instead of describing it: a `data-tour` key the app puts a
+   * spotlight and an arrow on. The server only ever sends a key it recognises, and the
+   * tour skips quietly when the element is not on screen — so the words always stand alone.
+   */
+  pointAt?: { target: string; title: string; body: string };
   quota?: AiQuota;
 }
 

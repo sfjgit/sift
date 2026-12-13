@@ -9,6 +9,7 @@
 import { useEffect, useState } from 'react';
 import { Loader2, Save } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { tourTarget } from '@/features/tour/tour.constants';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Field } from '@/components/forms/fields';
@@ -168,7 +169,12 @@ export function WeekForm({
           >
             Save draft
           </Button>
-          <Button size="sm" disabled={save.isPending} onClick={() => submit('SUBMITTED')}>
+          <Button
+            size="sm"
+            disabled={save.isPending}
+            onClick={() => submit('SUBMITTED')}
+            {...tourTarget('weekly-save')}
+          >
             {save.isPending ? <Loader2 className="animate-spin" /> : <Save />}
             Submit
           </Button>

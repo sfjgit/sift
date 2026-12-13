@@ -12,6 +12,7 @@ import Link from 'next/link';
 import { Megaphone, Plus, Search } from 'lucide-react';
 import { useDebounce } from 'use-debounce';
 import { Button } from '@/components/ui/button';
+import { tourTarget } from '@/features/tour/tour.constants';
 import { Input } from '@/components/ui/input';
 import { Pill, type Tone } from '@/components/common/badges';
 import { PageTitle } from '@/components/common/PageHeader';
@@ -53,7 +54,7 @@ function CampaignsPage() {
           </p>
         </div>
         {canManage && (
-          <Button size="sm" asChild>
+          <Button size="sm" asChild {...tourTarget('campaigns-new')}>
             <Link href="/campaigns/new">
               <Plus /> New campaign
             </Link>
