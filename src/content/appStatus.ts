@@ -45,11 +45,157 @@ export interface ChangelogEntry {
   inProgress?: string[];
 }
 
-export const LAST_UPDATED = '2026-12-11';
+export const LAST_UPDATED = '2026-12-13';
+
+// ── where we stand, in a line or two (shown at the top of /docs) ─────────────
+export const HEADLINE = {
+  title: 'Sales & marketing CRM — the CASPA replacement',
+  updated: '2026-12-13',
+  summary:
+    "The sales & marketing half of CASPA is rebuilt, with one known gap. Shipped 11 Dec 2026: meetings (full form + calendar + approval), assignments, the SPOC dashboard (coverage + CSR spend), key accounts, lead qualification (MQL/SQL/Call), campaigns with the n8n contract, weekly plan & review, and SPOC release requests. The gap, found by reading CASPA's own database on 13 Dec: B2G tenders \u2014 5,068 tenders, 2,361 documents, 4,653 outcomes, and we have two text fields. It is on hold because tenders live in a separate database owned by another team. Campaigns are built but cannot send until n8n holds a service key. Out of scope on purpose: Targets/Achievement, and the non-CRM ERP (training, NDA, attendance, payroll).",
+  done: [
+    'Meetings — full form, /meetings calendar, lead approval; revenue is a real number now',
+    'Assignments — 5 tabs, per-service-line counts, history',
+    'SPOC Dashboard — coverage figures, CSR spend (₹25,728 Cr in dev), chips, Category Report, MQL/SQL/Call buttons',
+    'Key accounts',
+    'Lead qualification + Campaigns — MQL/SQL marking, builder, results from provider webhooks, message log, n8n API contract',
+    'Weekly Plan & Review — per-BU weekly actuals + next-week plan + team roll-up',
+    'SPOC release / takeover requests',
+    'Filter sheet restyled clean, watermark removed, URL-filter bug fixed, BU×SL switch on clients + spocs',
+  ],
+};
+
+// ── the things actually stopping progress, by who clears them ────────────────
+export const BLOCKERS: { title: string; owner: 'You' | 'Owner' | 'Dev'; why: string }[] = [
+  {
+    title:
+      'Give Chetan a service key (campaigns:read + campaigns:write) and point his n8n at docs/N8N_CAMPAIGN_API.md',
+    owner: 'You',
+    why: 'Every campaign is built and idle until this exists — n8n cannot pull an audience or report sends without it. This is the #1 blocker.',
+  },
+  {
+    title: 'CASPA → CRM data import — needs PRODUCTION MySQL access',
+    owner: 'Owner',
+    why: 'The dev DB is a tiny subset. Every figure looks small next to CASPA until the real data lands. Test-DB access we now have; production we do not.',
+  },
+  {
+    title:
+      'Confirm the optional Weekly Review extras + campaign template library + CSR-category bands',
+    owner: 'Owner',
+    why: 'A few decisions that turn into dev tasks: the per-service-line split and closing-questions sections on Weekly Review, a reusable Fresh/FU template library, and the exact CSR spend bands for one dashboard breakdown.',
+  },
+  {
+    title:
+      'Run REVOKE SELECT ON "ChangeLog" FROM ai_readonly; and sign off the AI read-only deviation',
+    owner: 'Owner',
+    why: 'Security housekeeping carried over from earlier — unrelated to the sales work, but still open.',
+  },
+];
 
 // ── features by area ─────────────────────────────────────────────────────────
 
 export const AREAS: Area[] = [
+  {
+    id: 'sales-cycle',
+    title: 'The sales cycle (CASPA parity)',
+    features: [
+      {
+        title: 'SPOC Dashboard',
+        description:
+          'Total Clients, Clients without SPOC, Missing data, Any gap, CSR spend and Category Report — every number clicks through to those records.',
+        status: 'done',
+        where: '/dashboard',
+      },
+      {
+        title: 'Lead qualification (MQL / SQL / Call priority)',
+        description:
+          'Mark a SPOC as MQL or SQL, set call priority, in bulk from the list or one at a time.',
+        status: 'done',
+        where: '/dashboard',
+      },
+      {
+        title: 'Assignments & reassignment',
+        description:
+          'Five tabs, per-service-line SPOC counts, and a history of who held an account when.',
+        status: 'done',
+        where: '/assignments',
+      },
+      {
+        title: 'Meetings — full CASPA form',
+        description:
+          'One-step create from the SPOC, tabbed form, mode / category, attendees both sides, MOM, proposal, revenue as a real number, and lead approval.',
+        status: 'done',
+        where: '/meetings',
+      },
+      {
+        title: 'Meetings calendar',
+        description: 'Month and list view of what is booked and what was held.',
+        status: 'done',
+        where: '/meetings',
+      },
+      {
+        title: 'Key accounts',
+        description: 'The starred accounts, with the ones that have nothing booked called out.',
+        status: 'done',
+        where: '/key-accounts',
+      },
+      {
+        title: 'Campaign builder (Fresh + FU1–FU5)',
+        description:
+          'CASPA\u2019s six-stage sequence built from reusable templates, with an audience rule per stage and a numbered campaign.',
+        status: 'done',
+        where: '/campaigns',
+      },
+      {
+        title: 'Message log per SPOC',
+        description:
+          'Every campaign message sent to a person, with what the provider reported back — delivered, opened, replied.',
+        status: 'done',
+        where: '/spocs',
+      },
+      {
+        title: 'Actually sending the messages',
+        description:
+          'n8n pulls the audience per stage and reports sends back; the provider posts delivery events to our webhook. The contract is written and the endpoints are live.',
+        status: 'partial',
+        where: '/campaigns',
+        note: 'Blocked on issuing Chetan a service key — nothing sends until that exists.',
+      },
+      {
+        title: 'Weekly plan & review',
+        description:
+          'Per business unit, each week: what happened, and the plan for next week, rolled up for the team. Past weeks are read-only.',
+        status: 'done',
+        where: '/weekly-review',
+      },
+      {
+        title: 'SPOC release / takeover requests',
+        description:
+          'Ask to release a SPOC or take one over; approving it moves the handler and writes the history.',
+        status: 'done',
+        where: '/spoc-releases',
+      },
+      {
+        title: 'My workspace',
+        description: 'One page for my open tasks, meetings and the accounts I hold.',
+        status: 'done',
+        where: '/workspace',
+      },
+      {
+        title: 'B2G tenders — sourcing, bidding, documents, outcomes',
+        description:
+          "CASPA's whole B2G sales pipeline: 5,068 tenders (148 columns), 2,361 tender documents and 4,653 outcomes, plus its own sourced-tenders and tenders permission modules. We hold two text fields (tenderPortal, tenderAuthority) on the government add-on — nothing else.",
+        status: 'not-started',
+        note: 'ON HOLD — tenders live in a separate database and are run by another team. Needs their coordination and a second DB connection before anything can be designed.',
+      },
+      {
+        title: 'Targets & achievement',
+        description: 'CASPA\u2019s leadtargets.php.',
+        status: 'not-started',
+        note: 'Out of scope on purpose.',
+      },
+    ],
+  },
   {
     id: 'clients-list',
     title: 'Clients list',
@@ -370,21 +516,25 @@ export const AREAS: Area[] = [
         status: 'done',
       },
       {
-        title: 'Full CASPA meetings',
+        title: 'Meetings — the full CASPA form',
         description:
-          'Meeting mode / category, attendees both sides, MOM 1–4 + files, proposal (status, date, amount, file), MOU upload, credit letter, GPS check-in with photo, lead approval.',
-        status: 'not-started',
+          'Mode / category, attendees both sides, MOM 1–4 + files, proposal (status, date, amount, file), MOU upload, credit letter, GPS check-in with photo, lead approval.',
+        status: 'done',
+        where: '/meetings',
       },
       {
         title: '"My tasks" page',
         description: 'One list of my open tasks and meetings across clients.',
-        status: 'not-started',
+        status: 'done',
+        where: '/workspace',
       },
       {
         title: 'Send email / WhatsApp from the CRM',
-        description: 'Actually send messages (campaign stages, daily limits).',
-        status: 'not-started',
-        note: 'Today messages are logged, not sent.',
+        description:
+          'Messages are composed, staged and logged here; n8n sends them and the provider reports back.',
+        status: 'partial',
+        where: '/campaigns',
+        note: 'Waiting on the n8n service key before anything actually goes out.',
       },
     ],
   },
@@ -495,8 +645,15 @@ export const AREAS: Area[] = [
       {
         title: 'Email campaigns',
         description:
-          'CASPA campaign stages (fresh, FU1–FU5), 3 per domain / 50 per sender per day, sender report.',
+          'CASPA campaign stages (fresh, FU1–FU5) from reusable templates, with results coming back from the provider.',
+        status: 'done',
+        where: '/campaigns',
+      },
+      {
+        title: 'Sender rotation & daily caps',
+        description: '3 per domain / 50 per sender per day, and the sender report.',
         status: 'not-started',
+        note: 'Deferred — confirm with Chetan whether n8n or the CRM owns the throttle.',
       },
     ],
   },
@@ -771,6 +928,11 @@ export const CASPA_PARITY: { page: string; source: string; rows: ParityRow[] }[]
       'http://15.252.54.149/caspa/ signed in as a super admin and as two sales people, so this is what each role actually sees, not what the PHP looks like it does. Only sales / marketing / CRM pages are listed: CASPA also runs training, delivery, attendance, NDAs, invoices and payroll, and none of that is ours to rebuild.',
     rows: [
       {
+        old: 'B2G tenders — sourced tenders, tender records, tender documents, outcomes and awards (b2g.kaas.tenders + b2g.kaas.sourced_tenders)',
+        now: 'Nothing. Only tenderPortal / tenderAuthority as text on the government add-on. For B2G the tender IS the sales process, so a B2G sales person cannot work in the CRM today. ON HOLD — separate database, separate team.',
+        status: 'not-started',
+      },
+      {
         old: 'combined_spoc_dashboard.php — the SPOC dashboard + MQL / SQL / Call Priority marks, the per-SPOC message log, and the campaign actions on the toolbar',
         now: 'SPOC Dashboard (/dashboard) with Call priority / MQL / SQL / New-campaign-for-these buttons; MQL/SQL/Call marks + a Msgs column (click for the message log) on the SPOC list; Campaigns (/campaigns) for the sends.',
         status: 'done',
@@ -792,7 +954,7 @@ export const CASPA_PARITY: { page: string; source: string; rows: ParityRow[] }[]
       },
       {
         old: 'Dashboard: SPOCs by CSR category, and a "Categories represented" count',
-        now: 'Categories-represented count is computed; SPOCs-by-CSR-category band still needs CASPA\'s exact band boundaries from the team.',
+        now: "Categories-represented count is computed; SPOCs-by-CSR-category band still needs CASPA's exact band boundaries from the team.",
         status: 'partial',
       },
       {
@@ -806,8 +968,8 @@ export const CASPA_PARITY: { page: string; source: string; rows: ParityRow[] }[]
         status: 'done',
       },
       {
-        old: 'meeting_review_form.php — Weekly Plan & Review: per BU, meetings (in person / virtual), data grabbing, emails planned, proposals submitted / closed (no. + ₹), remarks, this week and next week\'s plan',
-        now: 'Weekly review (/weekly-review): one card per business unit, this week + next week; a lead\'s team view with the roll-up and who has not filed. Past weeks lock. CASPA\'s day-of-week edit gates dropped as workflow cruft.',
+        old: "meeting_review_form.php — Weekly Plan & Review: per BU, meetings (in person / virtual), data grabbing, emails planned, proposals submitted / closed (no. + ₹), remarks, this week and next week's plan",
+        now: "Weekly review (/weekly-review): one card per business unit, this week + next week; a lead's team view with the roll-up and who has not filed. Past weeks lock. CASPA's day-of-week edit gates dropped as workflow cruft.",
         status: 'done',
       },
       {
@@ -822,7 +984,7 @@ export const CASPA_PARITY: { page: string; source: string; rows: ParityRow[] }[]
       },
       {
         old: 'approve_spocs.php — a handler asks to RELEASE a SPOC (give it up) or TAKEOVER one; a lead approves / rejects',
-        now: 'SPOC releases (/spoc-releases): the queue with CASPA\'s columns; raise from a SPOC\'s menu; an approved request changes the owner and writes to Assignments → History.',
+        now: "SPOC releases (/spoc-releases): the queue with CASPA's columns; raise from a SPOC's menu; an approved request changes the owner and writes to Assignments → History.",
         status: 'done',
       },
       {
@@ -1150,48 +1312,59 @@ export const CASPA_PARITY: { page: string; source: string; rows: ParityRow[] }[]
 
 export const PENDING: PendingItem[] = [
   {
-    title: 'Lead qualification + campaigns — DONE (11 Dec 2026), end to end',
-    waitsOn: 'user',
-    note: 'CASPA\'s MQL / SQL / Call Priority / WhatsApp layer, rebuilt as proper tables. Backend: lead stages on SPOC (NONE→MQL→SQL + call-priority) with marking API; Campaign / CampaignRecipient / MessageEvent models; campaign CRUD; the n8n service surface (audience pull, dispatch confirm, webhook ingest) — contract in crm-core-service/docs/N8N_CAMPAIGN_API.md. Web: a Lead column on the SPOC list with +MQL / SQL / Call-today marking (per row and bulk), lead-stage + call-priority filters, a Campaigns page (/campaigns) with a builder (audience filter + live count + Fresh/FU stage + templated message + schedule) and a results view (sent/delivered/opened/replied, all from the provider webhooks). Only waiting on: hand Chetan a service key.',
+    title: 'B2G tenders — the one real coverage gap (ON HOLD)',
+    waitsOn: 'owner',
+    note: 'Read straight from the CASPA database on 13 Dec 2026: tbl_b2g_tenders 5,068 rows / 148 columns, tbl_b2g_tender_documents 2,361, tbl_tender_outcomes 4,653, and two dedicated permission modules. We have two text fields. This is structural, not a usage guess, so a production-vs-test difference does not soften it. Held deliberately: tenders sit in a separate database owned by another team — needs their coordination and a second connection before it can be scoped.',
   },
   {
-    title: 'Hand Chetan a service key with campaigns:read + campaigns:write, and point his n8n at docs/N8N_CAMPAIGN_API.md',
+    title: 'Lead qualification + campaigns — DONE (11 Dec 2026), end to end',
+    waitsOn: 'user',
+    note: "CASPA's MQL / SQL / Call Priority / WhatsApp layer, rebuilt as proper tables. Backend: lead stages on SPOC (NONE→MQL→SQL + call-priority) with marking API; Campaign / CampaignRecipient / MessageEvent models; campaign CRUD; the n8n service surface (audience pull, dispatch confirm, webhook ingest) — contract in crm-core-service/docs/N8N_CAMPAIGN_API.md. Web: a Lead column on the SPOC list with +MQL / SQL / Call-today marking (per row and bulk), lead-stage + call-priority filters, a Campaigns page (/campaigns) with a builder (audience filter + live count + Fresh/FU stage + templated message + schedule) and a results view (sent/delivered/opened/replied, all from the provider webhooks). Only waiting on: hand Chetan a service key.",
+  },
+  {
+    title:
+      'Hand Chetan a service key with campaigns:read + campaigns:write, and point his n8n at docs/N8N_CAMPAIGN_API.md',
     waitsOn: 'user',
     note: 'n8n cannot pull an audience or report sends until it has a key. The endpoints are live.',
   },
   {
-    title:
-      'Weekly Plan & Review (CASPA meeting_review_form.php) — per BU and service line: meetings held in person / virtual, new clients or data grabbed, emails planned, proposals, closed, amount (₹), remarks, this week and next week’s plan',
+    title: 'Weekly Plan & Review — DONE (11 Dec 2026)',
     waitsOn: 'owner',
-    note: 'The biggest sales workflow we have nothing for. Found 11 Dec 2026 on the live server — both sales logins have it, the super admin menu does not. Needs the PHP file to copy the weekly cycle exactly.',
+    note:
+      'CASPA meeting_review_form.php rebuilt at /weekly-review: one card per business unit, this week + next week, a lead\u2019s team view with the roll-up and who has not filed, and past weeks lock. What is still open is a decision, not dev work: whether to add the per-service-line split and the closing-questions section.',
   },
   {
-    title: 'SPOC Dashboard: total CSR spend + biggest CSR spenders, Programs coverage, Worked / Not worked, SPOCs by CSR category, Categories count',
+    title:
+      'SPOC Dashboard: total CSR spend + biggest CSR spenders, Programs coverage, Worked / Not worked, SPOCs by CSR category, Categories count',
     waitsOn: 'dev',
     note: 'The five figures the live dashboard has and ours does not (11 Dec 2026). CSR spend and programmes we already hold, so those are mostly display. "Worked / Not worked" needs a definition first — CASPA derives it from campaign activity, which we do not send the same way.',
   },
   {
-    title: 'Target vs Achieved / PR (year-month) for salespeople (CASPA leadtargets.php, kaas_leadtargets.php, performance_leadtargets.php, pm_leadtargets.php)',
+    title:
+      'Target vs Achieved / PR (year-month) for salespeople (CASPA leadtargets.php, kaas_leadtargets.php, performance_leadtargets.php, pm_leadtargets.php)',
     waitsOn: 'owner',
     note: 'A whole sales-management surface we have nothing for. Part of it is HR, not CRM (CTC, date of joining, employment status, exit date) — worth agreeing where the line is before building any of it.',
   },
   {
     title: 'SPOC release / takeover requests — DONE (11 Dec 2026)',
     waitsOn: 'dev',
-    note: 'Built from approve_spocs.php. /spoc-releases is the lead\'s queue (To decide / Raised by me / All); raise RELEASE or TAKEOVER from a SPOC\'s action menu. Because our handlerId is required, an approved RELEASE hands the SPOC to the deciding lead (who redistributes via Assignments); a TAKEOVER hands it to the requester. Every approve writes the move to ClientSpocAssignment, so it appears in Assignments → History.',
+    note: "Built from approve_spocs.php. /spoc-releases is the lead's queue (To decide / Raised by me / All); raise RELEASE or TAKEOVER from a SPOC's action menu. Because our handlerId is required, an approved RELEASE hands the SPOC to the deciding lead (who redistributes via Assignments); a TAKEOVER hands it to the requester. Every approve writes the move to ClientSpocAssignment, so it appears in Assignments → History.",
   },
   {
-    title: 'Calendar & scheduler — what is left: week and agenda views, the streak heatmap, and the emailed reminders (reminder before, morning digest, weekly summary, overdue nudge)',
+    title:
+      'Calendar & scheduler — what is left: week and agenda views, the streak heatmap, and the emailed reminders (reminder before, morning digest, weekly summary, overdue nudge)',
     waitsOn: 'user',
     note: 'The month calendar, the meetings list and in-app / desktop reminders 30 minutes before a meeting shipped 10 Dec 2026 (/meetings). Everything still open needs a server-side scheduler, and automatic email timers are OFF by the owner’s choice (Google Cloud cost) — so this waits on that decision, not on dev.',
   },
   {
-    title: 'Move the phone app onto the standard meeting fields (categoryId, revenueAmountRs) and drop the CASPA ones',
+    title:
+      'Move the phone app onto the standard meeting fields (categoryId, revenueAmountRs) and drop the CASPA ones',
     waitsOn: 'dev',
     note: 'The API writes and returns both since 10 Dec 2026, so nothing is broken today. When the phone app sends the new ones, delete config/meetingCategories.ts, MeetingDetail.category and MeetingDetail.revenueGenerated.',
   },
   {
-    title: 'SPOC page: contact list (+ more numbers, mark wrong, add) and a Merge button for super admins',
+    title:
+      'SPOC page: contact list (+ more numbers, mark wrong, add) and a Merge button for super admins',
     waitsOn: 'dev',
     note: 'API ready (25 Nov): GET/POST /api/spocs/:id/contacts, PATCH /api/spocs/contacts/:contactId, POST /api/spocs/:id/merge; GET /api/spocs/:id returns contacts.',
   },
@@ -1222,7 +1395,6 @@ export const PENDING: PendingItem[] = [
     waitsOn: 'user',
   },
   { title: 'Client page — company logo, approx. distance from our office', waitsOn: 'dev' },
-  { title: '"My tasks" page', waitsOn: 'dev' },
   { title: 'SPOCs table settings like Clients (bands, defaults, column access)', waitsOn: 'dev' },
   { title: 'Explain & stats on the other pages', waitsOn: 'dev' },
   { title: 'One AI planner for filter-vs-report', waitsOn: 'dev' },
@@ -1238,7 +1410,12 @@ export const PENDING: PendingItem[] = [
   },
   { title: 'Run REVOKE SELECT ON "ChangeLog" FROM ai_readonly;', waitsOn: 'owner' },
   { title: 'Sign-off of the AI read-only deviation (Rahul Y H)', waitsOn: 'owner' },
-  { title: 'CASPA → CRM data import (needs CASPA MySQL access)', waitsOn: 'owner' },
+  {
+    title: 'CASPA → CRM data import — needs PRODUCTION MySQL access',
+    waitsOn: 'owner',
+    note:
+      'Test-DB access arrived 13 Dec 2026 and the schema is mapped, but the importer only fills empty fields — so importing test data would silently block the real production values later. Waiting on production credentials, not on dev.',
+  },
   { title: 'Seed the branch finder step on the shared DB', waitsOn: 'user' },
   {
     title:
@@ -1259,9 +1436,9 @@ export const CHANGELOG: ChangelogEntry[] = [
     items: [
       'Clients list: the view switch now has the two axes the data has — business unit (All / B2B / B2G / B2I: what a record is) and service line (All / CSR / KaaS / TaaS: what we sell them), and they combine. "CSR" used to sit in the same list as the three business units as if it were a fourth one; it is a service line, and a CSR client can sit under any business unit, so B2I + CSR now means "colleges we do CSR work with, with the CSR columns on". Service lines come from the masters, so one an admin adds appears on its own. Each combination remembers its own "My default" columns (an old "CSR" default is still read).',
       'Clients list: "Make this my default view" in the same switch pins the list you land on. It writes the saved-template default that already existed — nothing new to learn, just somewhere you can find it.',
-      'Meetings on the web: the full meeting form (mode and link, attendees, category, minutes 1–4, proposal status / date / amount, revenue, MOU programme with semesters, credits, students and courses, files, client visit, notes) opens from a client\'s Meetings list, from Activity & tasks, from the SPOC page and from the new Meetings page. The phone app has had this form since 19 Nov; the web could only book a meeting as a bare task, so a lead could not read or sign off what a meeting produced without picking up a phone.',
+      "Meetings on the web: the full meeting form (mode and link, attendees, category, minutes 1–4, proposal status / date / amount, revenue, MOU programme with semesters, credits, students and courses, files, client visit, notes) opens from a client's Meetings list, from Activity & tasks, from the SPOC page and from the new Meetings page. The phone app has had this form since 19 Nov; the web could only book a meeting as a bare task, so a lead could not read or sign off what a meeting produced without picking up a phone.",
       'A meeting is booked and filled in with ONE save (POST /meetings writes the task and the meeting in one transaction), from every place one can be made — the Meetings page, a client, a SPOC, and the Meeting tab of Activity & tasks, which was still asking for a title and a date and making an empty task out of them. There is no “book it, then fill it in” any more — that second step is why the CRM filled up with meetings that hold nothing, and a stopped booking no longer leaves a bare task behind.',
-      'The meeting form is TABS, not one long scroll — Meeting · Minutes · Proposal · Programme · Files · Visit & notes — so each part is one short screen instead of three screens of scrolling, and a dot on a tab shows which parts already have something in them. Save sits in the form\'s own bar, so it never needs scrolling to.',
+      "The meeting form is TABS, not one long scroll — Meeting · Minutes · Proposal · Programme · Files · Visit & notes — so each part is one short screen instead of three screens of scrolling, and a dot on a tab shows which parts already have something in them. Save sits in the form's own bar, so it never needs scrolling to.",
       'A meeting starts with WHO, not which client: pick the person, and their client (and a first title) fill themselves in. That is how meetings are actually arranged, and it is one field instead of two.',
       'The meeting form opens in place — under its row on a client, a SPOC or the Meetings page — never as a sheet or a dialog over the top. One open at a time; Escape closes it; closing puts the keyboard back on the row you opened.',
       'New page — Assignments (/assignments), rebuilt from CASPA’s client_assignment_report.php with its five tabs and its words: Assigned Clients · Assigned SPOCs · Unassigned Clients · Unassigned SPOCs · History. Client rows carry Id, Client Name, State, Category, Pincode, Key Account, Assign Sales and a count pill per service line (KaaS / TaaS / CSR), so you can see at a glance which parts of the business actually have somebody at that client. Actions are CASPA’s four: Assign Client, Transfer Client + SPOCs, Remove Assignment, Reassign SPOC Owner.',
@@ -1283,7 +1460,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       'New page — Meetings (/meetings): every meeting you may see, as a list grouped by day or as a month calendar, filtered by Mine / My team / Everyone, business unit and search, with tabs for Upcoming, Past and Needs approval, and a band showing upcoming, this week, held, waiting for approval and the revenue booked.',
       'New page — Key accounts (/key-accounts): the clients and people someone has put their name against, with who holds each one, its SPOCs, meetings held and coming up, revenue booked and proposals still out — and which key accounts have nothing booked at all. The star itself was already there; there was nowhere to read it back.',
       'SPOC page — "Meetings & revenue": every meeting with that person, with revenue booked, proposals still out, meetings held and what is coming up. All of it is added up from their meetings, so there is nothing extra to type and nothing to keep in step.',
-      'Meeting reminders on the web: a reminder 30 minutes before a meeting, wherever you are in the CRM — a toast, and a desktop notification once you allow it from the Meetings page. In-app only and the page says so: automatic email is still off by the owner\'s choice over cloud cost, so a reminder needing a server job would be one that never arrives.',
+      "Meeting reminders on the web: a reminder 30 minutes before a meeting, wherever you are in the CRM — a toast, and a desktop notification once you allow it from the Meetings page. In-app only and the page says so: automatic email is still off by the owner's choice over cloud cost, so a reminder needing a server job would be one that never arrives.",
       'Meeting revenue is a number. It was free text carried over from CASPA, so "5 lakhs", "5L" and "TBD" all lived in the same field and none of them could be added up — which is the only thing a revenue field is for. Existing text was parsed across; the phone app keeps reading the old field until it is moved over.',
       'What a meeting is about is a pick list an admin owns (Admin → Lookups → MEETING_CATEGORY), not 23 strings compiled into the server. One of those strings was "B2G_Skilling -", with nothing after the dash. Existing meetings were mapped onto the new list.',
     ],
@@ -1318,7 +1495,9 @@ export const CHANGELOG: ChangelogEntry[] = [
       'Recovered the 18 B2B SPOCs the 21 Nov CASPA import had skipped (CASPA kept them on duplicate company ids): 16 added to DMart (Avenue Supermarts), L&T Technology Services and NLC India; 2 were already there and were completed, not duplicated.',
       'B2I imported from CASPA (25 Nov): institution add-on (type, affiliating university, AISHE, AICTE, UGC, accreditations, NAAC grade …), 2,325 institutes, 14,229 SPOCs from all 16,611 rows (repeats merged, nothing dropped), 6,446 reports (NIRF, IQAC, annual, placement, disclosures). Harishita’s account (CASPA 4287) created.',
     ],
-    inProgress: ['Web / phone screens for the contact list and the merge button (API ready: GET/POST /api/spocs/:id/contacts, PATCH /api/spocs/contacts/:contactId, POST /api/spocs/:id/merge).',],
+    inProgress: [
+      'Web / phone screens for the contact list and the merge button (API ready: GET/POST /api/spocs/:id/contacts, PATCH /api/spocs/contacts/:contactId, POST /api/spocs/:id/merge).',
+    ],
   },
   {
     date: '2026-11-24',

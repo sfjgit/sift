@@ -1,9 +1,18 @@
 // File: CommandPalette.tsx
 // Path: src/components/shell/CommandPalette.tsx
 //
-// ⌘K / Ctrl+K: live search across clients, SPOCs and people (scoped by the
-// backend), page navigation and quick actions. Opens pre-filled when the AI
-// command bar decides a request is really a search (ui.commandSeed).
+// ⌘K / Ctrl+K: ONE box. It searches clients, SPOCs and people (scoped by the
+// backend), navigates, runs quick actions — and anything it cannot answer
+// literally it hands to the assistant, so there is no second box to find and no
+// mode to choose first.
+//
+// The handoff is deliberately a handoff and not a copy: the assistant already
+// knows how to answer a how-to, propose an action for you to confirm, and ask
+// "which Ajay?". Re-implementing any of that here would mean two things to keep
+// in step. The palette only decides WHEN to ask it.
+//
+// Still opens pre-filled when the assistant decides a request was really a
+// search (ui.commandSeed).
 
 'use client';
 
@@ -12,7 +21,7 @@ import { useRouter, usePathname } from 'next/navigation';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { useDebounce } from 'use-debounce';
 import { useTheme } from 'next-themes';
-import { Building2, ContactRound, Keyboard, LogOut, Moon, Plus, Sparkles, Sun, User } from 'lucide-react';
+import { Building2, ContactRound, CornerDownLeft, Keyboard, LogOut, Moon, Plus, Sparkles, Sun, User } from 'lucide-react';
 import {
   CommandDialog,
   CommandEmpty,
@@ -33,8 +42,27 @@ import { useTourStore } from '@/features/tour/tourStore';
 import { getTourForPath } from '@/features/tour/tours';
 import { fullName } from '@/lib/format';
 import { useUi } from '@/stores/ui';
+import { openAiDock } from '@/features/ai/speech';
+import { useAiMe } from '@/features/ai/useAi';
 import { useVisibleNav } from './Sidebar';
 import type { ClientStatus } from '@/types/crm';
+
+/** the row that hands the typed words to the assistant */
+function AskRow({ text, onAsk }: { text: string; onAsk: () => void }) {
+  return (
+    <CommandGroup heading="Assistant">
+      <CommandItem value={`ask-${text}`} onSelect={onAsk}>
+        <Sparkles className="text-primary" />
+        <span className="truncate">
+          Ask: <span className="text-muted-foreground">{text}</span>
+        </span>
+        <CommandShortcut>
+          <CornerDownLeft className="size-3" />
+        </CommandShortcut>
+      </CommandItem>
+    </CommandGroup>
+  );
+}
 
 export function CommandPalette() {
   const router = useRouter();
@@ -46,6 +74,7 @@ export function CommandPalette() {
   const commandSeed = useUi(s => s.commandSeed);
   const [seedApplied, setSeedApplied] = useState('');
   const { sections, footer } = useVisibleNav();
+  const { data: aiMe } = useAiMe();
   const [q, setQ] = useState('');
   const [debounced] = useDebounce(q.trim(), 200);
 
@@ -90,9 +119,22 @@ export function CommandPalette() {
     setQ('');
     fn();
   };
+  /** hand the typed words to the assistant — it decides guide / act / filter */
+  const ask = (text: string) => run(() => openAiDock(text));
 
   const tour = getTourForPath(pathname);
+  const found = !!data && (data.clients.length || data.spocs.length || data.users.length);
   const hasResults = !!data && debounced.length >= 2;
+
+  // Offer the assistant when the words read like a sentence rather than a name — a
+  // question, an instruction, or simply more words than anyone types to find a record.
+  // Also offer it whenever a real search came back empty, since that is exactly when a
+  // person gives up on a search box.
+  const canAsk = !!aiMe?.active.command && q.trim().length >= 3;
+  const sentence = /^(how|what|where|who|why|when|can|could|should|show|tell|teach|guide|open|find|list|assign|give|move|mark|set|make|change|remind|book|create|add)\b/i;
+  const askFirst = canAsk && (sentence.test(q.trim()) || q.trim().split(/\s+/).length >= 4);
+  const askLast = canAsk && !askFirst && debounced.length >= 2 && !!data && !found;
+
 
   return (
     <CommandDialog
@@ -106,7 +148,11 @@ export function CommandPalette() {
       className="sm:max-w-xl"
     >
       <Command shouldFilter={!hasResults}>
-        <CommandInput placeholder="Search clients, SPOCs, people, pages…" value={q} onValueChange={setQ} />
+        <CommandInput
+          placeholder={canAsk ? 'Search, or ask me anything…' : 'Search clients, SPOCs, people, pages…'}
+          value={q}
+          onValueChange={setQ}
+        />
         <CommandList className="max-h-[60vh]">
           <CommandEmpty>
             {isFetching ? (
@@ -114,11 +160,19 @@ export function CommandPalette() {
                 <Spinner /> Searching…
               </span>
             ) : debounced.length >= 2 ? (
-              'No results'
+              canAsk ? (
+                <button type="button" className="hover:underline" onClick={() => ask(q.trim())}>
+                  Nothing matched “{q.trim()}” — ask the assistant instead
+                </button>
+              ) : (
+                'No results'
+              )
             ) : (
               'Type at least 2 characters'
             )}
           </CommandEmpty>
+
+          {askFirst && <AskRow text={q.trim()} onAsk={() => ask(q.trim())} />}
 
           {hasResults && data.clients.length > 0 && (
             <CommandGroup heading="Clients">
@@ -159,8 +213,11 @@ export function CommandPalette() {
             </CommandGroup>
           )}
 
+          {askLast && <AskRow text={q.trim()} onAsk={() => ask(q.trim())} />}
+
           {!hasResults && (
             <>
+              {askFirst && <CommandSeparator />}
               <CommandGroup heading="Quick actions">
                 {can('clients.create') && (
                   <CommandItem onSelect={() => run(() => openClientDialog(true))}>

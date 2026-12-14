@@ -70,10 +70,17 @@ export function AiModeToggle({ me }: { me: AiMe }) {
   );
 }
 
-/** top bar: "Ask AI" (when Command mode is on) + a dropdown with the mode switch */
+/**
+ * Top bar: "Ask AI" + a dropdown with the mode switch.
+ *
+ * "Ask AI" opens the SAME box as the search (⌘K), not a second one. There used to be
+ * two inputs side by side doing overlapping jobs, and people had to know which one took
+ * questions. Now the search box takes everything and hands on what it cannot answer
+ * literally; this button is just a visible way in for anyone who does not know that.
+ */
 export function AiTopbarControl() {
   const { data: me } = useAiMe();
-  const setAiOpen = useUi(s => s.setAiOpen);
+  const setCommandOpen = useUi(s => s.setCommandOpen);
   if (!canToggleAi(me) || !me) return null;
   const on = me.active.command;
 
@@ -84,8 +91,8 @@ export function AiTopbarControl() {
           variant="ghost"
           size="sm"
           className="rounded-r-none"
-          onClick={() => setAiOpen(true)}
-          title="Ask AI (Ctrl/⌘+J)"
+          onClick={() => setCommandOpen(true)}
+          title="Ask a question, or search (⌘K)"
         >
           <Sparkles className="text-primary" />
           <span className="hidden sm:inline">Ask AI</span>

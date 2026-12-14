@@ -9,7 +9,7 @@ import type { DriveStep, PopoverDOM } from 'driver.js';
 import 'driver.js/dist/driver.css';
 import './tour.css';
 import { useAuth } from '@/features/auth/AuthProvider';
-import { useTourStore } from './tourStore';
+import { POINTER_TOUR_ID, useTourStore } from './tourStore';
 import { getTour } from './tours';
 import { getTourHandlers } from './tourHandlers';
 import {
@@ -67,7 +67,10 @@ function createRunner(tour: TourDefinition, userKey: string) {
     disposed = true;
     window.dispatchEvent(new CustomEvent(TOUR_END_EVENT, { detail: { tourId: tour.id, reason } }));
     const store = useTourStore.getState();
-    if (reason !== 'interrupted') store.markSeen(userKey, tour.id, tour.version);
+    // a pointer is an answer to a question, not a walkthrough — never remember it as seen,
+    // or asking the same thing twice would silently show nothing the second time
+    if (reason !== 'interrupted' && tour.id !== POINTER_TOUR_ID)
+      store.markSeen(userKey, tour.id, tour.version);
     if (d.isActive()) d.destroy();
     if (store.activeTourId === tour.id) store.stop();
   };
@@ -183,6 +186,7 @@ export function TourEngine() {
   const { user } = useAuth();
   const userKey = user?.id ? String(user.id) : ANONYMOUS_USER_KEY;
   const activeTourId = useTourStore(s => s.activeTourId);
+  const adHoc = useTourStore(s => s.adHoc);
 
   useEffect(() => {
     Promise.resolve(useTourStore.persist.rehydrate()).finally(() =>
@@ -192,7 +196,7 @@ export function TourEngine() {
 
   useEffect(() => {
     if (!activeTourId) return;
-    const tour = getTour(activeTourId);
+    const tour = getTour(activeTourId, adHoc);
     if (!tour?.steps.length) {
       if (isDev) console.warn(`[tour] unknown or empty tour "${activeTourId}"`);
       useTourStore.getState().stop();
@@ -201,7 +205,7 @@ export function TourEngine() {
     const runner = createRunner(tour, userKey);
     runner.start();
     return () => runner.dispose();
-  }, [activeTourId, userKey]);
+  }, [activeTourId, adHoc, userKey]);
 
   return null;
 }

@@ -23,47 +23,71 @@ export type RecipientStatus =
   | 'FAILED'
   | 'UNSUBSCRIBED';
 
+/** one stage's text — a campaign carries up to six */
+export interface CampaignMessage {
+  stage: CampaignStage;
+  subject: string | null;
+  body: string;
+}
+
 export interface CampaignListItem {
   id: string;
   name: string;
+  campaignNo: string | null;
   channel: CampaignChannel;
-  stage: CampaignStage;
   status: CampaignStatus;
   scheduledAt: string | null;
   dispatchedAt: string | null;
   dispatchedCount: number;
   createdAt: string;
   createdBy: Person;
-  _count: { recipients: number };
+  _count: { recipients: number; messages: number };
 }
 
 export interface CampaignDetail {
   id: string;
   name: string;
+  campaignNo: string | null;
   channel: CampaignChannel;
-  stage: CampaignStage;
   status: CampaignStatus;
   audience: Record<string, unknown>;
-  subject: string | null;
-  body: string;
+  /** the whole sequence — one message per stage */
+  messages: CampaignMessage[];
+  template: { id: string; name: string } | null;
+  skipAlreadyCampaigned: boolean;
   scheduledAt: string | null;
   dispatchedAt: string | null;
   dispatchedCount: number;
   createdAt: string;
   createdBy: Person;
-  /** how many recipients are at each status */
-  recipients: Partial<Record<RecipientStatus, number>>;
+  /** recipients at each status, overall and per stage */
+  recipients: {
+    total: Partial<Record<RecipientStatus, number>>;
+    byStage: Partial<Record<CampaignStage, Partial<Record<RecipientStatus, number>>>>;
+  };
 }
 
 export interface CampaignInput {
   name: string;
   channel: CampaignChannel;
-  stage: CampaignStage;
   audience: Record<string, unknown>;
-  subject?: string | null;
-  body: string;
+  /** write the whole sequence at once */
+  messages: CampaignMessage[];
+  templateId?: string | null;
+  skipAlreadyCampaigned?: boolean;
   scheduledAt?: string | null;
   status?: 'DRAFT' | 'SCHEDULED';
+}
+
+/** a reusable Fresh + FU1..FU5 sequence */
+export interface CampaignTemplate {
+  id: string;
+  name: string;
+  channel: CampaignChannel;
+  isActive: boolean;
+  createdAt: string;
+  createdBy: Person;
+  messages: CampaignMessage[];
 }
 
 export type { NamedRef };
@@ -79,12 +103,13 @@ export interface SpocMessage {
   openedAt: string | null;
   repliedAt: string | null;
   lastEventAt: string | null;
+  stage: CampaignStage;
+  senderEmail: string | null;
   campaign: {
     id: string;
     name: string;
     channel: CampaignChannel;
-    stage: CampaignStage;
-    subject: string | null;
+    campaignNo: string | null;
   };
   events: { type: string; at: string }[];
 }

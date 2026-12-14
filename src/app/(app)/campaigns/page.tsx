@@ -12,6 +12,7 @@ import Link from 'next/link';
 import { Megaphone, Plus, Search } from 'lucide-react';
 import { useDebounce } from 'use-debounce';
 import { Button } from '@/components/ui/button';
+import { tourTarget } from '@/features/tour/tour.constants';
 import { Input } from '@/components/ui/input';
 import { Pill, type Tone } from '@/components/common/badges';
 import { PageTitle } from '@/components/common/PageHeader';
@@ -53,7 +54,7 @@ function CampaignsPage() {
           </p>
         </div>
         {canManage && (
-          <Button size="sm" asChild>
+          <Button size="sm" asChild {...tourTarget('campaigns-new')}>
             <Link href="/campaigns/new">
               <Plus /> New campaign
             </Link>
@@ -99,7 +100,7 @@ function CampaignsPage() {
               <tr>
                 <th scope="col">Campaign</th>
                 <th scope="col">Channel</th>
-                <th scope="col">Mail</th>
+                <th scope="col">Sequence</th>
                 <th scope="col">Status</th>
                 <th scope="col" className="text-right">
                   Recipients
@@ -118,13 +119,18 @@ function CampaignsPage() {
                     >
                       {c.name}
                     </Link>
+                    {c.campaignNo && (
+                      <span className="block text-xs text-muted-foreground">{c.campaignNo}</span>
+                    )}
                   </td>
                   <td>
                     <Pill tone={c.channel === 'WHATSAPP' ? 'success' : 'info'}>
                       {c.channel === 'WHATSAPP' ? 'WhatsApp' : 'Email'}
                     </Pill>
                   </td>
-                  <td className="whitespace-nowrap">{c.stage === 'FRESH' ? 'Fresh' : c.stage}</td>
+                  <td className="whitespace-nowrap">
+                    {c._count.messages} stage{c._count.messages === 1 ? '' : 's'}
+                  </td>
                   <td>
                     <Pill tone={STATUS[c.status].tone}>{STATUS[c.status].label}</Pill>
                   </td>

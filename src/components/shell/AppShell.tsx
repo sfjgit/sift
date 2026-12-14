@@ -40,6 +40,7 @@ import { PendingTourStarter } from '@/features/tour/PendingTourStarter';
 import { tourTarget } from '@/features/tour/tour.constants';
 import { cn } from '@/lib/utils';
 import { useUi } from '@/stores/ui';
+import { useAiMe } from '@/features/ai/useAi';
 import { CommandPalette } from './CommandPalette';
 import { VoiceAssistant } from '@/components/ai/VoiceAssistant';
 import { AiTopbarControl } from '@/components/ai/AiModeToggle';
@@ -89,8 +90,13 @@ function ImpersonationBanner() {
   );
 }
 
+/** the one box: search, navigation, quick actions, and anything the assistant can answer */
 function SearchTrigger() {
   const setOpen = useUi(s => s.setCommandOpen);
+  const { data: aiMe } = useAiMe();
+  const label = aiMe?.active.command
+    ? 'Search, or ask me anything…'
+    : 'Search clients, SPOCs, people…';
   return (
     <button
       type="button"
@@ -99,7 +105,7 @@ function SearchTrigger() {
       className="flex h-8 w-full min-w-0 max-w-md items-center gap-2 rounded-lg border bg-surface px-2.5 text-[14px] text-muted-foreground transition-colors hover:border-primary/30 hover:text-foreground"
     >
       <Search className="size-3.5" />
-      <span className="flex-1 truncate text-left">Search clients, SPOCs, people…</span>
+      <span className="flex-1 truncate text-left">{label}</span>
       <span className="hidden items-center gap-0.5 sm:flex">
         <Kbd>⌘</Kbd>
         <Kbd>K</Kbd>

@@ -1,8 +1,9 @@
 // File: CampaignForm.tsx
 // Path: src/features/campaigns/CampaignForm.tsx
 //
-// Build a campaign: name, channel, which mail (Fresh / FU1–5), the audience (a SPOC filter),
-// the subject + body template, and when it runs. The audience is a SAVED FILTER — the actual
+// Build a campaign: name, channel, the audience (a SPOC filter), and THE WHOLE SEQUENCE —
+// Fresh + FU1..FU5 — written together, usually by picking a reusable template. That is how
+// CASPA works: one campaign is the whole follow-up chain, not one mail. The audience is a SAVED FILTER — the actual
 // recipients are resolved by the CRM when n8n pulls, so it is always current. We never send from
 // here; n8n does. The live count reassures you the filter matches real, contactable people.
 
@@ -21,8 +22,14 @@ import { FormCanvas, FormHeading } from '@/components/forms/FormCanvas';
 import { Combobox } from '@/components/pickers/Combobox';
 import { MultiCombobox } from '@/components/pickers/MultiCombobox';
 import { useMasters } from '@/hooks/queries';
-import { spocsApi } from '@/lib/api/endpoints';
-import type { CampaignChannel, CampaignInput, CampaignStage } from '@/types/campaigns';
+import { cn } from '@/lib/utils';
+import { campaignsApi, spocsApi } from '@/lib/api/endpoints';
+import type {
+  CampaignChannel,
+  CampaignInput,
+  CampaignStage,
+  CampaignTemplate,
+} from '@/types/campaigns';
 
 const STAGES: { value: CampaignStage; label: string }[] = [
   { value: 'FRESH', label: 'Fresh' },
@@ -47,16 +54,36 @@ export function CampaignForm({
 }) {
   const [name, setName] = useState('');
   const [channel, setChannel] = useState<CampaignChannel>('EMAIL');
-  const [stage, setStage] = useState<CampaignStage>('FRESH');
+  const [templateId, setTemplateId] = useState<string | null>(null);
+  /** the sequence being written: { FRESH: {subject, body}, FU1: {...}, … } */
+  const [msgs, setMsgs] = useState<Record<string, { subject: string; body: string }>>({
+    FRESH: { subject: '', body: '' },
+  });
+  const [openStage, setOpenStage] = useState<CampaignStage>('FRESH');
   const [buId, setBuId] = useState<string[]>(initialBu ? [initialBu] : []);
   const [slId, setSlId] = useState<string[]>(initialSl ? [initialSl] : []);
   const [leadStage, setLeadStage] = useState<string | null>(null);
-  const [subject, setSubject] = useState('');
-  const [body, setBody] = useState('');
   const [when, setWhen] = useState('');
 
   const bus = useMasters('business-units').data ?? [];
   const sls = useMasters('service-lines').data ?? [];
+  const templates = useQuery({
+    queryKey: ['campaign-templates'],
+    queryFn: () => campaignsApi.templates(),
+    staleTime: 60_000,
+  });
+
+  /** picking a template COPIES its text in — editing the template later never changes this */
+  const applyTemplate = (id: string | null) => {
+    setTemplateId(id);
+    const t = templates.data?.find((x: CampaignTemplate) => x.id === id);
+    if (!t) return;
+    const next: Record<string, { subject: string; body: string }> = {};
+    for (const m of t.messages) next[m.stage] = { subject: m.subject ?? '', body: m.body };
+    if (!next.FRESH) next.FRESH = { subject: '', body: '' };
+    setMsgs(next);
+    setOpenStage('FRESH');
+  };
 
   // the audience filter, in the shape the backend's audienceWhere() reads
   const audience = useMemo(
@@ -90,21 +117,32 @@ export function CampaignForm({
       toast.error('Name the campaign');
       return null;
     }
-    if (!body.trim()) {
-      toast.error('Write the message');
+    // a stage counts as written only if it has a body; blanks are simply not part of the sequence
+    const written = STAGES.map(s => s.value)
+      .filter(st => msgs[st]?.body?.trim())
+      .map(st => ({
+        stage: st,
+        subject: channel === 'EMAIL' ? msgs[st].subject.trim() || null : null,
+        body: msgs[st].body.trim(),
+      }));
+    if (!written.length) {
+      toast.error('Write at least the Fresh message');
       return null;
     }
-    if (channel === 'EMAIL' && !subject.trim()) {
-      toast.error('Email needs a subject');
+    if (!written.some(m => m.stage === 'FRESH')) {
+      toast.error('The sequence needs a Fresh message');
+      return null;
+    }
+    if (channel === 'EMAIL' && written.some(m => !m.subject)) {
+      toast.error('Every email stage needs a subject');
       return null;
     }
     return {
       name: name.trim(),
       channel,
-      stage,
       audience,
-      subject: channel === 'EMAIL' ? subject.trim() : null,
-      body: body.trim(),
+      messages: written,
+      templateId,
       scheduledAt: when ? new Date(when).toISOString() : null,
     };
   };
@@ -130,11 +168,17 @@ export function CampaignForm({
             ]}
           />
         </Field>
-        <Field label="Which mail">
+        <Field label="Start from a template" hint="Copies its text in; you can edit after">
           <Combobox
-            value={stage}
-            onChange={v => v && setStage(v as CampaignStage)}
-            options={STAGES}
+            value={templateId}
+            onChange={applyTemplate}
+            clearable
+            placeholder="Write from scratch"
+            options={(templates.data ?? []).map(t => ({
+              value: t.id,
+              label: t.name,
+              hint: `${t.messages.length} stage${t.messages.length === 1 ? '' : 's'}`,
+            }))}
           />
         </Field>
       </div>
@@ -178,28 +222,70 @@ export function CampaignForm({
         with {channel === 'WHATSAPP' ? 'a mobile' : 'an email'} right now.
       </p>
 
-      <FormHeading hint="Use {{firstName}}, {{lastName}} and {{client}} — the CRM fills them per person.">
-        Message
+      <FormHeading hint="Fresh goes first; the follow-ups go out later, same campaign. Use {{firstName}}, {{lastName}} and {{client}} — the CRM fills them per person.">
+        The sequence
       </FormHeading>
+      <div className="flex flex-wrap gap-1.5">
+        {STAGES.map(st => {
+          const written = !!msgs[st.value]?.body?.trim();
+          return (
+            <button
+              key={st.value}
+              type="button"
+              onClick={() => {
+                setMsgs(m => (m[st.value] ? m : { ...m, [st.value]: { subject: '', body: '' } }));
+                setOpenStage(st.value);
+              }}
+              className={cn(
+                'rounded-md border px-2.5 py-1 text-[13px] font-medium transition-colors',
+                openStage === st.value
+                  ? 'border-primary bg-primary/10 text-primary'
+                  : 'border-input hover:bg-muted',
+                written && openStage !== st.value && 'text-foreground'
+              )}
+            >
+              {st.label}
+              {written && <span className="ml-1 text-success">•</span>}
+            </button>
+          );
+        })}
+      </div>
+
       {channel === 'EMAIL' && (
-        <Field label="Subject" htmlFor="c-sub" required>
+        <Field label={`${STAGES.find(s => s.value === openStage)?.label} subject`} htmlFor="c-sub">
           <Input
             id="c-sub"
-            value={subject}
-            onChange={e => setSubject(e.target.value)}
+            value={msgs[openStage]?.subject ?? ''}
+            onChange={e =>
+              setMsgs(m => ({
+                ...m,
+                [openStage]: {
+                  ...(m[openStage] ?? { subject: '', body: '' }),
+                  subject: e.target.value,
+                },
+              }))
+            }
             placeholder="Partnering with {{client}} on skilling"
           />
         </Field>
       )}
-      <Field label="Message" htmlFor="c-body" required>
+      <Field label={`${STAGES.find(s => s.value === openStage)?.label} message`} htmlFor="c-body">
         <Textarea
           id="c-body"
           rows={8}
-          value={body}
-          onChange={e => setBody(e.target.value)}
+          value={msgs[openStage]?.body ?? ''}
+          onChange={e =>
+            setMsgs(m => ({
+              ...m,
+              [openStage]: { ...(m[openStage] ?? { subject: '', body: '' }), body: e.target.value },
+            }))
+          }
           placeholder="Hi {{firstName}}, …"
         />
       </Field>
+      <p className="text-xs text-muted-foreground">
+        Leave a follow-up blank to leave it out of the sequence.
+      </p>
 
       <FormHeading>When it runs</FormHeading>
       <Field label="Schedule for" hint="Leave blank to save as a draft; n8n runs it at this time.">

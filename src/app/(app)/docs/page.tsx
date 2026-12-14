@@ -22,6 +22,8 @@ import {
   CASPA_PARITY,
   CHANGELOG,
   LAST_UPDATED,
+  HEADLINE,
+  BLOCKERS,
   PENDING,
   type Area,
   type Status,
@@ -142,6 +144,48 @@ export default function DocsPage() {
           </Button>
         }
       />
+
+      {/* where we stand + the blockers — the first thing you should read */}
+      <section className="rounded-xl border bg-card p-4">
+        <h2 className="text-[15px] font-semibold">{HEADLINE.title}</h2>
+        <p className="mt-1 text-[13.5px] text-muted-foreground">{HEADLINE.summary}</p>
+        <div className="mt-3 grid gap-1.5 sm:grid-cols-2">
+          {HEADLINE.done.map(d => (
+            <p key={d} className="flex items-start gap-1.5 text-[13px]">
+              <span className="mt-0.5 text-success">✓</span>
+              {d}
+            </p>
+          ))}
+        </div>
+      </section>
+
+      <section className="rounded-xl border border-warning/40 bg-warning/5 p-4">
+        <h2 className="flex items-center gap-2 text-[15px] font-semibold">
+          <span className="text-warning">⚠</span> Blockers — what is stopping progress
+        </h2>
+        <ul className="mt-2 space-y-2">
+          {BLOCKERS.map(b => (
+            <li key={b.title} className="flex flex-wrap items-start gap-2 text-[13.5px]">
+              <span
+                className={cn(
+                  'mt-px rounded-full px-2 py-0.5 text-[11px] font-semibold',
+                  b.owner === 'You'
+                    ? 'bg-primary/15 text-primary'
+                    : b.owner === 'Owner'
+                      ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                      : 'bg-muted text-muted-foreground'
+                )}
+              >
+                {b.owner}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="font-medium">{b.title}</span>
+                <span className="block text-xs text-muted-foreground">{b.why}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
 
       {/* counters double as filters */}
       <div className="grid gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-4">
@@ -365,6 +409,21 @@ function PrintCopy() {
     <div id="docs-print" style={{ display: 'none' }}>
       <h1>SFJBS CRM — What&apos;s built</h1>
       <p>Updated {fmtDay(LAST_UPDATED)}</p>
+      <h2>Where we stand</h2>
+      <p>{HEADLINE.summary}</p>
+      <ul>
+        {HEADLINE.done.map(d => (
+          <li key={d}>{d}</li>
+        ))}
+      </ul>
+      <h2>Blockers</h2>
+      <ul>
+        {BLOCKERS.map(b => (
+          <li key={b.title}>
+            <strong>[{b.owner}]</strong> {b.title} — {b.why}
+          </li>
+        ))}
+      </ul>
       <h2>Features</h2>
       {AREAS.map(a => (
         <div key={a.id}>

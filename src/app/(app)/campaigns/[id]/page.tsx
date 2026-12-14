@@ -58,8 +58,8 @@ function CampaignDetailPage() {
     );
 
   const c = q.data;
-  const r = c.recipients;
-  const total = Object.values(r).reduce((n, v) => n + (v ?? 0), 0);
+  const r = c.recipients.total;
+  const total = Object.values(r).reduce<number>((n, v) => n + (v ?? 0), 0);
 
   return (
     <div className="space-y-4">
@@ -76,7 +76,10 @@ function CampaignDetailPage() {
         <Pill tone={c.channel === 'WHATSAPP' ? 'success' : 'info'}>
           {c.channel === 'WHATSAPP' ? 'WhatsApp' : 'Email'}
         </Pill>
-        <Pill tone="neutral">{c.stage === 'FRESH' ? 'Fresh' : c.stage}</Pill>
+        <Pill tone="neutral">
+          {c.messages.length} stage{c.messages.length === 1 ? '' : 's'}
+        </Pill>
+        {c.campaignNo && <Pill tone="neutral">{c.campaignNo}</Pill>}
       </div>
       <p className="text-xs text-muted-foreground">
         By {fullName(c.createdBy)}
@@ -94,14 +97,36 @@ function CampaignDetailPage() {
 
       <div className="grid gap-3 lg:grid-cols-2">
         <div className="crm-box p-4">
-          <h3 className="mb-2 text-[13px] font-semibold">Message</h3>
-          {c.subject && (
-            <p className="mb-1 text-[13px]">
-              <span className="text-muted-foreground">Subject: </span>
-              {c.subject}
-            </p>
-          )}
-          <p className="whitespace-pre-wrap text-[13.5px] text-muted-foreground">{c.body}</p>
+          <h3 className="mb-2 text-[13px] font-semibold">
+            The sequence
+            {c.template && (
+              <span className="ml-1 font-normal text-muted-foreground">
+                · from “{c.template.name}”
+              </span>
+            )}
+          </h3>
+          <ul className="space-y-3">
+            {c.messages.map(m => {
+              const sent = c.recipients.byStage[m.stage] ?? {};
+              const n = Object.values(sent).reduce<number>((a, v) => a + (v ?? 0), 0);
+              return (
+                <li key={m.stage} className="border-b border-dotted pb-2 last:border-0">
+                  <div className="flex items-center gap-2">
+                    <Pill tone={m.stage === 'FRESH' ? 'primary' : 'neutral'}>
+                      {m.stage === 'FRESH' ? 'Fresh' : m.stage}
+                    </Pill>
+                    <span className="text-xs text-muted-foreground">
+                      {n ? `${fmtNumber(n)} sent` : 'not sent yet'}
+                    </span>
+                  </div>
+                  {m.subject && <p className="mt-1 text-[13px] font-medium">{m.subject}</p>}
+                  <p className="mt-0.5 line-clamp-3 whitespace-pre-wrap text-[13px] text-muted-foreground">
+                    {m.body}
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
         </div>
         <div className="crm-box p-4">
           <h3 className="mb-2 text-[13px] font-semibold">Audience</h3>

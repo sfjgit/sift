@@ -32,6 +32,7 @@ import {
   Users,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { tourTarget } from '@/features/tour/tour.constants';
 import { Input } from '@/components/ui/input';
 import { Segmented } from '@/components/ui/segmented';
 import { PageTitle } from '@/components/common/PageHeader';
@@ -133,7 +134,7 @@ function MeetingsPage() {
         </div>
         <div className="flex items-center gap-2">
           {can('client_notes.create') && !booking && (
-            <Button size="sm" onClick={() => setBooking(true)}>
+            <Button size="sm" onClick={() => setBooking(true)} {...tourTarget('meetings-new')}>
               <Plus /> New<span className="max-sm:hidden"> meeting</span>
               <Kbd className="ml-1 border-white/20 bg-white/15 text-primary-foreground max-md:hidden">
                 N

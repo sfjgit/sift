@@ -31,6 +31,7 @@ import {
   Mail,
   Megaphone,
   Network,
+  Presentation,
   Settings,
   ShieldAlert,
   Sparkles,
@@ -75,6 +76,14 @@ export const NAV_SECTIONS: NavSection[] = [
     standalone: true,
     tone: 'indigo',
     items: [
+      {
+        // the deck you open in front of a lead / the CEO — reads the same data as /docs
+        label: 'Presentation',
+        href: '/presentation',
+        icon: Presentation,
+        perm: 'clients.read',
+        keywords: ['present', 'demo', 'showcase', 'deck', 'slides', 'ceo', 'review', 'progress'],
+      },
       {
         // CASPA's own name for this page — the people reading it have called it that for years
         label: 'SPOC Dashboard',
