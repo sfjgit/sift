@@ -14,12 +14,16 @@ export default function AppError({ error, reset }: { error: Error & { digest?: s
     console.error(error);
   }, [error]);
 
+  // data-crash is the one stable hook the browser tests look for. Matching on the
+  // wording instead gives false positives -- a support ticket can quote it.
   return (
-    <ErrorState
-      title="Something went wrong on this page"
-      error={new Error('The rest of the app still works. Try again, or head back to the dashboard.')}
-      onRetry={reset}
-      className="min-h-[60vh]"
-    />
+    <div data-crash="page">
+      <ErrorState
+        title="Something went wrong on this page"
+        error={new Error('The rest of the app still works. Try again, or head back to the dashboard.')}
+        onRetry={reset}
+        className="min-h-[60vh]"
+      />
+    </div>
   );
 }

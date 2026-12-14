@@ -74,9 +74,9 @@ export const BLOCKERS: { title: string; owner: 'You' | 'Owner' | 'Dev'; why: str
     why: 'Every campaign is built and idle until this exists — n8n cannot pull an audience or report sends without it. This is the #1 blocker.',
   },
   {
-    title: 'CASPA → CRM data import (needs CASPA MySQL access)',
+    title: 'CASPA → CRM data import — needs PRODUCTION MySQL access',
     owner: 'Owner',
-    why: 'The dev DB is a tiny subset. Every figure looks small next to CASPA until the real data lands.',
+    why: 'The dev DB is a tiny subset. Every figure looks small next to CASPA until the real data lands. Test-DB access we now have; production we do not.',
   },
   {
     title:
@@ -1328,10 +1328,10 @@ export const PENDING: PendingItem[] = [
     note: 'n8n cannot pull an audience or report sends until it has a key. The endpoints are live.',
   },
   {
-    title:
-      'Weekly Plan & Review (CASPA meeting_review_form.php) — per BU and service line: meetings held in person / virtual, new clients or data grabbed, emails planned, proposals, closed, amount (₹), remarks, this week and next week’s plan',
+    title: 'Weekly Plan & Review — DONE (11 Dec 2026)',
     waitsOn: 'owner',
-    note: 'The biggest sales workflow we have nothing for. Found 11 Dec 2026 on the live server — both sales logins have it, the super admin menu does not. Needs the PHP file to copy the weekly cycle exactly.',
+    note:
+      'CASPA meeting_review_form.php rebuilt at /weekly-review: one card per business unit, this week + next week, a lead\u2019s team view with the roll-up and who has not filed, and past weeks lock. What is still open is a decision, not dev work: whether to add the per-service-line split and the closing-questions section.',
   },
   {
     title:
@@ -1395,7 +1395,6 @@ export const PENDING: PendingItem[] = [
     waitsOn: 'user',
   },
   { title: 'Client page — company logo, approx. distance from our office', waitsOn: 'dev' },
-  { title: '"My tasks" page', waitsOn: 'dev' },
   { title: 'SPOCs table settings like Clients (bands, defaults, column access)', waitsOn: 'dev' },
   { title: 'Explain & stats on the other pages', waitsOn: 'dev' },
   { title: 'One AI planner for filter-vs-report', waitsOn: 'dev' },
@@ -1411,7 +1410,12 @@ export const PENDING: PendingItem[] = [
   },
   { title: 'Run REVOKE SELECT ON "ChangeLog" FROM ai_readonly;', waitsOn: 'owner' },
   { title: 'Sign-off of the AI read-only deviation (Rahul Y H)', waitsOn: 'owner' },
-  { title: 'CASPA → CRM data import (needs CASPA MySQL access)', waitsOn: 'owner' },
+  {
+    title: 'CASPA → CRM data import — needs PRODUCTION MySQL access',
+    waitsOn: 'owner',
+    note:
+      'Test-DB access arrived 13 Dec 2026 and the schema is mapped, but the importer only fills empty fields — so importing test data would silently block the real production values later. Waiting on production credentials, not on dev.',
+  },
   { title: 'Seed the branch finder step on the shared DB', waitsOn: 'user' },
   {
     title:
