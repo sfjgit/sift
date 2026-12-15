@@ -9,12 +9,18 @@
 'use client';
 
 import { useCallback, useState } from 'react';
-import { Activity, BarChart3, Gauge, LayoutGrid, Sun, type LucideIcon } from 'lucide-react';
+import { Activity, BarChart3, Gauge, LayoutGrid, Sun, Target, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-export type DashboardTab = 'workspace' | 'today' | 'overview' | 'pipeline' | 'activity';
+export type DashboardTab = 'command' | 'workspace' | 'today' | 'overview' | 'pipeline' | 'activity';
 
 const TABS: { key: DashboardTab; label: string; icon: LucideIcon; hint: string }[] = [
+  {
+    key: 'command',
+    label: 'Command',
+    icon: Target,
+    hint: 'One view: your clients and SPOCs, the funnel counts, and mark leads right on the row',
+  },
   {
     key: 'workspace',
     label: 'Workspace',
@@ -47,14 +53,14 @@ const isTab = (v: string | null): v is DashboardTab => TABS.some(t => t.key === 
 /** the open tab: the link's ?tab= → the last one used here → Today */
 export function useDashboardTab(): [DashboardTab, (t: DashboardTab) => void] {
   const [tab, setTabState] = useState<DashboardTab>(() => {
-    if (typeof window === 'undefined') return 'workspace';
+    if (typeof window === 'undefined') return 'command';
     const fromUrl = new URLSearchParams(window.location.search).get('tab');
     if (isTab(fromUrl)) return fromUrl;
     try {
       const v = localStorage.getItem(KEY);
-      return isTab(v) ? v : 'workspace';
+      return isTab(v) ? v : 'command';
     } catch {
-      return 'workspace';
+      return 'command';
     }
   });
   const setTab = useCallback((t: DashboardTab) => {

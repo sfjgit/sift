@@ -270,6 +270,8 @@ export interface Coverage {
   programs: { withPrograms: number; withoutPrograms: number };
   /** our definition: a client with a task, call or meeting on it — confirm with the team */
   worked: { clients: number; notWorked: number };
+  /** CASPA's lead marks for this slice — scoped by the owner / BU / service-line filters */
+  funnel: { mql: number; sql: number; callPriority: number };
   categoriesRepresented: number;
   byBusinessUnit: { id: string; label: string; code: string | null; spocs: number }[];
   byServiceLine: { id: string; label: string; code: string | null; spocs: number }[];
