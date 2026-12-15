@@ -17,7 +17,7 @@
 
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -128,6 +128,19 @@ export function CommandView() {
     enabled: canClients,
   });
   const d = summary.data;
+
+  // A lead, an admin or a new joiner owns nothing yet, so "Mine" opens on a screen of zeros and
+  // the whole CRM reads as empty. Widen to everyone once, the first time an own slice with no
+  // filters on it comes back with nothing — after that the switch is the person's to make.
+  const widened = useRef(false);
+  useEffect(() => {
+    if (widened.current || owner !== 'me' || !summary.isSuccess) return;
+    if (buId || slId || search) return;
+    if ((d?.clients.total ?? 0) === 0 && (d?.spocs.total ?? 0) === 0) {
+      widened.current = true;
+      setOwner('all');
+    }
+  }, [owner, summary.isSuccess, d, buId, slId, search]);
 
   // ── records: the SPOC slice (owner + BU + SL + the active pill) ──
   const spocParams = useMemo(

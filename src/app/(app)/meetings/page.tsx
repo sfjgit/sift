@@ -18,7 +18,7 @@
 
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { format, isSameDay } from 'date-fns';
 import {
   BadgeCheck,
@@ -112,6 +112,18 @@ function MeetingsPage() {
     [rows, day]
   );
   const s = stats.data;
+
+  // Someone who books no meetings themselves — a lead, an admin — lands on "Mine" and reads
+  // Held 0 / ₹0 while the team's meetings sit one click away. Widen once when their own slice
+  // is genuinely empty; after that the switch is theirs.
+  const widened = useRef(false);
+  useEffect(() => {
+    if (widened.current || owner !== 'me' || !stats.isSuccess || buId || search) return;
+    if (!s || s.upcoming + s.held + s.needsApproval === 0) {
+      widened.current = true;
+      setOwner('all');
+    }
+  }, [owner, stats.isSuccess, s, buId, search]);
 
   return (
     <div className="space-y-3">
