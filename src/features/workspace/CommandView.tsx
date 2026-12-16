@@ -27,7 +27,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
   ArrowUpDown,
-  AtSign,
   ChevronLeft,
   ChevronRight,
   Building2,
@@ -40,17 +39,16 @@ import {
   Pencil,
   Phone,
   Search,
+  X,
   Star,
   Target,
   TrendingUp,
   UserPlus,
-  UserX,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Segmented } from '@/components/ui/segmented';
 import { Combobox } from '@/components/pickers/Combobox';
-import { StatCard } from '@/components/common/StatCard';
 import { Panel } from '@/components/common/Panel';
 import { EmptyState } from '@/components/common/states';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -67,15 +65,26 @@ import {
   type RowMenu,
   type RowMenuItem,
 } from '@/components/data-table/RowMenu';
-import { LeadBadge } from '@/features/spocs/LeadMark';
 import { usePermissions } from '@/features/auth/usePermissions';
 import { useMasters, spocHooks, clientHooks } from '@/hooks/queries';
-import { useDebounce } from 'use-debounce';
+import { useDebouncedCallback } from 'use-debounce';
 import { coverageApi, spocsApi } from '@/lib/api/endpoints';
+import { useUrlState } from '@/lib/nav/url-state';
 import { useUi } from '@/stores/ui';
 import { fmtNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Spoc, ClientListItem, LeadStage } from '@/types/crm';
+import type { CoverageBreakdown } from '@/types/meetings';
+import {
+  ALL_COLUMNS,
+  DEFAULT_COLUMNS,
+  crore,
+  resolveColumns,
+  type SpocColumn,
+  type SpocSort,
+} from './columns';
+import { ColumnChooser } from './ColumnChooser';
+import { EMPTY_FILTERS, FilterPanel, countActive, type FilterValues } from './FilterPanel';
 
 type Owner = 'me' | 'team' | 'all';
 type ViewOf = 'spocs' | 'clients';
@@ -89,19 +98,6 @@ const OWNERS: { value: Owner; label: string }[] = [
 ];
 
 
-/** ₹ the way the business says it: ₹1,308 Cr, ₹5.2 L */
-const crore = (v: string | number | null) => {
-  const n = Number(v) || 0;
-  if (!n) return '—';
-  if (n >= 1e7) return `₹${fmtNumber(Math.round(n / 1e7))} Cr`;
-  if (n >= 1e5) return `₹${(n / 1e5).toFixed(1)} L`;
-  return `₹${fmtNumber(n)}`;
-};
-
-/** the grid columns a header click can sort — must match the API's sortBy enum */
-type SpocSort =
-  | 'firstName' | 'clientName' | 'designation' | 'state'
-  | 'email' | 'phone' | 'leadStage' | 'createdAt';
 type SortDir = 'asc' | 'desc';
 interface Sort {
   by: SpocSort;
@@ -110,6 +106,57 @@ interface Sort {
 const DEFAULT_SORT: Sort = { by: 'createdAt', dir: 'desc' };
 
 const PAGE_SIZES = [25, 50, 100] as const;
+
+/**
+ * The whole slice, as it appears in the address bar. Only values that differ from these are
+ * written, so a default screen has a bare /workspace URL and a working one reads like
+ *   /workspace?owner=all&missing=email&sortBy=firstName&page=3
+ *
+ * Module level on purpose: useUrlState reads it once, and a default that moves is a bug.
+ *   owner / view  '' = not chosen; permission and the ownership probe decide
+ *   sel           key of the selection basket (src/lib/nav/context.ts), restored on Back
+ */
+const WS_DEFAULTS = {
+  owner: '',
+  view: '',
+  bu: null as string | null,
+  sl: null as string | null,
+  mark: 'none',
+  missing: [] as string[],
+  has: [] as string[],
+  anyGap: false,
+  dupEmail: false,
+  worked: '',
+  wa: '',
+  programme: '',
+  state: [] as string[],
+  cols: [] as string[],
+  // the filter panel's own slice (CASPA's f_* set) — see FilterPanel.tsx
+  industryId: [] as string[],
+  clientCategoryId: [] as string[],
+  employeeSizeId: [] as string[],
+  csrFy: [] as string[],
+  groupName: '',
+  listed: '',
+  district: [] as string[],
+  city: [] as string[],
+  pincode: '',
+  designation: '',
+  seniority: [] as string[],
+  roleCategoryId: [] as string[],
+  decisionAuthorityId: [] as string[],
+  orgTypeId: [] as string[],
+  revenueBandId: [] as string[],
+  sourceId: [] as string[],
+  salesStatusId: [] as string[],
+  erp: '',
+  q: '',
+  sortBy: DEFAULT_SORT.by as string,
+  sortDir: DEFAULT_SORT.dir as string,
+  limit: 50,
+  page: 1,
+  sel: '',
+};
 
 /**
  * CASPA's chip row. Its rules, kept exactly:
@@ -155,23 +202,120 @@ function toggleHasBoth(c: Chips): Chips {
       };
 }
 
+/** labels for the "3 filters on" row, in the order they read best */
+const FILTER_SUMMARY: { key: keyof FilterValues; label: string }[] = [
+  { key: 'industryId', label: 'Industry' },
+  { key: 'clientCategoryId', label: 'Category' },
+  { key: 'employeeSizeId', label: 'Emp size' },
+  { key: 'csrFy', label: 'CSR year' },
+  { key: 'groupName', label: 'Group' },
+  { key: 'listed', label: 'Listed' },
+  { key: 'state', label: 'State' },
+  { key: 'district', label: 'District' },
+  { key: 'city', label: 'City' },
+  { key: 'pincode', label: 'Pincode' },
+  { key: 'designation', label: 'Designation' },
+  { key: 'seniority', label: 'Seniority' },
+  { key: 'roleCategoryId', label: 'Role' },
+  { key: 'decisionAuthorityId', label: 'Authority' },
+  { key: 'orgTypeId', label: 'Org type' },
+  { key: 'revenueBandId', label: 'Revenue' },
+  { key: 'sourceId', label: 'Source' },
+  { key: 'salesStatusId', label: 'Sales status' },
+  { key: 'erp', label: 'ERP' },
+];
+
 export function CommandView() {
   const { can } = usePermissions();
   const router = useRouter();
   const qc = useQueryClient();
   const { openSpocDialog } = useUi();
 
-  // null = the person has not chosen yet, so the probe below may widen for them
-  const [ownerPick, setOwnerPick] = useState<Owner | null>(null);
-  const [view, setView] = useState<ViewOf>(() => (can('spocs.read') ? 'spocs' : 'clients'));
-  const [buId, setBuId] = useState<string | null>(null);
-  const [slId, setSlId] = useState<string | null>(null);
-  const [mark, setMark] = useState<Mark>('none');
-  const [chips, setChips] = useState<Chips>(NO_CHIPS);
-  const [limit, setLimit] = useState<number>(50);
-  const [sort, setSort] = useState<Sort>(DEFAULT_SORT);
-  const [text, setText] = useState('');
-  const [search] = useDebounce(text.trim(), 300);
+  // The screen's state IS the address bar. Back comes home to this exact view, any count can be
+  // turned into a link with hrefWith(), and the view can be pasted to a colleague.
+  const { state: u, set: setU, hrefWith, href: hereHref } = useUrlState(WS_DEFAULTS);
+
+  // '' = not chosen yet, so the ownership probe below may widen for a new joiner
+  const ownerPick = (u.owner || null) as Owner | null;
+  const view: ViewOf = (u.view as ViewOf) || (can('spocs.read') ? 'spocs' : 'clients');
+  const buId = u.bu;
+  const slId = u.sl;
+  const mark = u.mark as Mark;
+  const limit = u.limit;
+  const page = u.page;
+  const search = u.q;
+  // the chosen spread, falling back to CASPA's default when the URL says nothing
+  const colKeys = useMemo(
+    () => (u.cols.length ? u.cols : DEFAULT_COLUMNS),
+    [u.cols]
+  );
+  const cols = useMemo(() => resolveColumns(colKeys), [colKeys]);
+  const setCols = (keys: string[]) =>
+    setU({ cols: keys.length === DEFAULT_COLUMNS.length && keys.every((k, i) => k === DEFAULT_COLUMNS[i]) ? [] : keys });
+  // the filter panel reads and writes its own slice of the same URL state
+  const filters: FilterValues = useMemo(
+    () => ({
+      industryId: u.industryId, clientCategoryId: u.clientCategoryId,
+      employeeSizeId: u.employeeSizeId, csrFy: u.csrFy,
+      groupName: u.groupName, listed: u.listed,
+      state: u.state, district: u.district, city: u.city, pincode: u.pincode,
+      designation: u.designation, seniority: u.seniority,
+      roleCategoryId: u.roleCategoryId, decisionAuthorityId: u.decisionAuthorityId,
+      orgTypeId: u.orgTypeId, revenueBandId: u.revenueBandId, sourceId: u.sourceId,
+      salesStatusId: u.salesStatusId, erp: u.erp,
+    }),
+    [u.industryId, u.clientCategoryId, u.employeeSizeId, u.csrFy, u.groupName, u.listed,
+     u.state, u.district, u.city, u.pincode, u.designation, u.seniority,
+     u.roleCategoryId, u.decisionAuthorityId, u.orgTypeId, u.revenueBandId, u.sourceId,
+     u.salesStatusId, u.erp]
+  );
+  const setFilters = (patch: Partial<FilterValues>) => setSlice(patch);
+  const activeFilters = countActive(filters);
+
+  const stateF = u.state[0] ?? '';
+  const catF = u.clientCategoryId[0] ?? '';
+  const worked = u.worked;
+  const wa = u.wa;
+  const programme = u.programme;
+  const sort: Sort = useMemo(
+    () => ({ by: u.sortBy as SpocSort, dir: u.sortDir as SortDir }),
+    [u.sortBy, u.sortDir]
+  );
+  const chips: Chips = useMemo(
+    () => ({
+      missing: u.missing as GapKey[],
+      has: u.has as GapKey[],
+      anyGap: u.anyGap,
+      dupEmail: u.dupEmail,
+    }),
+    [u.missing, u.has, u.anyGap, u.dupEmail]
+  );
+
+  // Page 7 of a slice you just changed means nothing, so every filter change goes back to page 1.
+  // One call per change: two setU() in a row would both build from the same URL and the second
+  // would drop the first.
+  const setSlice = (patch: Partial<typeof WS_DEFAULTS>) => setU({ ...patch, page: 1 });
+  const setPage = (p: number) => setU({ page: Math.max(1, p) });
+  const setOwner = (o: Owner) => setSlice({ owner: o });
+  const setBuId = (v: string | null) => setSlice({ bu: v });
+  const setSlId = (v: string | null) => setSlice({ sl: v });
+  const setMark = (m: Mark) => setSlice({ mark: m });
+  const setLimit = (n: number) => setSlice({ limit: n });
+  /** a one-of chip: clicking the active one turns it off */
+  const pick = <K extends 'worked' | 'wa' | 'programme'>(k: K, v: string) =>
+    setSlice({ [k]: u[k] === v ? '' : v } as Partial<typeof WS_DEFAULTS>);
+  const setChips = (next: Chips | ((c: Chips) => Chips)) => {
+    const c = typeof next === 'function' ? next(chips) : next;
+    setSlice({ missing: c.missing, has: c.has, anyGap: c.anyGap, dupEmail: c.dupEmail });
+  };
+
+  // the box types locally and the URL catches up, so a keystroke is not a history write
+  const [text, setText] = useState(u.q);
+  const pushSearch = useDebouncedCallback((v: string) => setSlice({ q: v.trim() }), 300);
+  const onSearch = (v: string) => {
+    setText(v);
+    pushSearch(v);
+  };
 
   const bus = useMasters('business-units').data ?? [];
   const sls = useMasters('service-lines').data ?? [];
@@ -199,15 +343,6 @@ export function CommandView() {
 
   /** a choice always wins; otherwise the probe decides where to start */
   const owner: Owner = ownerPick ?? (ownsNothing ? 'all' : 'me');
-  const setOwner = setOwnerPick;
-
-  // Page 7 of an old filter is meaningless once the filter or the sort changes, so the page
-  // number is tied to the slice it was chosen under: change any of them and the grid reads
-  // page 1 again. Derived rather than reset from an effect — no cascading render, nothing to sync.
-  const filterKey = JSON.stringify({ owner, view, buId, slId, mark, chips, search, limit, sort });
-  const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
-  const page = pageState.key === filterKey ? pageState.page : 1;
-  const setPage = (p: number) => setPageState({ key: filterKey, page: Math.max(1, p) });
 
   // cards + the funnel counts behind the pills — same owner / BU / SL slice
   const summaryParams = useMemo(
@@ -240,13 +375,22 @@ export function CommandView() {
       missing: chips.anyGap ? 'any' : chips.missing.length ? chips.missing.join(',') : undefined,
       has: chips.has.length ? chips.has.join(',') : undefined,
       duplicateEmail: chips.dupEmail ? 'true' : undefined,
+      worked: worked || undefined,
+      wa: wa || undefined,
+      programme: programme || undefined,
+      // the panel's fields: arrays go as CSV, blanks are left out entirely
+      ...Object.fromEntries(
+        Object.entries(filters)
+          .map(([k, v]) => [k, Array.isArray(v) ? (v.length ? v.join(',') : undefined) : v || undefined])
+          .filter(([, v]) => v !== undefined)
+      ),
       search: search || undefined,
       page,
       limit,
       sortBy: sort.by,
       sortDir: sort.dir,
     }),
-    [owner, buId, slId, mark, search, chips, page, limit, sort]
+    [owner, buId, slId, mark, search, chips, worked, wa, programme, filters, page, limit, sort]
   );
   const spocList = spocHooks.useList(spocParams, { enabled: view === 'spocs' && canSpocs });
 
@@ -269,9 +413,9 @@ export function CommandView() {
   const shown = list.data?.data.length ?? 0;
   const pages = Math.max(1, list.data?.meta.pages ?? 1);
 
-  const toggle = (m: Mark) => setMark(cur => (cur === m ? 'none' : m));
+  const toggle = (m: Mark) => setMark(mark === m ? 'none' : m);
   const onSort = (key: SpocSort) =>
-    setSort(cur => ({ by: key, dir: cur.by === key && cur.dir === 'asc' ? 'desc' : 'asc' }));
+    setSlice({ sortBy: key, sortDir: sort.by === key && sort.dir === 'asc' ? 'desc' : 'asc' });
   const slice = [buId && `businessUnitId=${buId}`, slId && `serviceLineId=${slId}`]
     .filter(Boolean)
     .join('&');
@@ -374,10 +518,10 @@ export function CommandView() {
       <div className="flex flex-wrap items-center gap-2">
         <Segmented
           value={view}
-          onChange={v => {
-            setView(v);
-            if (v === 'clients') setMark('none');
-          }}
+          onChange={v =>
+            // one call: the Clients table has no lead pills, so the active one is cleared with it
+            setSlice(v === 'clients' ? { view: v, mark: 'none' } : { view: v })
+          }
           options={[
             { value: 'spocs', label: 'SPOCs' },
             { value: 'clients', label: 'Clients' },
@@ -407,13 +551,44 @@ export function CommandView() {
           />
           <Input
             value={text}
-            onChange={e => setText(e.target.value)}
+            onChange={e => onSearch(e.target.value)}
             placeholder={view === 'spocs' ? 'Search name, client…' : 'Search client…'}
             aria-label="Search"
             className="h-9 pl-8"
           />
         </div>
+        {view === 'spocs' && <FilterPanel value={filters} onChange={setFilters} />}
       </div>
+
+      {/* ── what the panel is currently narrowing to, and the way out of it ── */}
+      {view === 'spocs' && activeFilters > 0 && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-muted-foreground">
+            {activeFilters} filter{activeFilters === 1 ? '' : 's'} on
+          </span>
+          {FILTER_SUMMARY.map(({ key, label }) => {
+            const v = filters[key];
+            const n = Array.isArray(v) ? v.length : v ? 1 : 0;
+            if (!n) return null;
+            const shown = Array.isArray(v) ? (n === 1 ? '' : ` ×${n}`) : `: ${v}`;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setFilters({ [key]: Array.isArray(v) ? [] : '' } as Partial<FilterValues>)}
+                className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2 py-0.5 font-medium hover:bg-muted/60"
+                title={`Remove the ${label.toLowerCase()} filter`}
+              >
+                {label}{shown}
+                <X className="size-3 opacity-60" />
+              </button>
+            );
+          })}
+          <Button variant="ghost" size="sm" onClick={() => setFilters(EMPTY_FILTERS)}>
+            Clear filters
+          </Button>
+        </div>
+      )}
 
       {/* ── action pills: funnel filters (live counts) + the CASPA surfaces ── */}
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Work this slice">
@@ -524,27 +699,99 @@ export function CommandView() {
                 active={chips.has.includes('email') && chips.has.includes('phone')}
                 onClick={() => setChips(toggleHasBoth)} tone="success" />
 
+          <Chip label="WhatsApp sent" count={d?.reach.waSent} loading={summary.isLoading}
+                active={wa === 'sent'} onClick={() => pick('wa', 'sent')} tone="success" />
+          <Chip label="Not sent" count={d?.reach.waNotSent} loading={summary.isLoading}
+                active={wa === 'not'} onClick={() => pick('wa', 'not')} tone="danger" />
+        </div>
+      )}
+
+      {/* ── CASPA's second chip row: who has been worked, and what they run ── */}
+      {view === 'spocs' && (
+        <div
+          className="flex flex-wrap items-center gap-1.5"
+          role="group"
+          aria-label="Filter by work done and programmes"
+        >
+          <span className="text-xs font-medium text-muted-foreground">Worked</span>
+          <Chip label="Worked SPOCs" count={d?.worked.spocs} loading={summary.isLoading}
+                active={worked === 'yes'} onClick={() => pick('worked', 'yes')} tone="success"
+                title="A task, a note, a logged call or any recorded activity" />
+          <Chip label="Not worked" count={d?.worked.spocsNotWorked} loading={summary.isLoading}
+                active={worked === 'no'} onClick={() => pick('worked', 'no')} tone="danger" />
+          <span className="ml-1 text-[11px] text-muted-foreground">
+            clients: {summary.isLoading ? '…' : fmtNumber(d?.worked.clients ?? 0)} worked ·{' '}
+            {summary.isLoading ? '…' : fmtNumber(d?.worked.notWorked ?? 0)} not
+          </span>
+
+          <span className="mx-1 h-4 w-px bg-border" aria-hidden />
+          <span className="text-xs font-medium text-muted-foreground">Programmes</span>
+          <Chip label="Has programme" count={d?.programs.withPrograms} loading={summary.isLoading}
+                active={programme === 'any'} onClick={() => pick('programme', 'any')} tone="info"
+                title="Clients with at least one CSR programme on file" />
+          <Chip label="No programme" count={d?.programs.withoutPrograms} loading={summary.isLoading}
+                active={programme === 'none'} onClick={() => pick('programme', 'none')} tone="info" />
+          <Chip label="Skilling" count={d?.programs.withSkilling} loading={summary.isLoading}
+                active={programme === 'skilling'} onClick={() => pick('programme', 'skilling')} tone="info"
+                title="Matched on the programme name — the Schedule VII sector links did not survive the CASPA migration" />
+          <Chip label="No skilling" count={d?.programs.withoutSkilling} loading={summary.isLoading}
+                active={programme === 'noskilling'} onClick={() => pick('programme', 'noskilling')} tone="info" />
+
           <span className="mx-1 h-4 w-px bg-border" aria-hidden />
           <Chip label="Duplicate email" count={d?.spocs.duplicateEmails} loading={summary.isLoading}
                 active={chips.dupEmail}
                 onClick={() => setChips(c => ({ ...c, dupEmail: !c.dupEmail }))} tone="warning"
                 title={`${fmtNumber(d?.spocs.duplicateRows ?? 0)} SPOC rows share ${fmtNumber(d?.spocs.duplicateEmails ?? 0)} addresses`} />
 
-          {chipsActive(chips) && (
-            <Button variant="ghost" size="sm" onClick={() => setChips(NO_CHIPS)}>
+          {(chipsActive(chips) || worked || wa || programme) && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() =>
+                setSlice({
+                  missing: [], has: [], anyGap: false, dupEmail: false,
+                  worked: '', wa: '', programme: '',
+                })
+              }
+            >
               Clear chips
             </Button>
           )}
         </div>
       )}
 
-      {/* ── headline cards ── */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
-        <StatCard compact label="Total clients" value={d?.clients.total} icon={Building2} href="/clients" loading={summary.isLoading} />
-        <StatCard compact label="Clients (with SPOC)" value={d?.clients.withSpoc} icon={ContactRound} accent="success" loading={summary.isLoading} />
-        <StatCard compact label="Clients without SPOC" value={d?.clients.withoutSpoc} icon={UserX} accent="danger" href="/clients?missing=spocs" loading={summary.isLoading} />
-        <StatCard compact label="SPOCs" value={d?.spocs.total} icon={ContactRound} href="/spocs" loading={summary.isLoading} />
-        <StatCard compact label="Unique emails" value={d?.spocs.uniqueEmails} icon={AtSign} accent="info" loading={summary.isLoading} />
+      {/* ── headline cards, and the two breakdowns beside them (CASPA's card strip) ── */}
+      <div className="grid items-start gap-2 xl:grid-cols-[minmax(0,2.1fr)_minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <Figure label="Total clients" value={d?.clients.total} loading={summary.isLoading}
+                  sub="in scope, with or without a SPOC" href="/clients" />
+          <Figure label="Clients" value={d?.clients.withSpoc} loading={summary.isLoading}
+                  sub="distinct in view · with SPOC" tone="success" />
+          <Figure label="Clients without SPOC" value={d?.clients.withoutSpoc} loading={summary.isLoading}
+                  sub="no SPOC in this view" tone="danger" href="/clients?missing=spocs" />
+          <Figure label="SPOCs" value={d?.spocs.total} loading={summary.isLoading}
+                  sub={`${d?.spocs.perClient ?? 0} avg per client`} />
+          <Figure label="Unique emails" value={d?.spocs.uniqueEmails} loading={summary.isLoading}
+                  sub={`${fmtNumber(d?.spocs.duplicateEmails ?? 0)} repeated · ${fmtNumber(d?.reach.noEmail ?? 0)} blank`}
+                  tone="info" />
+          <Figure label="Categories" value={d?.categoriesRepresented} loading={summary.isLoading}
+                  sub="represented" />
+        </div>
+        <MiniBars
+            title="SPOCs by client category"
+            rows={d?.breakdowns.byCategory}
+            loading={summary.isLoading}
+            activeKey={catF}
+            hrefFor={r => hrefWith({ clientCategoryId: r.key === catF ? [] : [r.key], page: 1 })}
+            disabled={r => !r.key}
+          />
+        <MiniBars
+            title="SPOCs by state"
+            rows={d?.breakdowns.byState}
+            loading={summary.isLoading}
+            activeKey={stateF}
+            hrefFor={r => hrefWith({ state: r.key === stateF ? [] : [r.key], page: 1 })}
+        />
       </div>
 
       {/* ── the records, right here ── */}
@@ -555,6 +802,7 @@ export function CommandView() {
             ? 'Loading…'
             : `${fmtNumber(total)} ${view === 'spocs' ? 'SPOCs' : 'clients'} in this slice · right-click a row for its actions`
         }
+        actions={view === 'spocs' ? <ColumnChooser value={colKeys} onChange={setCols} /> : undefined}
         className="flex min-h-0 flex-1 flex-col"
         bodyClassName="min-h-0 flex-1 overflow-auto p-0"
       >
@@ -579,6 +827,7 @@ export function CommandView() {
         ) : view === 'spocs' ? (
           <SpocTable
             rows={spocList.data?.data ?? []}
+            cols={cols}
             menu={spocMenu}
             canEdit={can('spocs.update')}
             sort={sort}
@@ -665,23 +914,16 @@ function RowContext({ items, children }: { items: RowMenuItem[]; children: React
   );
 }
 
-const SPOC_COLUMNS: { key: SpocSort; label: string }[] = [
-  { key: 'firstName', label: 'Name' },
-  { key: 'clientName', label: 'Client' },
-  { key: 'designation', label: 'Designation' },
-  { key: 'state', label: 'State' },
-  { key: 'email', label: 'Email' },
-  { key: 'phone', label: 'Mobile' },
-];
-
 function SpocTable({
   rows,
+  cols,
   menu,
   canEdit,
   sort,
   onSort,
 }: {
   rows: Spoc[];
+  cols: SpocColumn[];
   menu: RowMenu<Spoc>;
   canEdit: boolean;
   sort: Sort;
@@ -692,11 +934,15 @@ function SpocTable({
     <table className="crm-sheet w-full">
       <thead className="sticky top-0 z-10 bg-background">
         <tr>
-          {SPOC_COLUMNS.map(c => (
-            <SortHeader key={c.key} col={c.key} label={c.label} sort={sort} onSort={onSort} />
-          ))}
-          <th scope="col">LinkedIn</th>
-          <SortHeader col="leadStage" label="Lead" sort={sort} onSort={onSort} />
+          {cols.map(c =>
+            c.sort ? (
+              <SortHeader key={c.key} col={c.sort} label={c.label} sort={sort} onSort={onSort} />
+            ) : (
+              <th key={c.key} scope="col">
+                {c.label}
+              </th>
+            )
+          )}
           <th scope="col" className="w-10" aria-label="Actions" />
         </tr>
       </thead>
@@ -710,51 +956,17 @@ function SpocTable({
                 className="cursor-default hover:bg-muted/50"
                 onDoubleClick={() => router.push(`/spocs/${s.id}`)}
               >
-                <td className="font-medium">
-                  <Link href={`/spocs/${s.id}`} className="hover:text-primary" data-no-row-click>
-                    {name}
-                  </Link>
-                </td>
-                <td className="max-w-[15rem] truncate">
-                  <Link href={`/clients/${s.client.id}`} className="hover:text-primary" data-no-row-click>
-                    {s.client.name}
-                  </Link>
-                </td>
-                <td className="max-w-[11rem] truncate text-muted-foreground">{s.designation ?? '—'}</td>
-                <td className="text-muted-foreground">{s.state ?? '—'}</td>
-                <td className="max-w-[13rem] truncate">
-                  {s.email ? (
-                    <a href={`mailto:${s.email}`} className="hover:text-primary" data-no-row-click>
-                      {s.email}
-                    </a>
-                  ) : (
-                    <span className="text-muted-foreground">—</span>
-                  )}
-                </td>
-                <td className="whitespace-nowrap">
-                  {s.phone ? (
-                    <a href={`tel:${s.phone}`} className="hover:text-primary" data-no-row-click>
-                      {s.phone}
-                    </a>
-                  ) : (
-                    <span className="text-muted-foreground">—</span>
-                  )}
-                </td>
-                <td>
-                  {s.linkedinUrl ? (
-                    <a href={s.linkedinUrl} target="_blank" rel="noreferrer" className="text-primary hover:underline" data-no-row-click>
-                      Profile
-                    </a>
-                  ) : (
-                    <span className="text-muted-foreground">—</span>
-                  )}
-                </td>
-                <td>
-                  <LeadBadge stage={s.leadStage} callPriority={s.callPriority} />
-                  {s.leadStage === 'NONE' && !s.callPriority && (
-                    <span className="text-xs text-muted-foreground">{canEdit ? 'right-click →' : '—'}</span>
-                  )}
-                </td>
+                {cols.map(c => (
+                  <td key={c.key} className={c.className}>
+                    {c.cell(s)}
+                    {/* the lead column doubles as the hint that the row has actions */}
+                    {c.key === 'lead' && s.leadStage === 'NONE' && !s.callPriority && (
+                      <span className="text-xs text-muted-foreground">
+                        {canEdit ? 'right-click →' : ''}
+                      </span>
+                    )}
+                  </td>
+                ))}
                 <td className="text-right">
                   <RowActionsButton items={items} label={name} />
                 </td>
@@ -817,6 +1029,8 @@ function ClientTable({ rows, menu }: { rows: ClientListItem[]; menu: RowMenu<Cli
 }
 
 /** an action pill: its live count, and it toggles the table filter */
+/** CASPA's footer: which rows these are, of how many, and how to reach the rest */
+
 /** CASPA's footer: which rows these are, of how many, and how to reach the rest */
 function Pager({
   page,
@@ -887,6 +1101,146 @@ function Pager({
 }
 
 /** a compact filter chip with its live count — CASPA's .quick-chip */
+
+/**
+ * CASPA's card strip: label, the number, one line of context. Deliberately dense — the whole
+ * point of this screen is that the cards, the chips, the breakdowns and the first rows of the
+ * grid are visible at once, without scrolling.
+ */
+function Figure({
+  label,
+  value,
+  sub,
+  loading,
+  tone,
+  href,
+}: {
+  label: string;
+  value?: number;
+  sub?: string;
+  loading: boolean;
+  tone?: 'success' | 'danger' | 'info';
+  href?: string;
+}) {
+  const colour =
+    tone === 'success' ? 'text-success'
+    : tone === 'danger' ? 'text-danger'
+    : tone === 'info' ? 'text-info'
+    : 'text-foreground';
+  const body = (
+    <>
+      <span className="truncate text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+        {label}
+      </span>
+      {loading ? (
+        <Skeleton className="my-0.5 h-6 w-16" />
+      ) : (
+        <span className={cn('text-xl leading-tight font-semibold tabular', colour)}>
+          {fmtNumber(value ?? 0)}
+        </span>
+      )}
+      {sub && <span className="truncate text-[10px] text-muted-foreground">{sub}</span>}
+    </>
+  );
+  const cls =
+    'flex min-w-0 flex-col justify-center rounded-lg border border-border bg-card px-2.5 py-2';
+  return href ? (
+    <Link href={href} className={cn(cls, 'transition-colors hover:bg-muted/50')}>
+      {body}
+    </Link>
+  ) : (
+    <div className={cls}>{body}</div>
+  );
+}
+
+/**
+ * CASPA's "SPOCS BY …" strips, beside the cards. Every bar is a link, not a click handler:
+ * a bar IS a filter, so it can be middle-clicked, copied, and Back comes home from wherever it
+ * leads. The width is relative to the biggest bar, which is what makes the shape readable.
+ */
+function MiniBars({
+  title,
+  rows,
+  loading,
+  activeKey,
+  hrefFor,
+  disabled,
+}: {
+  title: string;
+  rows?: CoverageBreakdown[];
+  loading: boolean;
+  activeKey: string;
+  hrefFor: (r: CoverageBreakdown) => string;
+  disabled?: (r: CoverageBreakdown) => boolean;
+}) {
+  const top = rows?.slice(0, 5) ?? [];
+  const max = Math.max(1, ...top.map(r => r.spocs));
+  return (
+    <div className="rounded-lg border border-border bg-card p-2.5">
+      <div className="mb-1.5 flex items-baseline justify-between gap-2">
+        <span className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+          {title}
+        </span>
+        <span className="text-[10px] text-muted-foreground">big → small</span>
+      </div>
+      {loading ? (
+        <div className="flex flex-col gap-1.5">
+          {[0, 1, 2, 3].map(i => (
+            <Skeleton key={i} className="h-4 w-full" />
+          ))}
+        </div>
+      ) : top.length === 0 ? (
+        <p className="py-2 text-xs text-muted-foreground">Nothing in this slice.</p>
+      ) : (
+        <ul className="flex flex-col gap-0.5">
+          {top.map(r => {
+            const off = disabled?.(r);
+            const body = (
+              <>
+                <span className="relative z-10 truncate pr-2">{r.label}</span>
+                <span className="relative z-10 tabular text-muted-foreground">
+                  {fmtNumber(r.spocs)}
+                  <span className="ml-1.5 text-[10px] opacity-70">/ {fmtNumber(r.clients)}</span>
+                </span>
+                <span
+                  aria-hidden
+                  className="absolute inset-y-0 left-0 rounded-sm bg-primary/10"
+                  style={{ width: `${Math.round((r.spocs / max) * 100)}%` }}
+                />
+              </>
+            );
+            const cls =
+              'relative flex items-center justify-between overflow-hidden rounded-sm px-1.5 py-1 text-xs';
+            return (
+              <li key={`${r.key}-${r.label}`}>
+                {off ? (
+                  <div className={cn(cls, 'text-muted-foreground')} title="No category on file to filter by">
+                    {body}
+                  </div>
+                ) : (
+                  <Link
+                    href={hrefFor(r)}
+                    scroll={false}
+                    data-active={r.key === activeKey}
+                    className={cn(
+                      cls,
+                      'transition-colors hover:bg-muted/60 data-[active=true]:font-semibold data-[active=true]:text-primary'
+                    )}
+                    title={`${fmtNumber(r.spocs)} SPOCs across ${fmtNumber(r.clients)} clients`}
+                  >
+                    {body}
+                  </Link>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** a compact filter chip with its live count — CASPA's .quick-chip */
 function Chip({
   label,
   count,
@@ -901,7 +1255,7 @@ function Chip({
   loading: boolean;
   active: boolean;
   onClick: () => void;
-  tone: 'danger' | 'success' | 'warning';
+  tone: 'danger' | 'success' | 'warning' | 'info';
   title?: string;
 }) {
   const ring =
@@ -909,7 +1263,9 @@ function Chip({
       ? 'data-[active=true]:border-danger data-[active=true]:bg-danger/10'
       : tone === 'success'
         ? 'data-[active=true]:border-success data-[active=true]:bg-success/10'
-        : 'data-[active=true]:border-warning data-[active=true]:bg-warning/10';
+        : tone === 'info'
+          ? 'data-[active=true]:border-info data-[active=true]:bg-info/10'
+          : 'data-[active=true]:border-warning data-[active=true]:bg-warning/10';
   return (
     <button
       type="button"

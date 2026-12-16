@@ -36,6 +36,7 @@ import { refreshSession } from '@/lib/api/client';
 import { TourEngine } from '@/features/tour/TourEngine';
 import { GuideDock } from '@/features/guide/GuideDock';
 import { HandoverBanner } from '@/features/handover/HandoverBanner';
+import { BackBar } from '@/components/common/BackBar';
 import { PendingTourStarter } from '@/features/tour/PendingTourStarter';
 import { tourTarget } from '@/features/tour/tour.constants';
 import { cn } from '@/lib/utils';
@@ -329,6 +330,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           <main className="w-full flex-1 px-3 pt-3 pb-[calc(0.75rem+var(--mobile-nav-h))] md:px-5 md:pb-3">
             {/* people left with work on them: a strip on every page until it has new owners */}
             <HandoverBanner />
+            {/* arrived from the workspace? one click back to the exact view you left */}
+            <BackBar />
             {children}
           </main>
           <MobileTabBar onMenu={() => setMobileOpen(true)} />

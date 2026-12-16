@@ -107,7 +107,7 @@ import type {
   SpocMessage,
   CampaignTemplate,
 } from '@/types/campaigns';
-import type { LeadStage } from '@/types/crm';
+import type { LeadStage, SpocFilterOptions } from '@/types/crm';
 import type {
   AppNotification,
   AuthLog,
@@ -290,6 +290,8 @@ export const spocsApi = {
   bulkAssign: (spocIds: string[], assignToId: string, reason?: string) =>
     api.patch<BulkResult>('/spocs/bulk-assign', { spocIds, assignToId, reason }),
   toggleKeyAccount: (id: string) => api.post<Spoc>(`/spocs/${id}/key-account`),
+  /** what goes IN the filter dropdowns — the values the data actually holds */
+  filterOptions: () => api.get<SpocFilterOptions>('/spocs/filter-options'),
   /** mark one SPOC's lead stage (MQL / SQL) and/or the call-today flag */
   setLead: (id: string, body: { stage?: LeadStage; callPriority?: boolean }) =>
     api.patch<void>(`/spocs/${id}/lead`, body),

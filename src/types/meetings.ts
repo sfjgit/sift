@@ -241,6 +241,15 @@ export interface KeyAccountStats {
 // Reach and gaps, not money: how much of the book we can actually contact. The same shape
 // serves every slice — which business unit or service line is a filter on the request.
 
+/** one bar in the "SPOCs by …" charts */
+export interface CoverageBreakdown {
+  /** what the drill-down filters on: a category id, or the state's own name */
+  key: string;
+  label: string;
+  spocs: number;
+  clients: number;
+}
+
 export interface Coverage {
   clients: { total: number; withSpoc: number; withoutSpoc: number };
   spocs: {
@@ -261,18 +270,29 @@ export interface Coverage {
     noLinkedin: number;
     emailAndMobile: number;
     anyGap: number;
+    /** a campaign message has actually gone out to them */
+    waSent: number;
+    waNotSent: number;
   };
   csr: {
     totalSpentRs: string;
     clientsWithFigure: number;
     topSpenders: { id: string; name: string; fy: string | null; spentRs: string }[];
   };
-  programs: { withPrograms: number; withoutPrograms: number };
-  /** our definition: a client with a task, call or meeting on it — confirm with the team */
-  worked: { clients: number; notWorked: number };
+  programs: {
+    withPrograms: number;
+    withoutPrograms: number;
+    /** name-matched: the Schedule VII sector links did not survive the CASPA migration */
+    withSkilling: number;
+    withoutSkilling: number;
+  };
+  /** touched by a task, note, logged call or recorded activity */
+  worked: { clients: number; notWorked: number; spocs: number; spocsNotWorked: number };
   /** CASPA's lead marks for this slice — scoped by the owner / BU / service-line filters */
   funnel: { mql: number; sql: number; callPriority: number };
   categoriesRepresented: number;
+  /** the two mini charts beside the cards, same slice as every figure above */
+  breakdowns: { byCategory: CoverageBreakdown[]; byState: CoverageBreakdown[] };
   byBusinessUnit: { id: string; label: string; code: string | null; spocs: number }[];
   byServiceLine: { id: string; label: string; code: string | null; spocs: number }[];
 }

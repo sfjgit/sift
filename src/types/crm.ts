@@ -558,7 +558,19 @@ export interface Spoc {
   notes: string | null;
   createdAt: string;
   updatedAt: string;
-  client: NamedRef;
+  /** the roster carries a few client-level columns so the grid can show them without a second call */
+  client: NamedRef & {
+    company?: {
+      industry: LookupRef | null;
+      category: LookupRef | null;
+      employeeSize: LookupRef | null;
+      groupName: string | null;
+      isListed: boolean | null;
+      yearOfIncorporation: number | null;
+      subCategory: string | null;
+    } | null;
+    csr?: { latestFy: string | null; latestSpentRs: string | null; csrEligible: boolean | null } | null;
+  };
   handler: Person;
   addedBy: Person;
   businessUnit: NamedRef;
@@ -1040,4 +1052,18 @@ export interface CorporateFinancialInput {
   authorisedCapitalRs?: number | null;
   netWorthRs?: number | null;
   source?: string | null;
+}
+
+/** CASPA's `filter_options`: the values the data actually holds, commonest first */
+export interface FilterOption {
+  value: string;
+  label: string;
+  count: number;
+}
+export interface SpocFilterOptions {
+  state: FilterOption[];
+  district: FilterOption[];
+  city: FilterOption[];
+  seniority: FilterOption[];
+  csrFy: FilterOption[];
 }
