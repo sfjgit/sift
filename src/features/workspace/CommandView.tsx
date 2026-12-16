@@ -46,6 +46,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Segmented } from '@/components/ui/segmented';
 import { Combobox } from '@/components/pickers/Combobox';
@@ -85,6 +86,14 @@ import {
 } from './columns';
 import { ColumnChooser } from './ColumnChooser';
 import { EMPTY_FILTERS, FilterPanel, countActive, type FilterValues } from './FilterPanel';
+import {
+  type BasketRow,
+  dropSelection,
+  linkWithContext,
+  loadSelection,
+  saveSelection,
+} from '@/lib/nav/context';
+import { BulkBar } from './BulkBar';
 
 type Owner = 'me' | 'team' | 'all';
 type ViewOf = 'spocs' | 'clients';
@@ -271,6 +280,66 @@ export function CommandView() {
   );
   const setFilters = (patch: Partial<FilterValues>) => setSlice(patch);
   const activeFilters = countActive(filters);
+
+  // ── ticked rows ──
+  // A Map, not a Set: the bulk dialogs want names, and after a Back the rows are no longer on
+  // screen. It survives paging (ticking is work), and the basket key in the URL is what brings
+  // it back. Lazily restored from `?sel=` on first render.
+  const [picked, setPicked] = useState<Map<string, BasketRow>>(
+    () => new Map(loadSelection(u.sel).map(r => [r.id, r]))
+  );
+  const [selKey, setSelKey] = useState(u.sel);
+
+  const setPickedRows = (next: Map<string, BasketRow>) => {
+    setPicked(next);
+    if (next.size === 0) {
+      dropSelection(selKey);
+      setSelKey('');
+      if (u.sel) setU({ sel: '' });
+      return;
+    }
+    // one key for the whole run of ticking, so the URL does not churn on every click
+    const key = saveSelection([...next.values()], selKey || undefined);
+    if (key !== selKey) setSelKey(key);
+    if (u.sel !== key) setU({ sel: key });
+  };
+
+  const toggleRow = (s: Spoc) => {
+    const next = new Map(picked);
+    if (next.has(s.id)) next.delete(s.id);
+    else
+      next.set(s.id, {
+        id: s.id,
+        firstName: s.firstName,
+        lastName: s.lastName,
+        handler: s.handler
+          ? { id: s.handler.id, firstName: s.handler.firstName, lastName: s.handler.lastName }
+          : null,
+      });
+    setPickedRows(next);
+  };
+
+  /** the header tick: all of THIS page on, or all of this page off */
+  const togglePage = (rows: Spoc[]) => {
+    const allOn = rows.length > 0 && rows.every(r => picked.has(r.id));
+    const next = new Map(picked);
+    if (allOn) rows.forEach(r => next.delete(r.id));
+    else
+      rows.forEach(r =>
+        next.set(r.id, {
+          id: r.id,
+          firstName: r.firstName,
+          lastName: r.lastName,
+          handler: r.handler
+            ? { id: r.handler.id, firstName: r.handler.firstName, lastName: r.handler.lastName }
+            : null,
+        })
+      );
+    setPickedRows(next);
+  };
+
+  const clearPicked = () => setPickedRows(new Map());
+  const pickedIds = useMemo(() => [...picked.keys()], [picked]);
 
   const stateF = u.state[0] ?? '';
   const catF = u.clientCategoryId[0] ?? '';
@@ -795,6 +864,25 @@ export function CommandView() {
       </div>
 
       {/* ── the records, right here ── */}
+      {/* ── what you can do with the rows you ticked ── */}
+      {view === 'spocs' && (
+        <BulkBar
+          rows={[...picked.values()]}
+          onPage={(spocList.data?.data ?? []).filter(r => picked.has(r.id)).length}
+          total={total}
+          canAssign={can('spocs.assign')}
+          canCampaign={can('outreach.manage')}
+          canEdit={can('spocs.update')}
+          onClear={clearPicked}
+          onDone={() => {
+            clearPicked();
+            refresh();
+          }}
+          homeHref={hereHref}
+          homeLabel={`SPOCs · page ${page}`}
+        />
+      )}
+
       <Panel
         title={view === 'spocs' ? 'SPOCs' : 'Clients'}
         description={
@@ -828,6 +916,9 @@ export function CommandView() {
           <SpocTable
             rows={spocList.data?.data ?? []}
             cols={cols}
+            picked={picked}
+            onToggleRow={toggleRow}
+            onTogglePage={togglePage}
             menu={spocMenu}
             canEdit={can('spocs.update')}
             sort={sort}
@@ -921,6 +1012,9 @@ function SpocTable({
   canEdit,
   sort,
   onSort,
+  picked,
+  onToggleRow,
+  onTogglePage,
 }: {
   rows: Spoc[];
   cols: SpocColumn[];
@@ -928,12 +1022,24 @@ function SpocTable({
   canEdit: boolean;
   sort: Sort;
   onSort: (key: SpocSort) => void;
+  picked: Map<string, BasketRow>;
+  onToggleRow: (s: Spoc) => void;
+  onTogglePage: (rows: Spoc[]) => void;
 }) {
   const router = useRouter();
+  const onThisPage = rows.filter(r => picked.has(r.id)).length;
+  const allOn = rows.length > 0 && onThisPage === rows.length;
   return (
     <table className="crm-sheet w-full">
       <thead className="sticky top-0 z-10 bg-background">
         <tr>
+          <th scope="col" className="w-9">
+            <Checkbox
+              checked={allOn ? true : onThisPage > 0 ? 'indeterminate' : false}
+              onCheckedChange={() => onTogglePage(rows)}
+              aria-label={allOn ? 'Clear this page' : 'Select this page'}
+            />
+          </th>
           {cols.map(c =>
             c.sort ? (
               <SortHeader key={c.key} col={c.sort} label={c.label} sort={sort} onSort={onSort} />
@@ -953,9 +1059,19 @@ function SpocTable({
           return (
             <RowContext key={s.id} items={items}>
               <tr
-                className="cursor-default hover:bg-muted/50"
+                className={cn(
+                  'cursor-default hover:bg-muted/50',
+                  picked.has(s.id) && 'bg-primary/5'
+                )}
                 onDoubleClick={() => router.push(`/spocs/${s.id}`)}
               >
+                <td data-no-row-click>
+                  <Checkbox
+                    checked={picked.has(s.id)}
+                    onCheckedChange={() => onToggleRow(s)}
+                    aria-label={`Select ${name}`}
+                  />
+                </td>
                 {cols.map(c => (
                   <td key={c.key} className={c.className}>
                     {c.cell(s)}

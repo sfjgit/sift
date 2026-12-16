@@ -96,3 +96,47 @@ export function linkWithContext(
   if (!key) return to;
   return `${to}${to.includes('?') ? '&' : '?'}ctx=${key}`;
 }
+
+// ── the selection basket ────────────────────────────────────────────────────
+//
+// Ticking rows is work, and work should survive paging, a hand-off to another page, and Back.
+// The ids alone are not enough: a bulk dialog wants to say "reassign Priya and 11 others", and
+// after a Back we no longer have those rows on screen. So the basket keeps the few fields the
+// bulk actions need, and only its short key rides in the URL.
+
+export interface BasketRow {
+  id: string;
+  firstName: string | null;
+  lastName: string | null;
+  handler: { id: string; firstName: string | null; lastName: string | null } | null;
+}
+
+const newKey = () => Math.random().toString(36).slice(2, 8);
+
+/** write (or overwrite) a basket; pass the previous key to keep the URL steady while ticking */
+export function saveSelection(rows: BasketRow[], key?: string): string {
+  if (!ok()) return key ?? '';
+  const k = key || newKey();
+  try {
+    sessionStorage.setItem(PREFIX + k, JSON.stringify({ rows, at: Date.now() }));
+  } catch {
+    /* private mode / quota: selection still works for this page, it just will not survive Back */
+  }
+  return k;
+}
+
+export function loadSelection(key: string | null | undefined): BasketRow[] {
+  if (!ok() || !key) return [];
+  try {
+    const raw = sessionStorage.getItem(PREFIX + key);
+    if (!raw) return [];
+    const rec = JSON.parse(raw) as { rows?: BasketRow[] };
+    return Array.isArray(rec.rows) ? rec.rows.filter(r => r && typeof r.id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function dropSelection(key: string | null | undefined) {
+  if (ok() && key) sessionStorage.removeItem(PREFIX + key);
+}

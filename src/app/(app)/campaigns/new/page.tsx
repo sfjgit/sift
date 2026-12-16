@@ -28,6 +28,8 @@ function NewCampaignPage() {
         busy={create.isPending}
         initialBu={params.get('businessUnitId') ?? undefined}
         initialSl={params.get('serviceLineId') ?? undefined}
+        // the rows ticked in the workspace, handed over through the URL
+        initialSpocIds={params.get('sel')?.split(',').filter(Boolean) ?? undefined}
         onSubmit={body =>
           create.mutate(body, {
             onSuccess: r => router.push(`/campaigns/${r.id}`),
