@@ -18,7 +18,7 @@
 
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { format, isSameDay } from 'date-fns';
 import {
   BadgeCheck,
@@ -69,7 +69,25 @@ const OWNERS: { value: Owner; label: string }[] = [
 function MeetingsPage() {
   const { can } = usePermissions();
   const [bucket, setBucket] = useState<Bucket>('upcoming');
-  const [owner, setOwner] = useState<Owner>('me');
+  // null = not chosen yet, so the probe below may widen for them
+  const [ownerPick, setOwnerPick] = useState<Owner | null>(null);
+
+  // Someone who books no meetings themselves — a lead, an admin — would land on "Mine" and read
+  // Held 0 / ₹0 while the team's meetings sit one click away. Ask once, unfiltered and always for
+  // "me", whether they have any at all, and start on Everyone if not.
+  //
+  // Derived, not set from an effect: setting owner inside an effect that watches the stats it
+  // feeds is a cascading render. Probing "me" separately breaks the cycle, and with no filters set
+  // it shares a cache entry with the stats below, so the common case costs no extra request.
+  const ownProbe = useMeetingStats(useMemo(() => ({ owner: 'me' as const }), []));
+  const ownsNothing =
+    ownProbe.isSuccess &&
+    !!ownProbe.data &&
+    ownProbe.data.upcoming + ownProbe.data.held + ownProbe.data.needsApproval === 0;
+
+  /** a choice always wins; otherwise the probe decides where to start */
+  const owner: Owner = ownerPick ?? (ownsNothing ? 'all' : 'me');
+  const setOwner = setOwnerPick;
   const [view, setView] = useState<View>('list');
   const [buId, setBuId] = useState<string | null>(null);
   const [text, setText] = useState('');
@@ -112,18 +130,6 @@ function MeetingsPage() {
     [rows, day]
   );
   const s = stats.data;
-
-  // Someone who books no meetings themselves — a lead, an admin — lands on "Mine" and reads
-  // Held 0 / ₹0 while the team's meetings sit one click away. Widen once when their own slice
-  // is genuinely empty; after that the switch is theirs.
-  const widened = useRef(false);
-  useEffect(() => {
-    if (widened.current || owner !== 'me' || !stats.isSuccess || buId || search) return;
-    if (!s || s.upcoming + s.held + s.needsApproval === 0) {
-      widened.current = true;
-      setOwner('all');
-    }
-  }, [owner, stats.isSuccess, s, buId, search]);
 
   return (
     <div className="space-y-3">
