@@ -76,6 +76,7 @@ import { fmtNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Spoc, ClientListItem, LeadStage } from '@/types/crm';
 import type { CoverageBreakdown } from '@/types/meetings';
+import type { SpocFilterOptions } from '@/types/crm';
 import {
   ALL_COLUMNS,
   DEFAULT_COLUMNS,
@@ -96,6 +97,18 @@ import {
 import { BulkBar } from './BulkBar';
 
 type Owner = 'me' | 'team' | 'all';
+/**
+ * CASPA's segment tabs. '' is All. The rules live on the server
+ * (spoc.controller.ts segmentWhere) so the cards and the grid can never disagree about them.
+ */
+type Segment = '' | 'it' | 'nonit' | 'impl' | 'donor';
+const SEGMENTS: { value: Segment; label: string; of: keyof SpocFilterOptions['segments'] }[] = [
+  { value: '', label: 'All', of: 'all' },
+  { value: 'it', label: 'IT', of: 'it' },
+  { value: 'nonit', label: 'Non-IT', of: 'nonit' },
+  { value: 'impl', label: 'Implementor', of: 'impl' },
+  { value: 'donor', label: 'Donor', of: 'donor' },
+];
 type ViewOf = 'spocs' | 'clients';
 /** which action pill is active — it filters the SPOC table in place */
 type Mark = 'none' | 'mql' | 'sql' | 'call';
@@ -131,6 +144,7 @@ const WS_DEFAULTS = {
   bu: null as string | null,
   sl: null as string | null,
   mark: 'none',
+  seg: '',
   missing: [] as string[],
   has: [] as string[],
   anyGap: false,
@@ -211,6 +225,39 @@ function toggleHasBoth(c: Chips): Chips {
       };
 }
 
+/** CASPA's TOTAL / FILTERED pair — the number you could see, and the number you are seeing */
+function Figure2({
+  label,
+  value,
+  loading,
+  accent,
+}: {
+  label: string;
+  value?: number;
+  loading: boolean;
+  accent?: 'primary';
+}) {
+  return (
+    <div className="flex flex-col items-end leading-none">
+      {loading ? (
+        <Skeleton className="mb-1 h-5 w-14" />
+      ) : (
+        <span
+          className={cn(
+            'text-lg font-semibold tabular',
+            accent === 'primary' ? 'text-primary' : 'text-foreground'
+          )}
+        >
+          {fmtNumber(value ?? 0)}
+        </span>
+      )}
+      <span className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+        {label}
+      </span>
+    </div>
+  );
+}
+
 /** labels for the "3 filters on" row, in the order they read best */
 const FILTER_SUMMARY: { key: keyof FilterValues; label: string }[] = [
   { key: 'industryId', label: 'Industry' },
@@ -250,6 +297,7 @@ export function CommandView() {
   const buId = u.bu;
   const slId = u.sl;
   const mark = u.mark as Mark;
+  const seg = u.seg as Segment;
   const limit = u.limit;
   const page = u.page;
   const search = u.q;
@@ -392,6 +440,15 @@ export function CommandView() {
   const canClients = can('clients.read');
   const canSpocs = can('spocs.read');
 
+  // one cached request already serving the filter dropdowns; TOTAL and the tab sizes ride along
+  const scope = useQuery({
+    queryKey: ['spocs', 'filter-options'],
+    queryFn: () => spocsApi.filterOptions(),
+    staleTime: 10 * 60 * 1000,
+    enabled: canSpocs,
+  });
+
+
   // A lead, an admin or a new joiner owns nothing yet, so "Mine" would open on a screen of zeros
   // and the whole CRM would read as empty. Ask once — unfiltered, always for "me" — whether this
   // person owns anything at all, and start on Everyone if they do not.
@@ -420,8 +477,10 @@ export function CommandView() {
       businessUnitId: buId || undefined,
       serviceLineId: slId || undefined,
       search: search || undefined,
+      // the cards narrow with the grid; a card reading 47,619 above an IT-only grid is a lie
+      segment: seg || undefined,
     }),
-    [owner, buId, slId, search]
+    [owner, buId, slId, search, seg]
   );
 
   const summary = useQuery({
@@ -447,6 +506,7 @@ export function CommandView() {
       worked: worked || undefined,
       wa: wa || undefined,
       programme: programme || undefined,
+      segment: seg || undefined,
       // the panel's fields: arrays go as CSV, blanks are left out entirely
       ...Object.fromEntries(
         Object.entries(filters)
@@ -459,7 +519,7 @@ export function CommandView() {
       sortBy: sort.by,
       sortDir: sort.dir,
     }),
-    [owner, buId, slId, mark, search, chips, worked, wa, programme, filters, page, limit, sort]
+    [owner, buId, slId, mark, search, chips, worked, wa, programme, seg, filters, page, limit, sort]
   );
   const spocList = spocHooks.useList(spocParams, { enabled: view === 'spocs' && canSpocs });
 
@@ -656,6 +716,58 @@ export function CommandView() {
           <Button variant="ghost" size="sm" onClick={() => setFilters(EMPTY_FILTERS)}>
             Clear filters
           </Button>
+        </div>
+      )}
+
+      {/* ── CASPA's segment tabs, and the TOTAL / FILTERED pair beside them ── */}
+      {view === 'spocs' && (
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Segment">
+            {SEGMENTS.map(t => {
+              const n = scope.data?.segments[t.of];
+              // a tab with nothing behind it is shown, not hidden: people ask where it went.
+              // CASPA does the same with its IMPL_AVAILABLE / ITEXP_AVAILABLE flags.
+              const empty = scope.isSuccess && n === 0 && t.value !== '';
+              return (
+                <button
+                  key={t.value || 'all'}
+                  type="button"
+                  disabled={empty}
+                  onClick={() => setSlice({ seg: t.value })}
+                  data-active={seg === t.value}
+                  title={
+                    empty
+                      ? `No SPOCs are marked ${t.label.toLowerCase()} — the CSR role did not come across in the migration`
+                      : undefined
+                  }
+                  className={cn(
+                    'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors',
+                    'hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                    'data-[active=true]:border-primary data-[active=true]:bg-primary data-[active=true]:text-primary-foreground',
+                    empty && 'cursor-not-allowed opacity-40 hover:bg-transparent'
+                  )}
+                >
+                  {t.label}
+                  {n !== undefined && (
+                    <span className="tabular opacity-70">{fmtNumber(n)}</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* CASPA leads with these two numbers: what you could see, and what you are seeing */}
+          <div className="ml-auto flex items-center gap-4">
+            <Figure2 label="Total" value={scope.data?.total} loading={scope.isLoading} />
+            <Figure2
+              label="Filtered"
+              value={total}
+              loading={list.isLoading}
+              accent={
+                scope.data !== undefined && total !== scope.data.total ? 'primary' : undefined
+              }
+            />
+          </div>
         </div>
       )}
 
