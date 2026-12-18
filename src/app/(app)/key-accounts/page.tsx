@@ -249,6 +249,9 @@ function KeyAccountsPage() {
         </p>
       </div>
 
+      {/* The manager's five numbers (14 Dec review): "cards should show only numbers such as
+          total clients, total spots, key account spots, meetings held and proposals shared."
+          Every card is a link — "clicking a number means the user wanted to see the data directly". */}
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
         <StatCard
           compact
@@ -256,19 +259,57 @@ function KeyAccountsPage() {
           value={s?.clients}
           icon={Building2}
           loading={stats.isLoading}
+          onClick={() => setOf('clients')}
+          className="cursor-pointer"
         />
         <StatCard
           compact
-          label="Key people"
-          value={s?.spocs}
+          label="Total SPOCs"
+          value={s?.totalSpocs}
+          hint="under these clients"
           icon={ContactRound}
+          loading={stats.isLoading}
+          onClick={() => setOf('spocs')}
+          className="cursor-pointer"
+        />
+        <StatCard
+          compact
+          label="Key SPOCs"
+          value={s?.spocs}
+          hint="personally starred"
+          icon={Star}
           accent="info"
           loading={stats.isLoading}
+          onClick={() => setOf('spocs')}
+          className="cursor-pointer"
         />
+        <StatCard
+          compact
+          label="Meetings held"
+          value={s?.meetingsHeld}
+          icon={CalendarClock}
+          accent="success"
+          loading={stats.isLoading}
+          href="/meetings"
+        />
+        <StatCard
+          compact
+          label="Proposals shared"
+          value={s?.proposalsShared}
+          icon={IndianRupee}
+          accent="violet"
+          loading={stats.isLoading}
+          href="/meetings"
+        />
+      </div>
+
+      {/* the money and the gap — a manager glances at these, they are not the headline numbers */}
+      <div className="grid gap-2 sm:grid-cols-3">
         <StatCard
           compact
           label="Revenue booked"
           value={s ? fmtInr(s.revenueRs) : undefined}
+          hint="added up from meetings"
           icon={IndianRupee}
           accent="success"
           loading={stats.isLoading}
@@ -277,6 +318,7 @@ function KeyAccountsPage() {
           compact
           label="Proposals out"
           value={s ? fmtInr(s.proposalRs) : undefined}
+          hint="still on the table"
           icon={IndianRupee}
           accent="violet"
           loading={stats.isLoading}
@@ -289,6 +331,8 @@ function KeyAccountsPage() {
           icon={TriangleAlert}
           accent="warning"
           loading={stats.isLoading}
+          onClick={() => setOf('clients')}
+          className="cursor-pointer"
         />
       </div>
 

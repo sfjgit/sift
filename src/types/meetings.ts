@@ -227,8 +227,16 @@ export interface KeyAccountSpoc {
 }
 
 export interface KeyAccountStats {
+  /** key-account clients in scope — the MOM's "total clients" card */
   clients: number;
+  /** SPOCs personally starred as key contacts — "key account spots" */
   spocs: number;
+  /** every SPOC under those clients, starred or not — "total spots" */
+  totalSpocs: number;
+  /** meetings marked done against these accounts — "meetings held" */
+  meetingsHeld: number;
+  /** proposals ever sent from these accounts — "proposals shared" */
+  proposalsShared: number;
   revenueRs: number;
   proposalRs: number;
   meetingsOpen: number;
