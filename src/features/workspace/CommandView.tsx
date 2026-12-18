@@ -44,6 +44,8 @@ import {
   Target,
   TrendingUp,
   UserPlus,
+  PanelTopClose,
+  PanelTopOpen,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -395,6 +397,25 @@ export function CommandView() {
   // each breakdown panel remembers which field it is showing (CASPA's several "SPOCs by …" bars)
   const [brkA, setBrkA] = useState<BrkField>('category');
   const [brkB, setBrkB] = useState<BrkField>('state');
+  // "Focus table": fold the stats (pills, chips, cards, breakdowns, charts) away so the
+  // table is right there, not pushed down the page. Remembered.
+  const [focus, setFocus] = useState(() => {
+    try {
+      return localStorage.getItem('ws:focus') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleFocus = () => {
+    setFocus(f => {
+      try {
+        localStorage.setItem('ws:focus', f ? '0' : '1');
+      } catch {
+        /* not remembered */
+      }
+      return !f;
+    });
+  };
   const worked = u.worked;
   const wa = u.wa;
   const programme = u.programme;
@@ -702,6 +723,19 @@ export function CommandView() {
           />
         </div>
         {view === 'spocs' && <FilterPanel value={filters} onChange={setFilters} />}
+        <Button
+          variant={focus ? 'default' : 'outline'}
+          size="sm"
+          onClick={toggleFocus}
+          title={
+            focus
+              ? 'Show the cards, breakdowns and charts again'
+              : 'Hide everything above — bring the table up'
+          }
+        >
+          {focus ? <PanelTopOpen /> : <PanelTopClose />}
+          {focus ? 'Show stats' : 'Focus table'}
+        </Button>
       </div>
 
       {/* ── what the panel is currently narrowing to, and the way out of it ── */}
@@ -786,6 +820,8 @@ export function CommandView() {
         </div>
       )}
 
+      {!focus && (
+      <>
       {/* ── action pills: funnel filters (live counts) + the CASPA surfaces ── */}
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Work this slice">
         <Pill
@@ -1004,7 +1040,7 @@ export function CommandView() {
       </div>
 
       {/* ── charts row: trends we actually hold (CASPA's "Messages sent" / activity) ── */}
-      <div className="grid gap-2 md:grid-cols-3">
+      <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-4">
         <ChartCard title="Messages sent" hint="campaign sends · last 45 days">
           <TrendChart
             data={trends.data?.messagesByDay ?? []}
@@ -1030,7 +1066,17 @@ export function CommandView() {
             height={150}
           />
         </ChartCard>
+        <ChartCard title="Financial profile" hint="clients per CSR-spend band">
+          <ColumnChart
+            data={(trends.data?.financialBands ?? []).map(b => ({ label: b.bucket, value: b.value }))}
+            series={[{ key: 'value', label: 'Clients' }]}
+            height={150}
+          />
+        </ChartCard>
       </div>
+
+      </>
+      )}
 
       {/* ── the records, right here ── */}
       {/* ── what you can do with the rows you ticked ── */}

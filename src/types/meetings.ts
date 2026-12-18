@@ -417,4 +417,6 @@ export interface CoverageTrends {
   messagesByDay: { bucket: string; value: number }[];
   meetingsByMonth: { bucket: string; value: number }[];
   spocsByMonth: { bucket: string; value: number }[];
+  /** clients per CSR-spend band (ordered small→large) */
+  financialBands: { bucket: string; value: number }[];
 }
