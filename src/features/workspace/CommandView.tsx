@@ -95,6 +95,7 @@ import {
   saveSelection,
 } from '@/lib/nav/context';
 import { BulkBar } from './BulkBar';
+import { InlineCell } from './InlineEdit';
 
 type Owner = 'me' | 'team' | 'all';
 /**
@@ -282,7 +283,7 @@ const FILTER_SUMMARY: { key: keyof FilterValues; label: string }[] = [
 ];
 
 export function CommandView() {
-  const { can } = usePermissions();
+  const { can, isSuperAdmin } = usePermissions();
   const router = useRouter();
   const qc = useQueryClient();
   const { openSpocDialog } = useUi();
@@ -1033,6 +1034,11 @@ export function CommandView() {
             onTogglePage={togglePage}
             menu={spocMenu}
             canEdit={can('spocs.update')}
+            isSuperAdmin={isSuperAdmin}
+            // an edit can move a gap chip (a blank e-mail just got filled), so the
+            // counts are refreshed — but never the list, which InlineCell patches
+            // in place so the page and the ticks survive
+            onEdited={() => void qc.invalidateQueries({ queryKey: ['coverage'] })}
             sort={sort}
             onSort={onSort}
           />
@@ -1122,6 +1128,8 @@ function SpocTable({
   cols,
   menu,
   canEdit,
+  isSuperAdmin,
+  onEdited,
   sort,
   onSort,
   picked,
@@ -1132,6 +1140,9 @@ function SpocTable({
   cols: SpocColumn[];
   menu: RowMenu<Spoc>;
   canEdit: boolean;
+  /** a filled value is a super admin's to change; an empty one is anyone's to fill */
+  isSuperAdmin: boolean;
+  onEdited: () => void;
   sort: Sort;
   onSort: (key: SpocSort) => void;
   picked: Map<string, BasketRow>;
@@ -1186,7 +1197,19 @@ function SpocTable({
                 </td>
                 {cols.map(c => (
                   <td key={c.key} className={c.className}>
-                    {c.cell(s)}
+                    {c.edit ? (
+                      <InlineCell
+                        spoc={s}
+                        edit={c.edit}
+                        canEdit={canEdit}
+                        isSuperAdmin={isSuperAdmin}
+                        onSaved={onEdited}
+                      >
+                        {c.cell(s)}
+                      </InlineCell>
+                    ) : (
+                      c.cell(s)
+                    )}
                     {/* the lead column doubles as the hint that the row has actions */}
                     {c.key === 'lead' && s.leadStage === 'NONE' && !s.callPriority && (
                       <span className="text-xs text-muted-foreground">

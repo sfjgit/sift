@@ -22,6 +22,40 @@ export type SpocSort =
   | 'firstName' | 'clientName' | 'designation' | 'state'
   | 'email' | 'phone' | 'leadStage' | 'createdAt';
 
+/**
+ * The SPOC fields a cell may write back.
+ *
+ * This is CASPA's `$EDITABLE_FIELDS` — which in their file is literally `[]`,
+ * with the comment "Editing is disabled on this screen - the table is
+ * read-only, and the update endpoint rejects every field (empty list => 403)".
+ * The UI, the handler and the whitelist are all still there; only the list was
+ * emptied. So the set below is the one their own `$COLUMN_MAP` marks as
+ * SPOC-owned (`s_name`, `s_designation`, `s_email`, `s_mobile1`, `linkedin`,
+ * `s_state`, `s_pincode`) plus the neighbouring fields we carry and they don't.
+ *
+ * Client-owned columns are absent on purpose, exactly as CASPA refuses them:
+ * "Field lives in the client table and can't be edited here." Industry and
+ * category belong to the client, and one SPOC's grid row is the wrong place to
+ * change a fact about a company with forty other SPOCs.
+ */
+export type EditField =
+  | 'firstName' | 'lastName'
+  | 'designation' | 'department' | 'seniority'
+  | 'email' | 'phone' | 'phone2' | 'linkedinUrl'
+  | 'state' | 'district' | 'city' | 'pincode'
+  | 'erp';
+
+export interface ColumnEdit {
+  /** the fields this one cell writes, in the order the editor shows them */
+  fields: EditField[];
+  /** placeholder per field, same order — only needed when a cell writes two */
+  hints?: string[];
+  /** picks the keyboard on a phone and the browser's own validation */
+  kind?: 'text' | 'email' | 'tel' | 'url';
+  /** editor width, so a pincode box isn't as wide as an email box */
+  width?: string;
+}
+
 export interface SpocColumn {
   key: string;
   label: string;
@@ -31,7 +65,15 @@ export interface SpocColumn {
   sort?: SpocSort;
   cell: (s: Spoc) => ReactNode;
   className?: string;
+  /** set when the cell can be typed into in place */
+  edit?: ColumnEdit;
 }
+
+/** the current value of an editable field, always as a string the input can hold */
+export const readEdit = (s: Spoc, f: EditField): string => {
+  const v = (s as unknown as Record<string, unknown>)[f];
+  return v === null || v === undefined ? '' : String(v);
+};
 
 const dash = <span className="text-muted-foreground">—</span>;
 const text = (v: string | null | undefined) => (v ? <span>{v}</span> : dash);
@@ -56,6 +98,9 @@ export const ALL_COLUMNS: SpocColumn[] = [
   {
     key: 'name', label: 'Name', group: 'SPOC', sort: 'firstName',
     className: 'font-medium',
+    // two boxes, not one with a guessed split: "Anil Kumar Reddy" has no single
+    // right answer, and a migration full of stray quotes is the wrong place to guess
+    edit: { fields: ['firstName', 'lastName'], hints: ['First', 'Last'], width: 'w-[7rem]' },
     cell: s => (
       <Link href={`/spocs/${s.id}`} className="hover:text-primary" data-no-row-click>
         {fullName(s)}
@@ -66,9 +111,18 @@ export const ALL_COLUMNS: SpocColumn[] = [
     key: 'designation', label: 'Designation', group: 'SPOC', sort: 'designation',
     className: 'max-w-[11rem] truncate',
     cell: s => muted(s.designation),
+    edit: { fields: ['designation'], width: 'w-[12rem]' },
   },
-  { key: 'department', label: 'Department', group: 'SPOC', cell: s => muted(s.department) },
-  { key: 'seniority', label: 'Seniority', group: 'SPOC', cell: s => muted(s.seniority) },
+  {
+    key: 'department', label: 'Department', group: 'SPOC',
+    cell: s => muted(s.department),
+    edit: { fields: ['department'], width: 'w-[11rem]' },
+  },
+  {
+    key: 'seniority', label: 'Seniority', group: 'SPOC',
+    cell: s => muted(s.seniority),
+    edit: { fields: ['seniority'], width: 'w-[9rem]' },
+  },
   {
     key: 'roleCategory', label: 'Role category', group: 'SPOC',
     cell: s => muted(s.roleCategory?.label ?? null),
@@ -92,6 +146,7 @@ export const ALL_COLUMNS: SpocColumn[] = [
           {s.email}
         </a>
       ) : dash,
+    edit: { fields: ['email'], kind: 'email', width: 'w-[15rem]' },
   },
   {
     key: 'phone', label: 'Mobile', group: 'Contact', sort: 'phone',
@@ -102,8 +157,13 @@ export const ALL_COLUMNS: SpocColumn[] = [
           {s.phone}
         </a>
       ) : dash,
+    edit: { fields: ['phone'], kind: 'tel', width: 'w-[10rem]' },
   },
-  { key: 'phone2', label: 'Mobile 2', group: 'Contact', cell: s => muted(s.phone2) },
+  {
+    key: 'phone2', label: 'Mobile 2', group: 'Contact',
+    cell: s => muted(s.phone2),
+    edit: { fields: ['phone2'], kind: 'tel', width: 'w-[10rem]' },
+  },
   {
     key: 'linkedin', label: 'LinkedIn', group: 'Contact',
     cell: s =>
@@ -113,13 +173,27 @@ export const ALL_COLUMNS: SpocColumn[] = [
           Profile
         </a>
       ) : dash,
+    edit: { fields: ['linkedinUrl'], kind: 'url', width: 'w-[18rem]' },
   },
-  { key: 'state', label: 'State', group: 'Contact', sort: 'state', cell: s => muted(s.state) },
-  { key: 'district', label: 'District', group: 'Contact', cell: s => muted(s.district) },
-  { key: 'city', label: 'City', group: 'Contact', cell: s => muted(s.city) },
+  {
+    key: 'state', label: 'State', group: 'Contact', sort: 'state',
+    cell: s => muted(s.state),
+    edit: { fields: ['state'], width: 'w-[10rem]' },
+  },
+  {
+    key: 'district', label: 'District', group: 'Contact',
+    cell: s => muted(s.district),
+    edit: { fields: ['district'], width: 'w-[10rem]' },
+  },
+  {
+    key: 'city', label: 'City', group: 'Contact',
+    cell: s => muted(s.city),
+    edit: { fields: ['city'], width: 'w-[10rem]' },
+  },
   {
     key: 'pincode', label: 'Pincode', group: 'Contact',
     className: 'tabular', cell: s => muted(s.pincode),
+    edit: { fields: ['pincode'], width: 'w-[6rem]' },
   },
 
   // ── the client behind them ──
@@ -206,7 +280,11 @@ export const ALL_COLUMNS: SpocColumn[] = [
       return n ? <span>{fmtNumber(n)}</span> : dash;
     },
   },
-  { key: 'erp', label: 'ERP', group: 'Sales', cell: s => muted(s.erp) },
+  {
+    key: 'erp', label: 'ERP', group: 'Sales',
+    cell: s => muted(s.erp),
+    edit: { fields: ['erp'], width: 'w-[10rem]' },
+  },
 
   // ── can we trust the row ──
   {
