@@ -716,7 +716,9 @@ export function CommandView() {
   ];
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
+    // the whole slice scrolls (the stats above can be tall); the table takes its natural
+    // height and its header sticks to the top of this scroll area
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
       {/* ── toolbar: records view · who · unit · line · search ── */}
       <div className="flex flex-wrap items-center gap-2">
         <Segmented
@@ -1159,10 +1161,10 @@ export function CommandView() {
           </div>
         }
         className={cn(
-          'flex min-h-0 flex-1 flex-col',
-          tableFull && 'fixed inset-0 z-50 m-0 rounded-none bg-background p-3'
+          'flex flex-col',
+          tableFull && 'fixed inset-0 z-50 m-0 min-h-0 flex-1 rounded-none bg-background p-3'
         )}
-        bodyClassName="min-h-0 flex-1 overflow-auto p-0"
+        bodyClassName={tableFull ? 'min-h-0 flex-1 overflow-auto p-0' : 'p-0'}
       >
         {list.isLoading ? (
           <div className="space-y-2 p-3">
