@@ -622,7 +622,7 @@ export interface Spoc {
   revenueBand: LookupRef | null;
 }
 
-export type LeadStage = 'NONE' | 'MQL' | 'SQL';
+export type LeadStage = 'NONE' | 'PRE_MQL' | 'MQL' | 'SQL';
 export type SpocDataFlag = 'CONTACT_WRONG' | 'EMAIL_WRONG' | 'BOTH_WRONG';
 
 export interface StatBucket {

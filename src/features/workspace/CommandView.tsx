@@ -112,7 +112,7 @@ const SEGMENTS: { value: Segment; label: string; of: keyof SpocFilterOptions['se
 ];
 type ViewOf = 'spocs' | 'clients';
 /** which action pill is active — it filters the SPOC table in place */
-type Mark = 'none' | 'mql' | 'sql' | 'call';
+type Mark = 'none' | 'premql' | 'mql' | 'sql' | 'call';
 
 const OWNERS: { value: Owner; label: string }[] = [
   { value: 'me', label: 'Mine' },
@@ -497,7 +497,7 @@ export function CommandView() {
       handledBy: owner === 'all' ? undefined : owner,
       businessUnitId: buId || undefined,
       serviceLineId: slId || undefined,
-      leadStage: mark === 'mql' ? 'MQL' : mark === 'sql' ? 'SQL' : undefined,
+      leadStage: mark === 'premql' ? 'PRE_MQL' : mark === 'mql' ? 'MQL' : mark === 'sql' ? 'SQL' : undefined,
       callPriority: mark === 'call' ? 'true' : undefined,
       // chips: `any` is its own mode, so it replaces the specific gaps
       // the API takes these as CSV (validator.ts `csv()` splits on commas)
@@ -579,9 +579,14 @@ export function CommandView() {
     { label: 'Open SPOC', icon: Eye, onSelect: () => router.push(`/spocs/${s.id}`) },
     { label: 'Open client', icon: Building2, onSelect: () => router.push(`/clients/${s.client.id}`) },
     can('spocs.update') && {
-      label: 'Mark MQL',
+      label: 'Mark Pre-MQL',
       icon: Target,
       separatorBefore: true,
+      onSelect: () => void setLead(s.id, { stage: 'PRE_MQL' }, 'Marked Pre-MQL'),
+    },
+    can('spocs.update') && {
+      label: 'Mark MQL',
+      icon: Target,
       onSelect: () => void setLead(s.id, { stage: 'MQL' }, 'Marked MQL'),
     },
     can('spocs.update') && {
@@ -783,6 +788,16 @@ export function CommandView() {
           disabled={view === 'clients'}
           onClick={() => toggle('call')}
           tone="warning"
+        />
+        <Pill
+          label={owner === 'me' ? 'My Pre-MQL' : 'Pre-MQL'}
+          icon={Target}
+          count={d?.funnel.preMql}
+          loading={summary.isLoading}
+          active={mark === 'premql'}
+          disabled={view === 'clients'}
+          onClick={() => toggle('premql')}
+          tone="info"
         />
         <Pill
           label={owner === 'me' ? 'My MQL' : 'MQL'}

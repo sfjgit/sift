@@ -33,8 +33,9 @@ export const LEAD: Record<
   Exclude<LeadStage, 'NONE'>,
   { label: string; tone: Tone; full: string }
 > = {
-  MQL: { label: 'MQL', tone: 'info', full: 'Marketing qualified' },
-  SQL: { label: 'SQL', tone: 'success', full: 'Sales qualified' },
+  PRE_MQL: { label: 'Pre-MQL', tone: 'neutral', full: 'Replied — not yet met' },
+  MQL: { label: 'MQL', tone: 'info', full: 'Marketing qualified — a meeting is booked' },
+  SQL: { label: 'SQL', tone: 'success', full: 'Sales qualified — a deal closed' },
 };
 
 /** the stage as a badge — nothing for NONE */
@@ -79,9 +80,9 @@ export function LeadMarkMenu({
       <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-48">
         <DropdownMenuLabel>Lead stage</DropdownMenuLabel>
-        {(['MQL', 'SQL', 'NONE'] as LeadStage[]).map(v => (
+        {(['PRE_MQL', 'MQL', 'SQL', 'NONE'] as LeadStage[]).map(v => (
           <DropdownMenuItem key={v} onSelect={() => set.mutate({ stage: v })}>
-            <span className="w-8 font-semibold">{v === 'NONE' ? '—' : v}</span>
+            <span className="w-14 font-semibold">{v === 'NONE' ? '—' : LEAD[v as 'MQL'].label}</span>
             {v === 'NONE' ? 'Clear' : LEAD[v as 'MQL'].full}
             {stage === v && <span className="ml-auto text-primary">●</span>}
           </DropdownMenuItem>
@@ -116,6 +117,9 @@ export function LeadBulkButtons({ spocIds, onDone }: { spocIds: string[]; onDone
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-48">
+        <DropdownMenuItem onSelect={() => bulk.mutate({ stage: 'PRE_MQL' })}>
+          <Target /> Mark Pre-MQL
+        </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => bulk.mutate({ stage: 'MQL' })}>
           <TrendingUp /> Mark MQL
         </DropdownMenuItem>
