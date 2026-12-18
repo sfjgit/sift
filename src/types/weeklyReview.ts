@@ -21,6 +21,7 @@ export interface WeeklyReview {
   id: string;
   userId: string;
   year: number;
+  month: number;
   week: number;
   status: 'DRAFT' | 'SUBMITTED';
   updatedAt: string;
@@ -85,12 +86,14 @@ export interface Consolidation {
 
 export interface ConsolidationInput {
   year: number;
+  month: number;
   week: number;
   closingNotes: Consolidation | null;
 }
 
 export interface MyWeek {
   year: number;
+  month: number;
   week: number;
   readOnly: boolean;
   reviews: WeeklyReview[];
@@ -98,6 +101,7 @@ export interface MyWeek {
 
 export interface TeamWeek {
   year: number;
+  month: number;
   week: number;
   reviews: WeeklyReview[];
   total: {
@@ -132,6 +136,7 @@ export type ServiceLineData = Record<string, ServiceLineSplitRow>;
 export interface WeeklyReviewInput {
   businessUnitId: string;
   year: number;
+  month: number;
   week: number;
   serviceLineData?: ServiceLineData | null;
   virtualMeetings: number;
@@ -152,4 +157,11 @@ export interface WeeklyReviewInput {
   nextProposalCloseRs: number;
   remarks?: string | null;
   status?: 'DRAFT' | 'SUBMITTED';
+}
+
+/** a (year, month) that has review data, with how many rows — for the period picker */
+export interface WeeklyPeriod {
+  year: number;
+  month: number;
+  count: number;
 }

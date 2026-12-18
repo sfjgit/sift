@@ -46,12 +46,14 @@ const COMMITMENT: NumField[] = [
 
 export function ConsolidationPanel({
   year,
+  month,
   week,
   readOnly,
   existing,
   onSaved,
 }: {
   year: number;
+  month: number;
   week: number;
   readOnly: boolean;
   /** the week's closingNotes, pulled from whichever BU row carries it */
@@ -75,7 +77,7 @@ export function ConsolidationPanel({
     for (const [k, v] of Object.entries(f)) {
       if (typeof v === 'string' && v.trim()) clean[k as keyof Consolidation] = v.trim();
     }
-    save.mutate({ year, week, closingNotes: Object.keys(clean).length ? clean : null });
+    save.mutate({ year, month, week, closingNotes: Object.keys(clean).length ? clean : null });
   };
 
   const num = (nf: NumField) => (

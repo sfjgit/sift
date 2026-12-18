@@ -35,12 +35,8 @@ const MONTHS = [
 /** current ISO week + month + year, matching the backend's week numbering */
 function nowPeriod(): { year: number; month: number; week: number } {
   const d = new Date();
-  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-  const day = t.getUTCDay() || 7;
-  t.setUTCDate(t.getUTCDate() + 4 - day);
-  const start = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
-  const week = Math.ceil(((t.getTime() - start.getTime()) / 86400000 + 1) / 7);
-  return { year: t.getUTCFullYear(), month: d.getMonth() + 1, week };
+  // week-of-month (W1..W6), matching CASPA — not ISO week
+  return { year: d.getFullYear(), month: d.getMonth() + 1, week: Math.ceil(d.getDate() / 7) };
 }
 
 type Counts = Record<string, string>;
@@ -130,7 +126,7 @@ export function DeliveryForm({
           <Combobox
             value={String(week)}
             onChange={v => setWeek(Number(v) || start.week)}
-            options={Array.from({ length: 53 }, (_, i) => ({
+            options={Array.from({ length: 6 }, (_, i) => ({
               value: String(i + 1),
               label: `W${i + 1}`,
             }))}

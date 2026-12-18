@@ -253,7 +253,7 @@ function DeliveryTrackingPage() {
                 <Combobox
                   value={filters.week ? String(filters.week) : null}
                   onChange={v => setFilter('week', v ? Number(v) : null)}
-                  options={Array.from({ length: 53 }, (_, i) => ({
+                  options={Array.from({ length: 6 }, (_, i) => ({
                     value: String(i + 1),
                     label: `W${i + 1}`,
                   }))}

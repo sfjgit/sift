@@ -107,6 +107,7 @@ export function WeekForm({
   businessUnitId,
   businessUnitName,
   year,
+  month,
   week,
   readOnly,
   existing,
@@ -116,6 +117,7 @@ export function WeekForm({
   businessUnitId: string;
   businessUnitName: string;
   year: number;
+  month: number;
   week: number;
   readOnly: boolean;
   existing?: WeeklyReview;
@@ -141,6 +143,7 @@ export function WeekForm({
     const body = {
       businessUnitId,
       year,
+      month,
       week,
       status,
       remarks: f.remarks.trim() || null,

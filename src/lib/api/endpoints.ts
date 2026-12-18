@@ -104,6 +104,7 @@ import type {
   ConsolidationInput,
   MyWeek,
   TeamWeek,
+  WeeklyPeriod,
   WeeklyReview,
   WeeklyReviewInput,
 } from '@/types/weeklyReview';
@@ -478,12 +479,14 @@ export const spocReleaseApi = {
 // ── weekly plan & review ─────────────────────────────────────────────────────
 
 export const weeklyReviewApi = {
-  mine: (params?: { year?: number; week?: number; userId?: string }) =>
+  mine: (params?: { year?: number; month?: number; week?: number; userId?: string }) =>
     api.get<MyWeek>('/weekly-review', params),
+  periods: (params?: { userId?: string }) =>
+    api.get<WeeklyPeriod[]>('/weekly-review/periods', params),
   save: (body: WeeklyReviewInput) => api.put<WeeklyReview>('/weekly-review', body),
   saveConsolidation: (body: ConsolidationInput) =>
     api.put<{ count: number }>('/weekly-review/consolidation', body),
-  team: (params?: { year?: number; week?: number }) =>
+  team: (params?: { year?: number; month?: number; week?: number }) =>
     api.get<TeamWeek>('/weekly-review/team', params),
 };
 
