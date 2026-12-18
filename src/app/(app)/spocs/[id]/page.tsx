@@ -56,7 +56,10 @@ import {
   UserRound,
   Users,
   XCircle,
+  PhoneCall,
 } from 'lucide-react';
+import { CallHistory, LogCallForm } from '@/features/calls/CallLog';
+import { CALL_STATUS_LABEL } from '@/types/callPriority';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -111,6 +114,7 @@ type BlockId =
   | 'description'
   | 'system'
   | 'activity'
+  | 'calls'
   | 'meetings'
   | 'emails'
   | 'quality'
@@ -443,6 +447,7 @@ function SpocPage() {
         ...(seeActivity
           ? [{ id: 'activity' as const, label: 'Activity & tasks', count: openTasks }]
           : []),
+        { id: 'calls' as const, label: 'Calls' },
         { id: 'meetings' as const, label: 'Meetings & revenue' },
         ...(can('outreach.read') ? [{ id: 'emails' as const, label: 'Email drafts' }] : []),
       ],
@@ -783,6 +788,20 @@ function SpocPage() {
               />
             </Block>
           )}
+
+          <Block
+            id="calls"
+            title="Calls"
+            icon={PhoneCall}
+            {...(spoc.callStatus && { count: CALL_STATUS_LABEL[spoc.callStatus] })}
+          >
+            <div className="space-y-3">
+              {can('spocs.update') && (
+                <LogCallForm spocId={spoc.id} salesStatusId={spoc.salesStatus?.id ?? null} />
+              )}
+              <CallHistory spocId={spoc.id} />
+            </div>
+          </Block>
 
           <Block id="meetings" title="Meetings & revenue" icon={IndianRupee}>
             <SpocMeetings

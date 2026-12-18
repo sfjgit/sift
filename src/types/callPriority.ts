@@ -1,0 +1,131 @@
+// File: callPriority.ts
+// Path: src/types/callPriority.ts
+//
+// CASPA 📞 Call Priority — SPOCs mailed on the previous working day, and the after-the-call update.
+
+import type { NamedRef } from './api';
+import type { LeadStage } from './crm';
+
+export type CallStatus =
+  | 'NO_ANSWER' | 'BUSY' | 'SWITCHED_OFF' | 'WRONG_NUMBER' | 'NUMBER_NOT_AVAILABLE'
+  | 'CONNECTED_NOT_RELEVANT' | 'CONNECTED_ASK_TO_CALL_LATER' | 'CONNECTED_INTERESTED'
+  | 'CONNECTED_MEETING_REQUESTED' | 'MEETING_FIXED' | 'EMAIL_PROPOSAL_REQUESTED'
+  | 'FOLLOW_UP_REQUIRED' | 'NOT_INTERESTED' | 'REFERRED_TO_ANOTHER_SPOC' | 'DATA_CORRECTION_REQUIRED';
+
+export interface CallStatusOption {
+  value: CallStatus;
+  label: string;
+  needsFollowUp: boolean;
+}
+
+export interface CallPriorityRow {
+  spocId: string;
+  name: string;
+  designation: string | null;
+  email: string | null;
+  phone: string | null;
+  client: NamedRef;
+  assignedSales: NamedRef[];
+  owner: NamedRef | null;
+  campaigns: NamedRef[];
+  stage: string;
+  mailStatus: string;
+  sender: string | null;
+  sentAt: string | null;
+  callStatus: CallStatus | null;
+  callStatusAt: string | null;
+  lastCallAt: string | null;
+  calledToday: boolean;
+  calls: number;
+  lastRemarks: string | null;
+  salesStatus: { id: string; label: string } | null;
+  leadStage: LeadStage;
+}
+
+export interface CallPriority {
+  day: string;
+  defaultDay: string;
+  rows: CallPriorityRow[];
+  totals: { spocs: number; called: number; connected: number; meetings: number; skippedNoMobile: number };
+  days: { day: string; spocs: number }[];
+  statuses: CallStatusOption[];
+}
+
+export interface CallEvent {
+  id: string;
+  status: CallStatus;
+  prevStatus: CallStatus | null;
+  remarks: string | null;
+  followUpAt: string | null;
+  source: 'MANUAL' | 'CALL_PRIORITY' | 'IMPORT' | 'API';
+  occurredAt: string;
+  calledBy: NamedRef | null;
+  followUpTask?: { id: string; status: string; dueAt: string | null } | null;
+}
+
+export interface LogCallInput {
+  status: CallStatus;
+  remarks?: string;
+  followUpAt?: string;
+  salesStatusId?: string | null;
+  source?: 'MANUAL' | 'CALL_PRIORITY';
+}
+
+/** CASPA's labels — also used where the list isn't loaded (SPOC page, history) */
+export const CALL_STATUS_LABEL: Record<CallStatus, string> = {
+  NO_ANSWER: 'No Answer', BUSY: 'Busy', SWITCHED_OFF: 'Switched Off', WRONG_NUMBER: 'Wrong Number',
+  NUMBER_NOT_AVAILABLE: 'Number Not Available', CONNECTED_NOT_RELEVANT: 'Connected - Not Relevant',
+  CONNECTED_ASK_TO_CALL_LATER: 'Connected - Ask to Call Later', CONNECTED_INTERESTED: 'Connected - Interested',
+  CONNECTED_MEETING_REQUESTED: 'Connected - Meeting Requested', MEETING_FIXED: 'Meeting Fixed',
+  EMAIL_PROPOSAL_REQUESTED: 'Email/Proposal Requested', FOLLOW_UP_REQUIRED: 'Follow-up Required',
+  NOT_INTERESTED: 'Not Interested', REFERRED_TO_ANOTHER_SPOC: 'Referred to Another SPOC',
+  DATA_CORRECTION_REQUIRED: 'Data Correction Required',
+};
+export const CALL_NEEDS_FOLLOW_UP: CallStatus[] = ['CONNECTED_ASK_TO_CALL_LATER', 'CONNECTED_MEETING_REQUESTED', 'FOLLOW_UP_REQUIRED'];
+export const callTone = (s: CallStatus | null): 'success' | 'info' | 'warning' | 'danger' | 'neutral' =>
+  !s ? 'neutral'
+  : s === 'MEETING_FIXED' || s === 'CONNECTED_INTERESTED' || s === 'CONNECTED_MEETING_REQUESTED' || s === 'EMAIL_PROPOSAL_REQUESTED' ? 'success'
+  : s.startsWith('CONNECTED') || s === 'FOLLOW_UP_REQUIRED' ? 'info'
+  : s === 'NOT_INTERESTED' || s === 'WRONG_NUMBER' || s === 'DATA_CORRECTION_REQUIRED' ? 'danger'
+  : 'warning';
+
+// ── 🎯 Pre MQL / MQL / SQL board (CASPA sql_leads), derived from replies, meetings and deals
+export interface LeadRow {
+  spocId: string;
+  name: string;
+  designation: string | null;
+  email: string | null;
+  phone: string | null;
+  client: NamedRef;
+  owner: NamedRef | null;
+  assignedSales: NamedRef[];
+  stage: 'PRE_MQL' | 'MQL' | 'SQL';
+  manual: { stage: LeadStage; at: string | null; by: NamedRef | null } | null;
+  emailReplies: number;
+  waReplies: number;
+  firstReply: string | null;
+  lastContact: string | null;
+  lastReply: {
+    at: string;
+    channel: 'EMAIL' | 'WHATSAPP';
+    campaign: NamedRef;
+    subject: string | null;
+    text: string | null;
+  } | null;
+  callStatus: CallStatus | null;
+  callStatusAt: string | null;
+  lastCallAt: string | null;
+  meetings: number;
+  proposals: number;
+  deals: number;
+  revenueRs: number;
+}
+
+export interface LeadsBoard {
+  rows: LeadRow[];
+  counts: {
+    leads: number; preMql: number; mql: number; sql: number; emailReplies: number; waReplies: number;
+    manual: number; called: number; notCalled: number; meetings: number; proposals: number; noOwner: number;
+    revenueRs: number;
+  };
+}

@@ -596,6 +596,10 @@ export interface Spoc {
   keyAccountUser: Person | null;
   /** lead qualification: NONE → MQL → SQL, and the "call today" flag */
   leadStage: LeadStage;
+  /** latest call outcome (CASPA call_status) */
+  callStatus?: import('./callPriority').CallStatus | null;
+  callStatusAt?: string | null;
+  lastCallAt?: string | null;
   leadStageAt: string | null;
   leadStageBy: Person | null;
   callPriority: boolean;

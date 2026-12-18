@@ -497,6 +497,19 @@ export const deliveryTrackingApi = {
   remove: (id: string) => api.delete<void>(`/delivery-tracking/${id}`),
 };
 
+export const callPriorityApi = {
+  /** CASPA 📞 Call Priority: SPOCs mailed on the previous working day (or ?day=) */
+  list: (params?: { day?: string; userId?: string }) =>
+    api.get<import('@/types/callPriority').CallPriority>('/call-priority', params),
+  /** after the call: status, remarks, follow-up, SPOC sales status */
+  log: (spocId: string, body: import('@/types/callPriority').LogCallInput) =>
+    api.post<import('@/types/callPriority').CallEvent>(`/spocs/${spocId}/calls`, body),
+  history: (spocId: string) => api.get<import('@/types/callPriority').CallEvent[]>(`/spocs/${spocId}/calls`),
+  /** 🎯 Pre MQL / MQL / SQL — derived from replies, meetings, deals */
+  leads: (params?: { from?: string; to?: string; userId?: string }) =>
+    api.get<import('@/types/callPriority').LeadsBoard>('/leads', params),
+};
+
 // ── campaigns ────────────────────────────────────────────────────────────────
 //
 // We own them; n8n runs them (/svc/campaigns/*). This is the people-facing side.

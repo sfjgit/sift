@@ -44,6 +44,8 @@ import {
   Workflow,
   Settings2,
   type LucideIcon,
+  PhoneCall,
+  Crosshair,
 } from 'lucide-react';
 import type { PermissionKey } from './permissions';
 
@@ -99,6 +101,20 @@ export const NAV_SECTIONS: NavSection[] = [
         href: '/workspace',
         icon: LayoutDashboard,
         keywords: ['today', 'my work', 'my board', 'tasks', 'boards'],
+      },
+      {
+        label: 'Call priority',
+        href: '/call-priority',
+        icon: PhoneCall,
+        perm: 'spocs.read',
+        keywords: ['calls', 'call list', 'call today', 'yesterday campaign', 'follow up'],
+      },
+      {
+        label: 'Leads',
+        href: '/leads',
+        icon: Crosshair,
+        perm: 'spocs.read',
+        keywords: ['pre mql', 'mql', 'sql', 'replies', 'funnel', 'leads'],
       },
     ],
   },
