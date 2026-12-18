@@ -34,6 +34,7 @@ import type {
   AssignmentSpocRow,
   Coverage,
   CoverageBar,
+  CoverageTrends,
   CoverageField,
   CoverageGroupBy,
   CoverageReportRow,
@@ -498,6 +499,7 @@ export const campaignsApi = {
 
 export const coverageApi = {
   summary: (params?: ListParams) => api.get<Coverage>('/dashboard/coverage', params),
+  trends: (params?: ListParams) => api.get<CoverageTrends>('/dashboard/coverage/trends', params),
   by: (field: CoverageField, params?: ListParams) =>
     api.get<CoverageBar[]>('/dashboard/coverage/by', { ...params, field }),
   report: (groupBy: CoverageGroupBy, params?: ListParams) =>

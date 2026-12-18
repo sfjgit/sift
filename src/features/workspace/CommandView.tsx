@@ -77,6 +77,7 @@ import { cn } from '@/lib/utils';
 import type { Spoc, ClientListItem, LeadStage } from '@/types/crm';
 import type { CoverageBar, CoverageBreakdown } from '@/types/meetings';
 import type { ListParams } from '@/types/api';
+import { ColumnChart, TrendChart } from '@/components/charts/Charts';
 import type { SpocFilterOptions } from '@/types/crm';
 import {
   ALL_COLUMNS,
@@ -489,6 +490,12 @@ export function CommandView() {
   const summary = useQuery({
     queryKey: ['coverage', 'summary', summaryParams],
     queryFn: () => coverageApi.summary(summaryParams),
+    enabled: canClients,
+  });
+  // the charts row — tenant-wide trends, so no scope params (see getCoverageTrends)
+  const trends = useQuery({
+    queryKey: ['coverage', 'trends'],
+    queryFn: () => coverageApi.trends(),
     enabled: canClients,
   });
   const d = summary.data;
@@ -996,6 +1003,35 @@ export function CommandView() {
         />
       </div>
 
+      {/* ── charts row: trends we actually hold (CASPA's "Messages sent" / activity) ── */}
+      <div className="grid gap-2 md:grid-cols-3">
+        <ChartCard title="Messages sent" hint="campaign sends · last 45 days">
+          <TrendChart
+            data={trends.data?.messagesByDay ?? []}
+            series={[{ key: 'value', label: 'Messages' }]}
+            variant="area"
+            height={150}
+            xFormatter={dayLabel}
+          />
+        </ChartCard>
+        <ChartCard title="Meetings" hint="held / booked · by month">
+          <ColumnChart
+            data={(trends.data?.meetingsByMonth ?? []).map(b => ({ label: b.bucket, value: b.value }))}
+            series={[{ key: 'value', label: 'Meetings' }]}
+            xFormatter={monthLabel}
+            height={150}
+          />
+        </ChartCard>
+        <ChartCard title="SPOCs added" hint="pipeline growth · by month">
+          <ColumnChart
+            data={(trends.data?.spocsByMonth ?? []).map(b => ({ label: b.bucket, value: b.value }))}
+            series={[{ key: 'value', label: 'SPOCs' }]}
+            xFormatter={monthLabel}
+            height={150}
+          />
+        </ChartCard>
+      </div>
+
       {/* ── the records, right here ── */}
       {/* ── what you can do with the rows you ticked ── */}
       {view === 'spocs' && (
@@ -1435,6 +1471,40 @@ interface MiniRow {
   spocs: number;
   /** omitted for breakdowns the /by endpoint serves (it counts SPOCs only) */
   clients?: number;
+}
+
+// '2026-12-14' → '14 Dec' · '2026-12' → 'Dec 26'
+const dayLabel = (b: string) => {
+  const d = new Date(`${b}T00:00:00`);
+  return Number.isNaN(+d) ? b : d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+};
+const monthLabel = (b: string) => {
+  const [y, m] = b.split('-');
+  const d = new Date(Number(y), Number(m) - 1, 1);
+  return Number.isNaN(+d) ? b : d.toLocaleDateString('en-IN', { month: 'short', year: '2-digit' });
+};
+
+/** a titled card around one chart in the workspace charts row */
+function ChartCard({
+  title,
+  hint,
+  children,
+}: {
+  title: string;
+  hint?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-lg border border-border bg-card p-2.5">
+      <div className="mb-1 flex items-baseline justify-between gap-2">
+        <span className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+          {title}
+        </span>
+        {hint && <span className="text-[10px] text-muted-foreground">{hint}</span>}
+      </div>
+      {children}
+    </div>
+  );
 }
 
 // CASPA drew several "SPOCs by …" bars (category, state, designation, …). We keep two

@@ -411,3 +411,10 @@ export interface KeyAccountAnalytics {
   proposals: { byStatus: KaDatum[]; value: KaDatum[] };
   kaSpocs: { ownership: KaDatum[] };
 }
+
+/** workspace charts row — time series we actually hold (tenant-wide) */
+export interface CoverageTrends {
+  messagesByDay: { bucket: string; value: number }[];
+  meetingsByMonth: { bucket: string; value: number }[];
+  spocsByMonth: { bucket: string; value: number }[];
+}
