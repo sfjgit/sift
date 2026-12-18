@@ -44,7 +44,7 @@ export interface WeeklyReview {
   nextProposalSubmitRs: string;
   nextProposalCloseNo: number;
   nextProposalCloseRs: string;
-  serviceLineData: Record<string, unknown> | null;
+  serviceLineData: ServiceLineData | null;
   remarks: string | null;
   closingNotes: Record<string, unknown> | null;
 }
@@ -114,10 +114,26 @@ export interface TeamWeek {
   missing: Person[];
 }
 
+/** one service line's share of a BU's week — the eight metrics, as entered (strings tolerated) */
+export interface ServiceLineSplitRow {
+  virtualMeetings?: number;
+  inpersonMeetings?: number;
+  emailsPlanned?: number;
+  dataGrabbing?: number;
+  proposalSubmittedNo?: number;
+  proposalSubmittedRs?: number;
+  proposalClosedNo?: number;
+  proposalClosedRs?: number;
+}
+
+/** serviceLineData = { "<serviceLineId>": { …the eight metrics } } */
+export type ServiceLineData = Record<string, ServiceLineSplitRow>;
+
 export interface WeeklyReviewInput {
   businessUnitId: string;
   year: number;
   week: number;
+  serviceLineData?: ServiceLineData | null;
   virtualMeetings: number;
   inpersonMeetings: number;
   emailsPlanned: number;

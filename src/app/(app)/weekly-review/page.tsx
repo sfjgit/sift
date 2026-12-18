@@ -57,6 +57,10 @@ function WeeklyReviewPage() {
   const isThisWeek = period.year === now.year && period.week === now.week;
 
   const bus = useMasters('business-units').data ?? [];
+  const serviceLines = (useMasters('service-lines', { activeOnly: true }).data ?? []).map(s => ({
+    id: s.id,
+    name: s.name,
+  }));
 
   const mine = useQuery({
     queryKey: ['weekly-review', 'mine', period],
@@ -147,6 +151,7 @@ function WeeklyReviewPage() {
                     week={period.week}
                     readOnly={readOnly}
                     existing={mine.data?.reviews.find(r => r.businessUnit.id === b.id)}
+                    serviceLines={serviceLines}
                     onSaved={() => void mine.refetch()}
                   />
                 ))}
