@@ -75,7 +75,8 @@ import { useUi } from '@/stores/ui';
 import { fmtNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Spoc, ClientListItem, LeadStage } from '@/types/crm';
-import type { CoverageBreakdown } from '@/types/meetings';
+import type { CoverageBar, CoverageBreakdown } from '@/types/meetings';
+import type { ListParams } from '@/types/api';
 import type { SpocFilterOptions } from '@/types/crm';
 import {
   ALL_COLUMNS,
@@ -390,8 +391,9 @@ export function CommandView() {
   const clearPicked = () => setPickedRows(new Map());
   const pickedIds = useMemo(() => [...picked.keys()], [picked]);
 
-  const stateF = u.state[0] ?? '';
-  const catF = u.clientCategoryId[0] ?? '';
+  // each breakdown panel remembers which field it is showing (CASPA's several "SPOCs by …" bars)
+  const [brkA, setBrkA] = useState<BrkField>('category');
+  const [brkB, setBrkB] = useState<BrkField>('state');
   const worked = u.worked;
   const wa = u.wa;
   const programme = u.programme;
@@ -974,20 +976,23 @@ export function CommandView() {
           <Figure label="Categories" value={d?.categoriesRepresented} loading={summary.isLoading}
                   sub="represented" />
         </div>
-        <MiniBars
-            title="SPOCs by client category"
-            rows={d?.breakdowns.byCategory}
-            loading={summary.isLoading}
-            activeKey={catF}
-            hrefFor={r => hrefWith({ clientCategoryId: r.key === catF ? [] : [r.key], page: 1 })}
-            disabled={r => !r.key}
-          />
-        <MiniBars
-            title="SPOCs by state"
-            rows={d?.breakdowns.byState}
-            loading={summary.isLoading}
-            activeKey={stateF}
-            hrefFor={r => hrefWith({ state: r.key === stateF ? [] : [r.key], page: 1 })}
+        <SwitchBreakdown
+          field={brkA}
+          onField={setBrkA}
+          summaryRows={d?.breakdowns ?? {}}
+          summaryLoading={summary.isLoading}
+          params={summaryParams}
+          u={u}
+          hrefWith={hrefWith}
+        />
+        <SwitchBreakdown
+          field={brkB}
+          onField={setBrkB}
+          summaryRows={d?.breakdowns ?? {}}
+          summaryLoading={summary.isLoading}
+          params={summaryParams}
+          u={u}
+          hrefWith={hrefWith}
         />
       </div>
 
@@ -1424,30 +1429,126 @@ function Figure({
  * a bar IS a filter, so it can be middle-clicked, copied, and Back comes home from wherever it
  * leads. The width is relative to the biggest bar, which is what makes the shape readable.
  */
+interface MiniRow {
+  key: string;
+  label: string;
+  spocs: number;
+  /** omitted for breakdowns the /by endpoint serves (it counts SPOCs only) */
+  clients?: number;
+}
+
+// CASPA drew several "SPOCs by …" bars (category, state, designation, …). We keep two
+// panels but let each pick its field, so all of them are reachable without clutter.
+const BRK_FIELDS = [
+  { v: 'category', label: 'Client category' },
+  { v: 'state', label: 'State' },
+  { v: 'designation', label: 'Designation' },
+  { v: 'salesStatus', label: 'Sales status' },
+] as const;
+type BrkField = (typeof BRK_FIELDS)[number]['v'];
+
+/** one switchable "SPOCs by …" panel — the summary feeds category/state, /by feeds the rest */
+function SwitchBreakdown({
+  field,
+  onField,
+  summaryRows,
+  summaryLoading,
+  params,
+  u,
+  hrefWith,
+}: {
+  field: BrkField;
+  onField: (f: BrkField) => void;
+  summaryRows: { byCategory?: CoverageBreakdown[]; byState?: CoverageBreakdown[] };
+  summaryLoading: boolean;
+  params: ListParams;
+  u: { clientCategoryId: string[]; state: string[]; designation: string; salesStatusId: string[] };
+  hrefWith: (patch: Record<string, unknown>) => string;
+}) {
+  const fromSummary = field === 'category' || field === 'state';
+  const remote = useQuery({
+    queryKey: ['coverage', 'by', field, params],
+    queryFn: () => coverageApi.by(field, params),
+    enabled: !fromSummary,
+  });
+  const rows: MiniRow[] = fromSummary
+    ? (field === 'category' ? summaryRows.byCategory : summaryRows.byState) ?? []
+    : (remote.data ?? ([] as CoverageBar[])).map(r => ({ key: r.key, label: r.label, spocs: r.count }));
+  const loading = fromSummary ? summaryLoading : remote.isLoading;
+  const active =
+    field === 'category'
+      ? u.clientCategoryId[0] ?? ''
+      : field === 'state'
+        ? u.state[0] ?? ''
+        : field === 'designation'
+          ? u.designation
+          : u.salesStatusId[0] ?? '';
+  const hrefFor = (r: MiniRow) => {
+    const same = r.key === active;
+    switch (field) {
+      case 'category':
+        return hrefWith({ clientCategoryId: same ? [] : [r.key], page: 1 });
+      case 'state':
+        return hrefWith({ state: same ? [] : [r.key], page: 1 });
+      case 'designation':
+        return hrefWith({ designation: same ? '' : r.key, page: 1 });
+      case 'salesStatus':
+        return hrefWith({ salesStatusId: same ? [] : [r.key], page: 1 });
+    }
+  };
+  return (
+    <MiniBars
+      title="SPOCs by"
+      control={
+        <select
+          value={field}
+          onChange={e => onField(e.target.value as BrkField)}
+          className="rounded border border-border bg-background px-1 py-0.5 text-[10px] text-muted-foreground focus:outline-none"
+          aria-label="Choose breakdown"
+        >
+          {BRK_FIELDS.map(f => (
+            <option key={f.v} value={f.v}>
+              {f.label}
+            </option>
+          ))}
+        </select>
+      }
+      rows={rows}
+      loading={loading}
+      activeKey={active}
+      hrefFor={hrefFor}
+      disabled={r => !r.key}
+    />
+  );
+}
+
 function MiniBars({
   title,
+  control,
   rows,
   loading,
   activeKey,
   hrefFor,
   disabled,
 }: {
-  title: string;
-  rows?: CoverageBreakdown[];
+  title: React.ReactNode;
+  /** a control (e.g. a field picker) shown where the "big → small" hint usually is */
+  control?: React.ReactNode;
+  rows?: MiniRow[];
   loading: boolean;
   activeKey: string;
-  hrefFor: (r: CoverageBreakdown) => string;
-  disabled?: (r: CoverageBreakdown) => boolean;
+  hrefFor: (r: MiniRow) => string;
+  disabled?: (r: MiniRow) => boolean;
 }) {
   const top = rows?.slice(0, 5) ?? [];
   const max = Math.max(1, ...top.map(r => r.spocs));
   return (
     <div className="rounded-lg border border-border bg-card p-2.5">
-      <div className="mb-1.5 flex items-baseline justify-between gap-2">
+      <div className="mb-1.5 flex items-center justify-between gap-2">
         <span className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
           {title}
         </span>
-        <span className="text-[10px] text-muted-foreground">big → small</span>
+        {control ?? <span className="text-[10px] text-muted-foreground">big → small</span>}
       </div>
       {loading ? (
         <div className="flex flex-col gap-1.5">
@@ -1466,7 +1567,9 @@ function MiniBars({
                 <span className="relative z-10 truncate pr-2">{r.label}</span>
                 <span className="relative z-10 tabular text-muted-foreground">
                   {fmtNumber(r.spocs)}
-                  <span className="ml-1.5 text-[10px] opacity-70">/ {fmtNumber(r.clients)}</span>
+                  {r.clients != null && (
+                    <span className="ml-1.5 text-[10px] opacity-70">/ {fmtNumber(r.clients)}</span>
+                  )}
                 </span>
                 <span
                   aria-hidden
