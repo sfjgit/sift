@@ -20,7 +20,7 @@
 
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -46,8 +46,19 @@ import {
   UserPlus,
   PanelTopClose,
   PanelTopOpen,
+  Maximize2,
+  Minimize2,
+  Bookmark,
+  Plus,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Segmented } from '@/components/ui/segmented';
@@ -314,6 +325,33 @@ export function CommandView() {
   const cols = useMemo(() => resolveColumns(colKeys), [colKeys]);
   const setCols = (keys: string[]) =>
     setU({ cols: keys.length === DEFAULT_COLUMNS.length && keys.every((k, i) => k === DEFAULT_COLUMNS[i]) ? [] : keys });
+  // lift the table over the whole window (CASPA parity: full-screen); Esc leaves
+  const [tableFull, setTableFull] = useState(false);
+  useEffect(() => {
+    if (!tableFull) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !document.querySelector('[role=dialog][data-state=open],[role=menu]'))
+        setTableFull(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [tableFull]);
+  // drag a column header onto another to reorder the shown columns (CASPA parity: repositioning)
+  const reorderCols = (from: string, to: string) => {
+    if (from === to) return;
+    const next = [...colKeys];
+    const fi = next.indexOf(from);
+    const ti = next.indexOf(to);
+    if (fi < 0 || ti < 0) return;
+    next.splice(fi, 1);
+    next.splice(ti, 0, from);
+    setCols(next);
+  };
   // the filter panel reads and writes its own slice of the same URL state
   const filters: FilterValues = useMemo(
     () => ({
@@ -723,6 +761,7 @@ export function CommandView() {
           />
         </div>
         {view === 'spocs' && <FilterPanel value={filters} onChange={setFilters} />}
+        <SavedViews current={u} onApply={setU} />
         <Button
           variant={focus ? 'default' : 'outline'}
           size="sm"
@@ -1105,8 +1144,24 @@ export function CommandView() {
             ? 'Loading…'
             : `${fmtNumber(total)} ${view === 'spocs' ? 'SPOCs' : 'clients'} in this slice · right-click a row for its actions`
         }
-        actions={view === 'spocs' ? <ColumnChooser value={colKeys} onChange={setCols} /> : undefined}
-        className="flex min-h-0 flex-1 flex-col"
+        actions={
+          <div className="flex items-center gap-2">
+            {view === 'spocs' && <ColumnChooser value={colKeys} onChange={setCols} />}
+            <Button
+              variant="outline"
+              size="icon-sm"
+              onClick={() => setTableFull(f => !f)}
+              aria-label={tableFull ? 'Exit full screen' : 'Full screen'}
+              title={tableFull ? 'Exit full screen (Esc)' : 'Full screen'}
+            >
+              {tableFull ? <Minimize2 /> : <Maximize2 />}
+            </Button>
+          </div>
+        }
+        className={cn(
+          'flex min-h-0 flex-1 flex-col',
+          tableFull && 'fixed inset-0 z-50 m-0 rounded-none bg-background p-3'
+        )}
         bodyClassName="min-h-0 flex-1 overflow-auto p-0"
       >
         {list.isLoading ? (
@@ -1143,6 +1198,7 @@ export function CommandView() {
             onEdited={() => void qc.invalidateQueries({ queryKey: ['coverage'] })}
             sort={sort}
             onSort={onSort}
+            onReorder={reorderCols}
           />
         ) : (
           <ClientTable rows={clientList.data?.data ?? []} menu={clientMenu} />
@@ -1174,15 +1230,22 @@ function SortHeader({
   label,
   sort,
   onSort,
+  headerProps,
 }: {
   col: SpocSort;
   label: string;
   sort: Sort;
   onSort: (key: SpocSort) => void;
+  /** drag-reorder props spread onto the <th> (from SpocTable) */
+  headerProps?: React.ThHTMLAttributes<HTMLTableCellElement>;
 }) {
   const active = sort.by === col;
   return (
-    <th scope="col" aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+    <th
+      scope="col"
+      aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+      {...headerProps}
+    >
       <button
         type="button"
         onClick={() => onSort(col)}
@@ -1237,6 +1300,7 @@ function SpocTable({
   picked,
   onToggleRow,
   onTogglePage,
+  onReorder,
 }: {
   rows: Spoc[];
   cols: SpocColumn[];
@@ -1250,10 +1314,38 @@ function SpocTable({
   picked: Map<string, BasketRow>;
   onToggleRow: (s: Spoc) => void;
   onTogglePage: (rows: Spoc[]) => void;
+  /** drag a header onto another to reorder the shown columns */
+  onReorder?: (from: string, to: string) => void;
 }) {
   const router = useRouter();
   const onThisPage = rows.filter(r => picked.has(r.id)).length;
   const allOn = rows.length > 0 && onThisPage === rows.length;
+  const dragKey = useRef<string | null>(null);
+  const [overKey, setOverKey] = useState<string | null>(null);
+  const dragProps = (key: string) =>
+    onReorder
+      ? {
+          draggable: true,
+          onDragStart: (e: React.DragEvent) => {
+            dragKey.current = key;
+            e.dataTransfer.effectAllowed = 'move';
+          },
+          onDragOver: (e: React.DragEvent) => {
+            e.preventDefault();
+            if (overKey !== key) setOverKey(key);
+          },
+          onDragLeave: () => setOverKey(o => (o === key ? null : o)),
+          onDrop: (e: React.DragEvent) => {
+            e.preventDefault();
+            if (dragKey.current) onReorder(dragKey.current, key);
+            dragKey.current = null;
+            setOverKey(null);
+          },
+          'data-over': overKey === key || undefined,
+          className: 'cursor-grab data-[over]:bg-primary/10',
+          title: 'Drag to reorder',
+        }
+      : {};
   return (
     <table className="crm-sheet w-full">
       <thead className="sticky top-0 z-10 bg-background">
@@ -1267,9 +1359,16 @@ function SpocTable({
           </th>
           {cols.map(c =>
             c.sort ? (
-              <SortHeader key={c.key} col={c.sort} label={c.label} sort={sort} onSort={onSort} />
+              <SortHeader
+                key={c.key}
+                col={c.sort}
+                label={c.label}
+                sort={sort}
+                onSort={onSort}
+                headerProps={dragProps(c.key)}
+              />
             ) : (
-              <th key={c.key} scope="col">
+              <th key={c.key} scope="col" {...dragProps(c.key)}>
                 {c.label}
               </th>
             )
@@ -1517,6 +1616,75 @@ interface MiniRow {
   spocs: number;
   /** omitted for breakdowns the /by endpoint serves (it counts SPOCs only) */
   clients?: number;
+}
+
+type WsState = Partial<typeof WS_DEFAULTS>;
+interface SavedView {
+  name: string;
+  state: WsState;
+}
+
+/** named snapshots of the whole slice (filters + columns + sort), saved in this browser */
+function SavedViews({ current, onApply }: { current: WsState; onApply: (s: WsState) => void }) {
+  const KEY = 'ws:views';
+  const [views, setViews] = useState<SavedView[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(KEY) || '[]') as SavedView[];
+    } catch {
+      return [];
+    }
+  });
+  const persist = (v: SavedView[]) => {
+    setViews(v);
+    try {
+      localStorage.setItem(KEY, JSON.stringify(v));
+    } catch {
+      /* private mode — just not remembered */
+    }
+  };
+  const save = () => {
+    const name = window.prompt('Name this view')?.trim();
+    if (!name) return;
+    persist([...views.filter(x => x.name !== name), { name, state: current }]);
+  };
+  const remove = (name: string) => persist(views.filter(x => x.name !== name));
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="sm" title="Saved views">
+          <Bookmark />
+          Views{views.length ? ` (${views.length})` : ''}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-56">
+        <DropdownMenuItem onSelect={save}>
+          <Plus /> Save current view…
+        </DropdownMenuItem>
+        {views.length > 0 && <DropdownMenuSeparator />}
+        {views.map(v => (
+          <DropdownMenuItem
+            key={v.name}
+            className="group justify-between"
+            onSelect={() => onApply({ ...v.state, page: 1 })}
+          >
+            <span className="truncate">{v.name}</span>
+            <button
+              type="button"
+              aria-label={`Delete view ${v.name}`}
+              onClick={e => {
+                e.stopPropagation();
+                e.preventDefault();
+                remove(v.name);
+              }}
+              className="shrink-0 rounded p-0.5 text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-foreground"
+            >
+              <X className="size-3.5" />
+            </button>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 }
 
 // '2026-12-14' → '14 Dec' · '2026-12' → 'Dec 26'
