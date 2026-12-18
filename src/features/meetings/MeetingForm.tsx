@@ -268,6 +268,7 @@ export function MeetingForm({
   const decide = useDecideMeeting(clientId, taskId);
   const files = useMeetingFiles(clientId, taskId);
   const fileInput = useRef<HTMLInputElement>(null);
+  const selfieInput = useRef<HTMLInputElement>(null);
   const [pendingKind, setPendingKind] = useState<MeetingFileKind | null>(null);
   const [form, setForm] = useState<MeetingFormState | null>(null);
   const { locating, locate } = useLocate((lat, lng) =>
@@ -418,6 +419,25 @@ export function MeetingForm({
           }}
         />
 
+        {/* the selfie: front camera on a phone (capture="user"), a file picker on a laptop.
+            Choosing the photo uploads it AND fires geolocation in the same gesture, so the
+            location belongs to the moment the selfie was taken. */}
+        <input
+          ref={selfieInput}
+          type="file"
+          accept="image/*"
+          capture="user"
+          className="hidden"
+          onChange={e => {
+            const file = e.target.files?.[0];
+            if (file) {
+              files.upload.mutate({ kind: 'VISIT_PHOTO', file });
+              locate();
+            }
+            e.target.value = '';
+          }}
+        />
+
         <MeetingFields
           form={form}
           set={set}
@@ -438,6 +458,7 @@ export function MeetingForm({
             },
             onRemove: fileId => files.remove.mutate(fileId),
             onOpen: fileId => void files.open(fileId),
+            onSelfie: () => selfieInput.current?.click(),
           }}
         />
       </div>

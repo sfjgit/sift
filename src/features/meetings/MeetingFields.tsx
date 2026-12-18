@@ -15,7 +15,7 @@
 
 'use client';
 
-import { FileUp, Loader2, MapPin, Paperclip, Trash2 } from 'lucide-react';
+import { Camera, FileUp, Loader2, MapPin, Paperclip, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
@@ -90,6 +90,8 @@ export function MeetingFields({
     onOpen: (id: string) => void;
     busy: boolean;
     pending: MeetingFileKind | null;
+    /** the in-person check-in: front camera + location in one tap (14 Dec review) */
+    onSelfie?: () => void;
   };
   locating?: boolean;
   onLocate?: () => void;
@@ -452,6 +454,38 @@ export function MeetingFields({
       {/* ── visit & notes ─────────────────────────────────────────────────── */}
       <TabsContent value="visit" className="pt-4">
         <FormCanvas width="wide" className="grid gap-4 sm:grid-cols-2">
+          {/* the in-person check-in (14 Dec review): one tap takes the selfie AND stamps the
+              location, so a visit cannot be logged from the wrong place after the fact */}
+          {files?.onSelfie && (
+            <div className="rounded-lg border border-dashed bg-muted/30 p-3 sm:col-span-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-medium">In-person check-in</p>
+                  <p className="text-xs text-muted-foreground">
+                    Take a selfie at the meeting — your location is captured with it.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={files.busy || locating}
+                  onClick={files.onSelfie}
+                >
+                  {files.busy || locating ? (
+                    <Loader2 className="animate-spin" />
+                  ) : (
+                    <Camera />
+                  )}
+                  Take selfie &amp; location
+                </Button>
+              </div>
+              {(form.visitLat || form.visitLng) && (
+                <p className="mt-2 inline-flex items-center gap-1 text-xs text-success">
+                  <MapPin className="size-3" /> Location stamped · {form.visitLat}, {form.visitLng}
+                </p>
+              )}
+            </div>
+          )}
           <Field label="Where you met them" htmlFor="mf-addr" className="sm:col-span-2">
             <Textarea
               id="mf-addr"
