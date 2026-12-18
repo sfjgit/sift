@@ -19,6 +19,8 @@ import { UserAvatar } from '@/components/common/UserAvatar';
 import { RequirePermission } from '@/features/auth/RequirePermission';
 import { usePermissions } from '@/features/auth/usePermissions';
 import { WeekForm } from '@/features/weekly/WeekForm';
+import { ConsolidationPanel } from '@/features/weekly/Consolidation';
+import type { Consolidation } from '@/types/weeklyReview';
 import { useMasters } from '@/hooks/queries';
 import { weeklyReviewApi } from '@/lib/api/endpoints';
 import { fmtInr, fullName } from '@/lib/format';
@@ -132,21 +134,35 @@ function WeeklyReviewPage() {
         mine.isLoading ? (
           <p className="py-10 text-center text-sm text-muted-foreground">Loading…</p>
         ) : (
-          <div className="grid gap-3 lg:grid-cols-2">
-            {bus
-              .filter(b => b.isActive)
-              .map(b => (
-                <WeekForm
-                  key={b.id}
-                  businessUnitId={b.id}
-                  businessUnitName={b.name}
-                  year={period.year}
-                  week={period.week}
-                  readOnly={readOnly}
-                  existing={mine.data?.reviews.find(r => r.businessUnit.id === b.id)}
-                  onSaved={() => void mine.refetch()}
-                />
-              ))}
+          <div className="space-y-3">
+            <div className="grid gap-3 lg:grid-cols-2">
+              {bus
+                .filter(b => b.isActive)
+                .map(b => (
+                  <WeekForm
+                    key={b.id}
+                    businessUnitId={b.id}
+                    businessUnitName={b.name}
+                    year={period.year}
+                    week={period.week}
+                    readOnly={readOnly}
+                    existing={mine.data?.reviews.find(r => r.businessUnit.id === b.id)}
+                    onSaved={() => void mine.refetch()}
+                  />
+                ))}
+            </div>
+            <ConsolidationPanel
+              key={`${period.year}-${period.week}`}
+              year={period.year}
+              week={period.week}
+              readOnly={readOnly}
+              existing={
+                (mine.data?.reviews.find(r => r.closingNotes)?.closingNotes as
+                  | Consolidation
+                  | undefined) ?? null
+              }
+              onSaved={() => void mine.refetch()}
+            />
           </div>
         )
       ) : team.isLoading ? (
@@ -189,9 +205,9 @@ function WeeklyReviewPage() {
             </div>
           )}
 
-          <div className="crm-box overflow-x-auto">
+          <div className="crm-box crm-scroll">
             <table className="crm-sheet">
-              <thead>
+              <thead className="sticky top-0 z-10">
                 <tr>
                   <th scope="col">Person</th>
                   <th scope="col">BU</th>

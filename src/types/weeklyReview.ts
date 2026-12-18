@@ -49,6 +49,46 @@ export interface WeeklyReview {
   closingNotes: Record<string, unknown> | null;
 }
 
+/**
+ * The week's narrative consolidation — CASPA's "Overall Sales Discipline" (section A) and
+ * "Closing Questions" (section H). Stored once per week in `closingNotes`. All fields optional
+ * strings so a partially-filled form round-trips cleanly.
+ */
+export interface Consolidation {
+  // ── Sales discipline ──
+  /** Q1 outreach volume, last 5 days */
+  emailsSent?: string;
+  callsMade?: string;
+  linkedinConnects?: string;
+  meetingsFixed?: string;
+  /** Q2 conversion ratios (%) */
+  outreachToResponse?: string;
+  responseToMeeting?: string;
+  meetingToProposal?: string;
+  /** Q3 */
+  serviceLineAnalysis?: string;
+  /** Q4 pipeline value vs last Friday */
+  pipelineAbsoluteRs?: string;
+  pipelineGrowthPct?: string;
+  /** Q5 */
+  topDeals?: string;
+  // ── Closing questions ──
+  marketLearning?: string;
+  ceoIntervention?: string;
+  dealBlockers?: string;
+  introductionsDeployment?: string;
+  /** commitment for next 5 working days */
+  commitOutreach?: string;
+  commitMeetings?: string;
+  commitPipelineRs?: string;
+}
+
+export interface ConsolidationInput {
+  year: number;
+  week: number;
+  closingNotes: Consolidation | null;
+}
+
 export interface MyWeek {
   year: number;
   week: number;

@@ -100,7 +100,13 @@ import type {
   StepRun,
   StepRunDetail,
 } from '@/types/crm';
-import type { MyWeek, TeamWeek, WeeklyReview, WeeklyReviewInput } from '@/types/weeklyReview';
+import type {
+  ConsolidationInput,
+  MyWeek,
+  TeamWeek,
+  WeeklyReview,
+  WeeklyReviewInput,
+} from '@/types/weeklyReview';
 import type { SpocReleaseRequest } from '@/types/spocRelease';
 import type {
   CampaignDetail,
@@ -469,6 +475,8 @@ export const weeklyReviewApi = {
   mine: (params?: { year?: number; week?: number; userId?: string }) =>
     api.get<MyWeek>('/weekly-review', params),
   save: (body: WeeklyReviewInput) => api.put<WeeklyReview>('/weekly-review', body),
+  saveConsolidation: (body: ConsolidationInput) =>
+    api.put<{ count: number }>('/weekly-review/consolidation', body),
   team: (params?: { year?: number; week?: number }) =>
     api.get<TeamWeek>('/weekly-review/team', params),
 };
