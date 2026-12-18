@@ -107,6 +107,12 @@ import type {
   WeeklyReview,
   WeeklyReviewInput,
 } from '@/types/weeklyReview';
+import type {
+  DeliveryInput,
+  DeliveryReport,
+  DeliveryRecord,
+  DeliveryReportParams,
+} from '@/types/deliveryTracking';
 import type { SpocReleaseRequest } from '@/types/spocRelease';
 import type {
   CampaignDetail,
@@ -479,6 +485,13 @@ export const weeklyReviewApi = {
     api.put<{ count: number }>('/weekly-review/consolidation', body),
   team: (params?: { year?: number; week?: number }) =>
     api.get<TeamWeek>('/weekly-review/team', params),
+};
+
+// ── delivery / recruitment tracking ─────────────────────────────────────────
+export const deliveryTrackingApi = {
+  report: (params?: DeliveryReportParams) => api.get<DeliveryReport>('/delivery-tracking', params),
+  save: (body: DeliveryInput) => api.put<DeliveryRecord>('/delivery-tracking', body),
+  remove: (id: string) => api.delete<void>(`/delivery-tracking/${id}`),
 };
 
 // ── campaigns ────────────────────────────────────────────────────────────────
