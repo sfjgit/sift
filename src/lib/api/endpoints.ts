@@ -39,6 +39,7 @@ import type {
   CoverageReportRow,
   KeyAccountClient,
   KeyAccountSpoc,
+  KeyAccountAnalytics,
   KeyAccountStats,
   MeetingFile,
   MeetingFileKind,
@@ -562,6 +563,8 @@ export const keyAccountsApi = {
   spocs: (params?: ListParams) =>
     api.get<KeyAccountSpoc[]>('/key-accounts', { ...params, of: 'spocs' }),
   stats: (params?: ListParams) => api.get<KeyAccountStats>('/key-accounts/stats', params),
+  analytics: (params?: ListParams) =>
+    api.get<KeyAccountAnalytics>('/key-accounts/analytics', params),
 };
 
 /** the logged-in user's own things */

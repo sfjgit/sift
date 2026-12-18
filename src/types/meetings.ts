@@ -395,3 +395,19 @@ export interface AssignmentHistoryRow {
   by: Person | null;
   note: string | null;
 }
+
+/** one labelled value for a key-account chart (CASPA's mkBar/mkDonut rows) */
+export interface KaDatum {
+  label: string;
+  value: number;
+}
+
+/** CASPA dashboard_key_account, as data: the funnel and every tab's breakdowns */
+export interface KeyAccountAnalytics {
+  funnel: { clients: number; spocs: number; meetings: number; proposals: number; closed: number };
+  clients: { byCategory: KaDatum[]; updated: KaDatum[] };
+  spocs: { byCategory: KaDatum[]; coverage: KaDatum[] };
+  meetings: { outcomes: KaDatum[]; overTime: KaDatum[] };
+  proposals: { byStatus: KaDatum[]; value: KaDatum[] };
+  kaSpocs: { ownership: KaDatum[] };
+}

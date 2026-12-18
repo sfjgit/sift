@@ -24,6 +24,7 @@ export const keyAccountKeys = {
   list: (of: 'clients' | 'spocs', params?: ListParams) =>
     ['key-accounts', of, params ?? {}] as const,
   stats: (params?: ListParams) => ['key-accounts', 'stats', params ?? {}] as const,
+  analytics: (params?: ListParams) => ['key-accounts', 'analytics', params ?? {}] as const,
 };
 
 /** one meeting + this tenant's pick lists + whether I may approve it */
@@ -63,6 +64,9 @@ export const useMeetingStats = (params: ListParams) =>
 
 export const useKeyAccountStats = (params: ListParams) =>
   useQuery({ queryKey: keyAccountKeys.stats(params), queryFn: () => keyAccountsApi.stats(params) });
+
+export const useKeyAccountAnalytics = (params: ListParams) =>
+  useQuery({ queryKey: keyAccountKeys.analytics(params), queryFn: () => keyAccountsApi.analytics(params) });
 
 /** everything a saved meeting touches: itself, the client's work list, the Meetings page */
 const touched = (clientId: string, taskId: string) => [
