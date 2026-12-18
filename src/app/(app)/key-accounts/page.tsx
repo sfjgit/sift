@@ -22,11 +22,14 @@ import {
   FileText,
   Handshake,
   IndianRupee,
+  PanelTopClose,
+  PanelTopOpen,
   Search,
   Star,
   TriangleAlert,
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Segmented } from '@/components/ui/segmented';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -150,7 +153,8 @@ function Funnel({
 
 function ClientRows({ rows }: { rows: KeyAccountClient[] }) {
   return (
-    <div className="crm-box overflow-x-auto">
+    <div className="crm-box">
+      <div className="crm-scroll">
       <table className="crm-sheet">
         <caption className="sr-only">
           Key account clients, with who holds each one and what it has produced
@@ -241,13 +245,15 @@ function ClientRows({ rows }: { rows: KeyAccountClient[] }) {
           ))}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }
 
 function SpocRows({ rows }: { rows: KeyAccountSpoc[] }) {
   return (
-    <div className="crm-box overflow-x-auto">
+    <div className="crm-box">
+      <div className="crm-scroll">
       <table className="crm-sheet">
         <caption className="sr-only">Key contacts, with who holds each one</caption>
         <thead>
@@ -298,12 +304,14 @@ function SpocRows({ rows }: { rows: KeyAccountSpoc[] }) {
           ))}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }
 
 function KeyAccountsPage() {
   const [of, setOf] = useState<Of>('clients');
+  const [focus, setFocus] = useState(false); // hide everything above the tables
   const [owner, setOwner] = useState<Owner>('all');
   const [win, setWin] = useState<Window>('all');
   const [buId, setBuId] = useState<string | null>(null);
@@ -344,6 +352,8 @@ function KeyAccountsPage() {
 
   return (
     <div className="space-y-3">
+      {!focus && (
+      <>
       <div>
         <PageTitle hint="The clients and people someone has put their name against — and what they are worth.">
           ⭐ Key account dashboard
@@ -536,8 +546,11 @@ function KeyAccountsPage() {
           </div>
         </TabsContent>
       </Tabs>
+      </>
+      )}
 
-      {/* The tables, kept below — switch Clients ⇄ People, search, filtered by the same bar. */}
+      {/* The tables, kept below — switch Clients ⇄ People, search, filtered by the same bar.
+          The focus button folds everything above away so the table owns the view. */}
       <div className="flex flex-wrap items-center gap-2 pt-1">
         <Segmented
           value={of}
@@ -556,6 +569,15 @@ function KeyAccountsPage() {
             className="h-9 pl-8"
           />
         </div>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setFocus(f => !f)}
+          title={focus ? 'Show the cards, funnel and charts again' : 'Hide everything above — give the table the whole view'}
+        >
+          {focus ? <PanelTopOpen /> : <PanelTopClose />}
+          {focus ? 'Show dashboard' : 'Focus table'}
+        </Button>
       </div>
 
       {query.isLoading ? (

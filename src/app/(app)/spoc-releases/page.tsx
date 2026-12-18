@@ -146,7 +146,8 @@ function SpocReleasesPage() {
           }
         />
       ) : (
-        <div className="crm-box overflow-x-auto">
+        <div className="crm-box">
+          <div className="crm-scroll">
           <table className="crm-sheet">
             <thead>
               <tr>
@@ -236,6 +237,7 @@ function SpocReleasesPage() {
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       )}
     </div>

@@ -384,6 +384,19 @@
   white-space: nowrap;
 }
 
+/* Scroll a long sheet inside a fixed height, header pinned to the top so it never
+   scrolls out of view (18 Dec ask). Wrap the table: <div class="crm-scroll"><table
+   class="crm-sheet">. Height overridable with --crm-scroll-h. */
+.crm-scroll {
+  overflow: auto;
+  max-height: var(--crm-scroll-h, 70vh);
+}
+.crm-scroll .crm-sheet thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
 /* "Download PDF" on record pages (window.print): only the document — no app chrome, no buttons */
 @media print {
   aside,
