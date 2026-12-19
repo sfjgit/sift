@@ -25,6 +25,7 @@ import { Spinner } from '@/components/common/states';
 import { spocsApi } from '@/lib/api/endpoints';
 import { fmtDateTime, fmtNumber } from '@/lib/format';
 import type { CampaignDetail, CampaignResults } from '@/types/campaignDetail';
+import { MailContentButton, MailFrame } from './TemplatePreview';
 
 type Tab = 'overview' | 'message' | 'links' | 'recipients';
 const RESULT_COLS: [keyof CampaignResults, string][] = [
@@ -61,12 +62,7 @@ function Body({ body }: { body: string }) {
   if (!body.trim())
     return <p className="text-xs text-muted-foreground">No text recorded for this stage.</p>;
   return /<\/?[a-z][\s\S]*>/i.test(body) ? (
-    <iframe
-      title="Message"
-      sandbox=""
-      srcDoc={body}
-      className="h-80 w-full rounded border bg-white"
-    />
+    <MailFrame body={body} className="h-80 w-full rounded border bg-white" />
   ) : (
     <pre className="max-h-80 overflow-auto rounded border bg-surface p-3 font-sans text-[13px] whitespace-pre-wrap">
       {body}
@@ -355,6 +351,7 @@ export function CampaignDetailDialog({
                             <td className="text-[13px]">{r.email ?? r.phone ?? '—'}</td>
                             <td className="whitespace-nowrap">
                               {d.byStage.find(b => b.stage === r.stage)?.label ?? r.stage}
+                              <MailContentButton campaignId={campaignId} spocId={r.spoc.id} />
                             </td>
                             <td>
                               <Pill

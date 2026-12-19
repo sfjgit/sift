@@ -26,6 +26,7 @@ import { spocsApi } from '@/lib/api/endpoints';
 import { useLookups } from '@/hooks/queries';
 import { fmtNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { MailContentButton } from './TemplatePreview';
 
 const METRICS = [
   { key: 'total', label: 'Mails' },
@@ -436,6 +437,7 @@ function SenderMails({
                 <td>{r.category ?? '—'}</td>
                 <td className="max-w-56 truncate" title={r.campaign.name}>
                   {r.campaign.name}
+                  <MailContentButton campaignId={r.campaign.id} spocId={r.spocId} />
                 </td>
                 <td>{r.status.toLowerCase()}</td>
                 <td className="whitespace-nowrap">{ist(r.sentAt)}</td>

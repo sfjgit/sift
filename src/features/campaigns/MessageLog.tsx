@@ -40,6 +40,7 @@ import { cn } from '@/lib/utils';
 import { fmtDateTime } from '@/lib/format';
 import type { RecipientStatus, SpocMessage } from '@/types/campaigns';
 import { CampaignLink } from '@/features/campaigns/CampaignDetail';
+import { MailFrame } from '@/features/campaigns/TemplatePreview';
 
 const TONE: Record<RecipientStatus, Tone> = {
   PENDING: 'neutral',
@@ -215,12 +216,7 @@ function Content({ m }: { m: SpocMessage }) {
       )}
       {m.body ? (
         isHtml ? (
-          <iframe
-            title="Message sent"
-            sandbox=""
-            srcDoc={m.body}
-            className="h-80 w-full rounded border bg-white"
-          />
+          <MailFrame body={m.body} className="h-80 w-full rounded border bg-white" />
         ) : (
           <pre className="max-h-80 overflow-auto rounded border bg-surface p-3 text-[13px] whitespace-pre-wrap font-sans">
             {m.body}

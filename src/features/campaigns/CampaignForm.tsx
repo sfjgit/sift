@@ -10,7 +10,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Loader2, Send, Users } from 'lucide-react';
+import { Eye, Loader2, Send, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
@@ -24,6 +24,7 @@ import { MultiCombobox } from '@/components/pickers/MultiCombobox';
 import { useMasters } from '@/hooks/queries';
 import { cn } from '@/lib/utils';
 import { campaignsApi, spocsApi } from '@/lib/api/endpoints';
+import { STAGE_LABEL, TemplatePreviewDialog } from './TemplatePreview';
 import type {
   CampaignChannel,
   CampaignInput,
@@ -63,6 +64,7 @@ export function CampaignForm({
     FRESH: { subject: '', body: '' },
   });
   const [openStage, setOpenStage] = useState<CampaignStage>('FRESH');
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [buId, setBuId] = useState<string[]>(initialBu ? [initialBu] : []);
   const [slId, setSlId] = useState<string[]>(initialSl ? [initialSl] : []);
   const [leadStage, setLeadStage] = useState<string | null>(null);
@@ -285,7 +287,30 @@ export function CampaignForm({
             </button>
           );
         })}
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="ml-auto h-7"
+          disabled={!STAGES.some(st => msgs[st.value]?.body?.trim())}
+          onClick={() => setPreviewOpen(true)}
+          title="See every stage rendered as the mail is sent"
+        >
+          <Eye /> Preview
+        </Button>
       </div>
+      {previewOpen && (
+        <TemplatePreviewDialog
+          title={name.trim() || 'Campaign preview'}
+          meta={`${channel === 'EMAIL' ? 'Email' : 'WhatsApp'} · as it will be sent ({{firstName}}, {{lastName}}, {{client}} are filled per person)`}
+          stages={STAGES.filter(st => msgs[st.value]?.body?.trim()).map(st => ({
+            label: STAGE_LABEL[st.value] ?? st.label,
+            subject: channel === 'EMAIL' ? msgs[st.value]!.subject : null,
+            body: msgs[st.value]!.body,
+          }))}
+          onClose={() => setPreviewOpen(false)}
+        />
+      )}
 
       {channel === 'EMAIL' && (
         <Field label={`${STAGES.find(s => s.value === openStage)?.label} subject`} htmlFor="c-sub">
