@@ -65,25 +65,55 @@ export interface FilterValues {
   /** CASPA "Modified" quick filter (mod_from / mod_to), YYYY-MM-DD */
   modFrom: string;
   modTo: string;
+  /** CASPA breakdown drills: mailed = Camp S, whatsapp = WA */
+  reached: string[];
+  /** CASPA csr_category band; "N/A" = none */
+  csrCategory: string[];
 }
 
 export const EMPTY_FILTERS: FilterValues = {
-  industryId: [], clientCategoryId: [], employeeSizeId: [], csrFy: [],
-  groupName: '', listed: '',
-  state: [], district: [], city: [], pincode: '',
-  designation: '', seniority: [],
-  roleCategoryId: [], decisionAuthorityId: [], orgTypeId: [], revenueBandId: [], sourceId: [],
-  salesStatusId: [], erp: '',
-  handlerId: [], assignedTo: [], callStatus: [], modFrom: '', modTo: '',
+  industryId: [],
+  clientCategoryId: [],
+  employeeSizeId: [],
+  csrFy: [],
+  groupName: '',
+  listed: '',
+  state: [],
+  district: [],
+  city: [],
+  pincode: '',
+  designation: '',
+  seniority: [],
+  roleCategoryId: [],
+  decisionAuthorityId: [],
+  orgTypeId: [],
+  revenueBandId: [],
+  sourceId: [],
+  salesStatusId: [],
+  erp: '',
+  handlerId: [],
+  assignedTo: [],
+  callStatus: [],
+  modFrom: '',
+  modTo: '',
+  reached: [],
+  csrCategory: [],
 };
+
+const REACHED_CHOICES = [
+  { value: 'mailed', label: 'In an email campaign' },
+  { value: 'whatsapp', label: 'WhatsApp sent' },
+];
 
 type Key = keyof FilterValues;
 
 export const countActive = (v: FilterValues): number =>
-  (Object.keys(EMPTY_FILTERS) as Key[]).filter(k => k !== 'modTo' || !v.modFrom).reduce((n, k) => {
-    const x = v[k];
-    return n + (Array.isArray(x) ? (x.length ? 1 : 0) : x ? 1 : 0);
-  }, 0);
+  (Object.keys(EMPTY_FILTERS) as Key[])
+    .filter(k => k !== 'modTo' || !v.modFrom)
+    .reduce((n, k) => {
+      const x = v[k];
+      return n + (Array.isArray(x) ? (x.length ? 1 : 0) : x ? 1 : 0);
+    }, 0);
 
 /** one multi-select dropdown, searchable, with the counts the data gave us */
 function MultiPicker({
@@ -115,9 +145,11 @@ function MultiPicker({
           <Button variant="outline" size="sm" className="w-full justify-between font-normal">
             <span className="truncate">
               {value.length === 0
-                ? loading ? 'Loading…' : 'Any'
+                ? loading
+                  ? 'Loading…'
+                  : 'Any'
                 : value.length === 1
-                  ? options.find(o => o.value === value[0])?.label ?? '1 selected'
+                  ? (options.find(o => o.value === value[0])?.label ?? '1 selected')
                   : `${value.length} selected`}
             </span>
             <ChevronDown className="size-3.5 shrink-0 opacity-60" />
@@ -142,12 +174,17 @@ function MultiPicker({
                   key={o.value}
                   type="button"
                   onClick={() =>
-                    onChange(on.has(o.value) ? value.filter(v => v !== o.value) : [...value, o.value])
+                    onChange(
+                      on.has(o.value) ? value.filter(v => v !== o.value) : [...value, o.value]
+                    )
                   }
                   className="flex w-full items-center gap-2 rounded-sm px-2 py-1 text-left text-sm hover:bg-muted/60"
                 >
                   <Check
-                    className={cn('size-3.5 shrink-0', on.has(o.value) ? 'opacity-100' : 'opacity-0')}
+                    className={cn(
+                      'size-3.5 shrink-0',
+                      on.has(o.value) ? 'opacity-100' : 'opacity-0'
+                    )}
                   />
                   <span className="truncate">{o.label}</span>
                   {o.count !== undefined && (
@@ -262,7 +299,10 @@ export function FilterPanel({
     queryFn: () => usersApi.options({ for: 'filter', limit: 500 }),
     staleTime: 10 * 60 * 1000,
   });
-  const peopleChoices: Choice[] = (people.data ?? []).map(u => ({ value: u.id, label: fullName(u) }));
+  const peopleChoices: Choice[] = (people.data ?? []).map(u => ({
+    value: u.id,
+    label: fullName(u),
+  }));
 
   // free-text dropdowns, built from the data itself
   const opts = useQuery({
@@ -311,75 +351,198 @@ export function FilterPanel({
             {group(
               'Who owns it · what happened',
               <>
-                <MultiPicker label="SPOC by" options={peopleChoices} loading={people.isLoading}
-                  value={value.handlerId} onChange={v => onChange({ handlerId: v })} />
-                <MultiPicker label="Assigned sales" options={peopleChoices} loading={people.isLoading}
-                  value={value.assignedTo} onChange={v => onChange({ assignedTo: v })} />
-                <MultiPicker label="Call status" options={CALL_CHOICES}
-                  value={value.callStatus} onChange={v => onChange({ callStatus: v })} />
-                <ModifiedFilter from={value.modFrom} to={value.modTo}
-                  onChange={(modFrom, modTo) => onChange({ modFrom, modTo })} />
+                <MultiPicker
+                  label="SPOC by"
+                  options={peopleChoices}
+                  loading={people.isLoading}
+                  value={value.handlerId}
+                  onChange={v => onChange({ handlerId: v })}
+                />
+                <MultiPicker
+                  label="Assigned sales"
+                  options={peopleChoices}
+                  loading={people.isLoading}
+                  value={value.assignedTo}
+                  onChange={v => onChange({ assignedTo: v })}
+                />
+                <MultiPicker
+                  label="Call status"
+                  options={CALL_CHOICES}
+                  value={value.callStatus}
+                  onChange={v => onChange({ callStatus: v })}
+                />
+                <ModifiedFilter
+                  from={value.modFrom}
+                  to={value.modTo}
+                  onChange={(modFrom, modTo) => onChange({ modFrom, modTo })}
+                />
+                <MultiPicker
+                  label="Reached by"
+                  options={REACHED_CHOICES}
+                  value={value.reached}
+                  onChange={v => onChange({ reached: v })}
+                />
               </>
             )}
 
             {group(
               'The client',
               <>
-                <MultiPicker label="Industry" options={asChoices(industry.data)} loading={industry.isLoading}
-                  value={value.industryId} onChange={v => onChange({ industryId: v })} />
-                <MultiPicker label="Category" options={asChoices(category.data)} loading={category.isLoading}
-                  value={value.clientCategoryId} onChange={v => onChange({ clientCategoryId: v })} />
-                <MultiPicker label="Employee size" options={asChoices(empSize.data)} loading={empSize.isLoading}
-                  value={value.employeeSizeId} onChange={v => onChange({ employeeSizeId: v })} />
-                <MultiPicker label="CSR year" options={opts.data?.csrFy ?? []} loading={opts.isLoading}
-                  value={value.csrFy} onChange={v => onChange({ csrFy: v })} />
-                <TextFilter label="Group" placeholder="e.g. Tata" value={value.groupName}
-                  onChange={v => onChange({ groupName: v })} />
-                <YesNo label="Listed" value={value.listed} onChange={v => onChange({ listed: v })} />
+                <MultiPicker
+                  label="Industry"
+                  options={asChoices(industry.data)}
+                  loading={industry.isLoading}
+                  value={value.industryId}
+                  onChange={v => onChange({ industryId: v })}
+                />
+                <MultiPicker
+                  label="Category"
+                  options={asChoices(category.data)}
+                  loading={category.isLoading}
+                  value={value.clientCategoryId}
+                  onChange={v => onChange({ clientCategoryId: v })}
+                />
+                <MultiPicker
+                  label="Employee size"
+                  options={asChoices(empSize.data)}
+                  loading={empSize.isLoading}
+                  value={value.employeeSizeId}
+                  onChange={v => onChange({ employeeSizeId: v })}
+                />
+                <MultiPicker
+                  label="CSR year"
+                  options={opts.data?.csrFy ?? []}
+                  loading={opts.isLoading}
+                  value={value.csrFy}
+                  onChange={v => onChange({ csrFy: v })}
+                />
+                <MultiPicker
+                  label="CSR category"
+                  options={[
+                    ...(opts.data?.csrCategory ?? []),
+                    { value: 'N/A', label: 'N/A (none)' },
+                  ]}
+                  loading={opts.isLoading}
+                  value={value.csrCategory}
+                  onChange={v => onChange({ csrCategory: v })}
+                />
+                <TextFilter
+                  label="Group"
+                  placeholder="e.g. Tata"
+                  value={value.groupName}
+                  onChange={v => onChange({ groupName: v })}
+                />
+                <YesNo
+                  label="Listed"
+                  value={value.listed}
+                  onChange={v => onChange({ listed: v })}
+                />
               </>
             )}
 
             {group(
               'Where they are',
               <>
-                <MultiPicker label="State" options={opts.data?.state ?? []} loading={opts.isLoading}
-                  value={value.state} onChange={v => onChange({ state: v })} />
-                <MultiPicker label="District" options={opts.data?.district ?? []} loading={opts.isLoading}
-                  value={value.district} onChange={v => onChange({ district: v })} />
-                <MultiPicker label="City" options={opts.data?.city ?? []} loading={opts.isLoading}
-                  value={value.city} onChange={v => onChange({ city: v })} />
-                <TextFilter label="Pincode" placeholder="560100" value={value.pincode}
-                  onChange={v => onChange({ pincode: v })} />
+                <MultiPicker
+                  label="State"
+                  options={opts.data?.state ?? []}
+                  loading={opts.isLoading}
+                  value={value.state}
+                  onChange={v => onChange({ state: v })}
+                />
+                <MultiPicker
+                  label="District"
+                  options={opts.data?.district ?? []}
+                  loading={opts.isLoading}
+                  value={value.district}
+                  onChange={v => onChange({ district: v })}
+                />
+                <MultiPicker
+                  label="City"
+                  options={opts.data?.city ?? []}
+                  loading={opts.isLoading}
+                  value={value.city}
+                  onChange={v => onChange({ city: v })}
+                />
+                <TextFilter
+                  label="Pincode"
+                  placeholder="560100"
+                  value={value.pincode}
+                  onChange={v => onChange({ pincode: v })}
+                />
               </>
             )}
 
             {group(
               'The person',
               <>
-                <TextFilter label="Designation contains" placeholder="e.g. CIO" value={value.designation}
-                  onChange={v => onChange({ designation: v })} />
-                <MultiPicker label="Seniority" options={opts.data?.seniority ?? []} loading={opts.isLoading}
-                  value={value.seniority} onChange={v => onChange({ seniority: v })} />
-                <MultiPicker label="Role category" options={asChoices(roleCat.data)} loading={roleCat.isLoading}
-                  value={value.roleCategoryId} onChange={v => onChange({ roleCategoryId: v })} />
-                <MultiPicker label="Decision authority" options={asChoices(decision.data)} loading={decision.isLoading}
-                  value={value.decisionAuthorityId} onChange={v => onChange({ decisionAuthorityId: v })} />
-                <MultiPicker label="Org type" options={asChoices(orgType.data)} loading={orgType.isLoading}
-                  value={value.orgTypeId} onChange={v => onChange({ orgTypeId: v })} />
-                <MultiPicker label="SPOC revenue" options={asChoices(revenue.data)} loading={revenue.isLoading}
-                  value={value.revenueBandId} onChange={v => onChange({ revenueBandId: v })} />
+                <TextFilter
+                  label="Designation contains"
+                  placeholder="e.g. CIO"
+                  value={value.designation}
+                  onChange={v => onChange({ designation: v })}
+                />
+                <MultiPicker
+                  label="Seniority"
+                  options={opts.data?.seniority ?? []}
+                  loading={opts.isLoading}
+                  value={value.seniority}
+                  onChange={v => onChange({ seniority: v })}
+                />
+                <MultiPicker
+                  label="Role category"
+                  options={asChoices(roleCat.data)}
+                  loading={roleCat.isLoading}
+                  value={value.roleCategoryId}
+                  onChange={v => onChange({ roleCategoryId: v })}
+                />
+                <MultiPicker
+                  label="Decision authority"
+                  options={asChoices(decision.data)}
+                  loading={decision.isLoading}
+                  value={value.decisionAuthorityId}
+                  onChange={v => onChange({ decisionAuthorityId: v })}
+                />
+                <MultiPicker
+                  label="Org type"
+                  options={asChoices(orgType.data)}
+                  loading={orgType.isLoading}
+                  value={value.orgTypeId}
+                  onChange={v => onChange({ orgTypeId: v })}
+                />
+                <MultiPicker
+                  label="SPOC revenue"
+                  options={asChoices(revenue.data)}
+                  loading={revenue.isLoading}
+                  value={value.revenueBandId}
+                  onChange={v => onChange({ revenueBandId: v })}
+                />
               </>
             )}
 
             {group(
               'Sales & provenance',
               <>
-                <MultiPicker label="Sales status" options={asChoices(salesStatus.data)} loading={salesStatus.isLoading}
-                  value={value.salesStatusId} onChange={v => onChange({ salesStatusId: v })} />
-                <MultiPicker label="Source" options={asChoices(source.data)} loading={source.isLoading}
-                  value={value.sourceId} onChange={v => onChange({ sourceId: v })} />
-                <TextFilter label="ERP" placeholder="e.g. SAP" value={value.erp}
-                  onChange={v => onChange({ erp: v })} />
+                <MultiPicker
+                  label="Sales status"
+                  options={asChoices(salesStatus.data)}
+                  loading={salesStatus.isLoading}
+                  value={value.salesStatusId}
+                  onChange={v => onChange({ salesStatusId: v })}
+                />
+                <MultiPicker
+                  label="Source"
+                  options={asChoices(source.data)}
+                  loading={source.isLoading}
+                  value={value.sourceId}
+                  onChange={v => onChange({ sourceId: v })}
+                />
+                <TextFilter
+                  label="ERP"
+                  placeholder="e.g. SAP"
+                  value={value.erp}
+                  onChange={v => onChange({ erp: v })}
+                />
               </>
             )}
           </div>
@@ -395,7 +558,15 @@ const CALL_CHOICES: Choice[] = [
 ];
 
 /** CASPA's "Modified" quick filter: All / Today / Yesterday / This week / This month / 30 days / range */
-function ModifiedFilter({ from, to, onChange }: { from: string; to: string; onChange: (from: string, to: string) => void }) {
+function ModifiedFilter({
+  from,
+  to,
+  onChange,
+}: {
+  from: string;
+  to: string;
+  onChange: (from: string, to: string) => void;
+}) {
   const day = (d: Date) => {
     const x = new Date(d.getTime() - d.getTimezoneOffset() * 60_000);
     return x.toISOString().slice(0, 10);
@@ -416,7 +587,13 @@ function ModifiedFilter({ from, to, onChange }: { from: string; to: string; onCh
       <span className="text-xs text-muted-foreground">Modified</span>
       <div className="flex flex-wrap gap-1">
         {presets.map(([label, f, t]) => (
-          <Button key={label} type="button" size="xs" variant={from === f && to === t ? 'default' : 'outline'} onClick={() => onChange(f, t)}>
+          <Button
+            key={label}
+            type="button"
+            size="xs"
+            variant={from === f && to === t ? 'default' : 'outline'}
+            onClick={() => onChange(f, t)}
+          >
             {label}
           </Button>
         ))}
@@ -427,9 +604,21 @@ function ModifiedFilter({ from, to, onChange }: { from: string; to: string; onCh
         )}
       </div>
       <div className="flex items-center gap-1">
-        <Input type="date" value={from} onChange={e => onChange(e.target.value, to)} className="h-8" aria-label="Modified from" />
+        <Input
+          type="date"
+          value={from}
+          onChange={e => onChange(e.target.value, to)}
+          className="h-8"
+          aria-label="Modified from"
+        />
         <span className="text-xs text-muted-foreground">to</span>
-        <Input type="date" value={to} onChange={e => onChange(from, e.target.value)} className="h-8" aria-label="Modified to" />
+        <Input
+          type="date"
+          value={to}
+          onChange={e => onChange(from, e.target.value)}
+          className="h-8"
+          aria-label="Modified to"
+        />
       </div>
     </div>
   );

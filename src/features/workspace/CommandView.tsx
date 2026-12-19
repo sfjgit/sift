@@ -193,6 +193,8 @@ const WS_DEFAULTS = {
   handlerId: [] as string[],
   assignedTo: [] as string[],
   callStatus: [] as string[],
+  reached: [] as string[],
+  csrCategory: [] as string[],
   modFrom: '',
   modTo: '',
   q: '',
@@ -306,6 +308,8 @@ const FILTER_SUMMARY: { key: keyof FilterValues; label: string }[] = [
   { key: 'callStatus', label: 'Call status' },
   { key: 'modFrom', label: 'Modified from' },
   { key: 'modTo', label: 'Modified to' },
+  { key: 'reached', label: 'Reached by' },
+  { key: 'csrCategory', label: 'CSR category' },
 ];
 
 export function CommandView() {
@@ -395,6 +399,8 @@ export function CommandView() {
       callStatus: u.callStatus,
       modFrom: u.modFrom,
       modTo: u.modTo,
+      reached: u.reached,
+      csrCategory: u.csrCategory,
     }),
     [
       u.industryId,
@@ -421,6 +427,8 @@ export function CommandView() {
       u.callStatus,
       u.modFrom,
       u.modTo,
+      u.reached,
+      u.csrCategory,
     ]
   );
   const setFilters = (patch: Partial<FilterValues>) => setSlice(patch);
@@ -672,6 +680,16 @@ export function CommandView() {
       by,
       dir: c.by === by ? (c.dir === 'asc' ? 'desc' : 'asc') : TEXT_SORTS.has(by) ? 'asc' : 'desc',
     }));
+
+  // the breakdown cards count the same slice the roster shows (CASPA with_stats)
+  const drillParams = useMemo(() => {
+    const { page: _p, limit: _l, sortBy: _b, sortDir: _d, ...rest } = spocParams;
+    void _p;
+    void _l;
+    void _b;
+    void _d;
+    return rest;
+  }, [spocParams]);
 
   const list = view === 'spocs' ? spocList : clientList;
   const total = (view === 'spocs' ? spocList.data?.meta.total : clientList.data?.meta.total) ?? 0;
@@ -1221,57 +1239,64 @@ export function CommandView() {
             </div>
           }
 
-          {/* ── headline cards, and the two breakdowns beside them (CASPA's card strip) ── */}
-          <div className="grid items-start gap-2 xl:grid-cols-[minmax(0,2.1fr)_minmax(0,1fr)_minmax(0,1fr)]">
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              <Figure
-                label="Total clients"
-                value={d?.clients.total}
-                loading={summary.isLoading}
-                sub="in scope, with or without a SPOC"
-                href="/clients"
-              />
-              <Figure
-                label="Clients"
-                value={d?.clients.withSpoc}
-                loading={summary.isLoading}
-                sub="distinct in view · with SPOC"
-                tone="success"
-              />
-              <Figure
-                label="Clients without SPOC"
-                value={d?.clients.withoutSpoc}
-                loading={summary.isLoading}
-                sub="no SPOC in this view"
-                tone="danger"
-                href="/clients?missing=spocs"
-              />
-              <Figure
-                label="SPOCs"
-                value={d?.spocs.total}
-                loading={summary.isLoading}
-                sub={`${d?.spocs.perClient ?? 0} avg per client`}
-              />
-              <Figure
-                label="Unique emails"
-                value={d?.spocs.uniqueEmails}
-                loading={summary.isLoading}
-                sub={`${fmtNumber(d?.spocs.duplicateEmails ?? 0)} repeated · ${fmtNumber(d?.reach.noEmail ?? 0)} blank`}
-                tone="info"
-              />
-              <Figure
-                label="Categories"
-                value={d?.categoriesRepresented}
-                loading={summary.isLoading}
-                sub="represented"
-              />
-            </div>
+          {/* ── headline cards (every number opens those records), then CASPA's breakdown cards ── */}
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+            <Figure
+              label="Total clients"
+              value={d?.clients.total}
+              loading={summary.isLoading}
+              sub="in scope, with or without a SPOC"
+              href="/clients"
+            />
+            <Figure
+              label="Clients"
+              value={d?.clients.withSpoc}
+              loading={summary.isLoading}
+              sub="distinct in view · with SPOC → Client Summary"
+              tone="success"
+              href={hrefWith({ view: 'clients', page: 1 })}
+            />
+            <Figure
+              label="Clients without SPOC"
+              value={d?.clients.withoutSpoc}
+              loading={summary.isLoading}
+              sub="no SPOC in this view"
+              tone="danger"
+              href="/clients?missing=spocs"
+            />
+            <Figure
+              label="SPOCs"
+              value={d?.spocs.total}
+              loading={summary.isLoading}
+              sub={`${d?.spocs.perClient ?? 0} avg per client`}
+              href={hrefWith({ view: 'spocs', page: 1 })}
+            />
+            <Figure
+              label="Unique emails"
+              value={d?.spocs.uniqueEmails}
+              loading={summary.isLoading}
+              tone="info"
+              href={hrefWith({ view: 'spocs', has: ['email'], page: 1 })}
+              sub={`${fmtNumber(d?.spocs.duplicateEmails ?? 0)} repeated`}
+              subHref={hrefWith({ view: 'spocs', dupEmail: true, page: 1 })}
+              subTitle="Open the SPOCs whose email repeats"
+            />
+            <Figure
+              label="Categories"
+              value={d?.categoriesRepresented}
+              loading={summary.isLoading}
+              sub="represented → Category Report"
+              href="/dashboard"
+            />
+          </div>
+          <div className="grid items-start gap-2 lg:grid-cols-2">
             <SwitchBreakdown
               field={brkA}
               onField={setBrkA}
               summaryRows={d?.breakdowns ?? {}}
               summaryLoading={summary.isLoading}
               params={summaryParams}
+              drillParams={drillParams}
               u={u}
               hrefWith={hrefWith}
             />
@@ -1281,6 +1306,7 @@ export function CommandView() {
               summaryRows={d?.breakdowns ?? {}}
               summaryLoading={summary.isLoading}
               params={summaryParams}
+              drillParams={drillParams}
               u={u}
               hrefWith={hrefWith}
             />
@@ -1478,7 +1504,10 @@ export function CommandView() {
             menu={clientMenu}
             sort={csort}
             onSort={onClientSort}
-            showCapital={(clientList.data?.rows ?? []).some(r => r.authorisedCapitalRs != null)}
+            showCapital={(clientList.data?.rows ?? []).some(
+              r => r.authorisedCapitalRs != null || r.authorisedCategory != null
+            )}
+            available={clientList.data?.available}
           />
         )}
       </Panel>
@@ -1717,6 +1746,7 @@ const TEXT_SORTS = new Set<ClientSummarySort>([
   'clientName',
   'industry',
   'category',
+  'itExpenses',
 ]);
 
 /** CASPA "Summary" columns, in CASPA's order */
@@ -1730,10 +1760,11 @@ const SUMMARY_COLS: { key: ClientSummarySort; label: string; num?: boolean; titl
   { key: 'category', label: 'CSR Spent Category' },
   {
     key: 'authorisedCapital',
-    label: 'Authorised Capital',
+    label: 'Authorised Category',
     num: true,
-    title: 'Latest filed authorised capital',
+    title: 'Authorised capital: CASPA’s figure, else the latest filed one',
   },
+  { key: 'itExpenses', label: 'IT Expenses' },
   { key: 'spocs', label: 'SPOC Count', num: true, title: 'SPOCs of this client in the slice' },
   { key: 'withEmail', label: 'With Email', num: true },
   { key: 'withMobile', label: 'With Mobile', num: true },
@@ -1750,6 +1781,8 @@ const SUMMARY_COLS: { key: ClientSummarySort; label: string; num?: boolean; titl
     num: true,
     title: 'WhatsApp messages sent to this client’s SPOCs',
   },
+  { key: 'skilling', label: 'Skilling', num: true, title: 'Skilling programmes on record' },
+  { key: 'placement', label: 'Placement', num: true, title: 'Placement executions on record' },
 ];
 
 function ClientSummaryTable({
@@ -1759,6 +1792,7 @@ function ClientSummaryTable({
   sort,
   onSort,
   showCapital,
+  available,
 }: {
   rows: ClientSummaryRow[];
   totals: ClientSummary['totals'] | undefined;
@@ -1766,9 +1800,17 @@ function ClientSummaryTable({
   sort: { by: ClientSummarySort; dir: 'asc' | 'desc' };
   onSort: (by: ClientSummarySort) => void;
   showCapital: boolean;
+  available: ClientSummary['available'] | undefined;
 }) {
   const router = useRouter();
-  const cols = SUMMARY_COLS.filter(c => showCapital || c.key !== 'authorisedCapital');
+  // CASPA shows a column only when there is data behind it
+  const cols = SUMMARY_COLS.filter(c =>
+    c.key === 'authorisedCapital'
+      ? showCapital
+      : c.key === 'itExpenses' || c.key === 'skilling' || c.key === 'placement'
+        ? !!available?.[c.key]
+        : true
+  );
   const max = rows.reduce((m, r) => Math.max(m, r.spocs), 0) || 1;
   const cell = (r: ClientSummaryRow, k: ClientSummarySort) => {
     switch (k) {
@@ -1798,8 +1840,29 @@ function ClientSummaryTable({
         return r.industry ?? '—';
       case 'category':
         return r.category ?? '—';
-      case 'authorisedCapital':
-        return r.authorisedCapitalRs != null ? crore(r.authorisedCapitalRs) : '—';
+      case 'authorisedCapital': {
+        // CASPA stores a rupee figure as text; shown in crore like the other amounts
+        const n = r.authorisedCategory ? Number(r.authorisedCategory.replace(/[,\s]/g, '')) : NaN;
+        if (Number.isFinite(n)) return crore(n);
+        return (
+          r.authorisedCategory ??
+          (r.authorisedCapitalRs != null ? crore(r.authorisedCapitalRs) : '—')
+        );
+      }
+      case 'itExpenses':
+        return r.itExpenses ?? '—';
+      case 'skilling':
+        return r.skilling ? (
+          fmtNumber(r.skilling)
+        ) : (
+          <span className="text-muted-foreground">0</span>
+        );
+      case 'placement':
+        return r.placement ? (
+          fmtNumber(r.placement)
+        ) : (
+          <span className="text-muted-foreground">0</span>
+        );
       case 'spocs':
         return (
           <span className="flex items-center justify-end gap-1.5">
@@ -1840,6 +1903,8 @@ function ClientSummaryTable({
       withBoth: totals.withBoth,
       campaigns: totals.campaigns,
       whatsapp: totals.whatsapp,
+      skilling: totals.skilling,
+      placement: totals.placement,
     };
     return m[k] != null ? fmtNumber(m[k]!) : '';
   };
@@ -2006,6 +2071,8 @@ function Figure({
   loading,
   tone,
   href,
+  subHref,
+  subTitle,
 }: {
   label: string;
   value?: number;
@@ -2013,6 +2080,9 @@ function Figure({
   loading: boolean;
   tone?: 'success' | 'danger' | 'info';
   href?: string;
+  /** a second link on the sub line (CASPA's "N repeated") — then the card is not one big link */
+  subHref?: string;
+  subTitle?: string;
 }) {
   const colour =
     tone === 'success'
@@ -2039,6 +2109,34 @@ function Figure({
   );
   const cls =
     'flex min-w-0 flex-col justify-center rounded-lg border border-border bg-card px-2.5 py-2';
+  if (subHref)
+    return (
+      <div className={cls}>
+        <span className="truncate text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+          {label}
+        </span>
+        {loading ? (
+          <Skeleton className="my-0.5 h-6 w-16" />
+        ) : (
+          <Link
+            href={href ?? '#'}
+            className={cn(
+              'w-fit text-xl leading-tight font-semibold tabular hover:underline',
+              colour
+            )}
+          >
+            {fmtNumber(value ?? 0)}
+          </Link>
+        )}
+        <Link
+          href={subHref}
+          title={subTitle}
+          className="w-fit truncate text-[10px] text-muted-foreground hover:text-foreground hover:underline"
+        >
+          {sub}
+        </Link>
+      </div>
+    );
   return href ? (
     <Link href={href} className={cn(cls, 'transition-colors hover:bg-muted/50')}>
       {body}
@@ -2169,6 +2267,7 @@ function ChartCard({
 const BRK_FIELDS = [
   { v: 'category', label: 'Client category' },
   { v: 'state', label: 'State' },
+  { v: 'csrCategory', label: 'CSR category' },
   { v: 'designation', label: 'Designation' },
   { v: 'salesStatus', label: 'Sales status' },
 ] as const;
@@ -2181,11 +2280,203 @@ function SwitchBreakdown({
   summaryRows,
   summaryLoading,
   params,
+  drillParams,
   u,
   hrefWith,
 }: {
   field: BrkField;
   onField: (f: BrkField) => void;
+  summaryRows: { byCategory?: CoverageBreakdown[]; byState?: CoverageBreakdown[] };
+  summaryLoading: boolean;
+  params: ListParams;
+  drillParams: Record<string, string | number | boolean | undefined>;
+  u: {
+    clientCategoryId: string[];
+    state: string[];
+    designation: string;
+    salesStatusId: string[];
+    csrCategory: string[];
+  };
+  hrefWith: (patch: Record<string, unknown>) => string;
+}) {
+  const picker = (
+    <select
+      value={field}
+      onChange={e => onField(e.target.value as BrkField)}
+      className="rounded border border-border bg-background px-1 py-0.5 text-[10px] text-muted-foreground focus:outline-none"
+      aria-label="Choose breakdown"
+    >
+      {BRK_FIELDS.map(f => (
+        <option key={f.v} value={f.v}>
+          {f.label}
+        </option>
+      ))}
+    </select>
+  );
+  if (field === 'category' || field === 'state' || field === 'csrCategory')
+    return (
+      <BreakdownTable
+        field={field}
+        picker={picker}
+        params={drillParams}
+        u={u}
+        hrefWith={hrefWith}
+      />
+    );
+  return (
+    <SwitchBars
+      field={field as Exclude<BrkField, 'csrCategory'>}
+      picker={picker}
+      summaryRows={summaryRows}
+      summaryLoading={summaryLoading}
+      params={params}
+      u={u}
+      hrefWith={hrefWith}
+    />
+  );
+}
+
+/**
+ * CASPA's breakdown card as a table: SPOCs · Clients · Camp C · Camp S · WA. Every number opens
+ * those records (SPOCs → the roster, Clients / Camp C → the Client Summary), carrying the slice.
+ */
+function BreakdownTable({
+  field,
+  picker,
+  params,
+  u,
+  hrefWith,
+}: {
+  field: 'category' | 'state' | 'csrCategory';
+  picker: React.ReactNode;
+  params: Record<string, string | number | boolean | undefined>;
+  u: { clientCategoryId: string[]; state: string[]; csrCategory: string[] };
+  hrefWith: (patch: Record<string, unknown>) => string;
+}) {
+  const q = useQuery({
+    queryKey: ['spocs', 'breakdown', field, params],
+    queryFn: () => spocsApi.breakdown(field, params),
+    placeholderData: keepPreviousData,
+  });
+  const urlKey = field === 'category' ? 'clientCategoryId' : field;
+  const active =
+    (field === 'category' ? u.clientCategoryId : field === 'state' ? u.state : u.csrCategory)[0] ??
+    '';
+  const rows = q.data ?? [];
+  const max = Math.max(1, ...rows.map(r => r.spocs));
+  const cols: {
+    k: 'spocs' | 'clients' | 'campC' | 'campS' | 'wa';
+    label: string;
+    title: string;
+    patch: Record<string, unknown>;
+  }[] = [
+    { k: 'spocs', label: 'SPOCs', title: 'SPOCs in this slice', patch: { view: 'spocs' } },
+    {
+      k: 'clients',
+      label: 'Clients',
+      title: 'Clients with a SPOC in this slice',
+      patch: { view: 'clients' },
+    },
+    {
+      k: 'campC',
+      label: 'Camp C',
+      title: 'Clients with a SPOC in an email campaign',
+      patch: { view: 'clients', reached: ['mailed'] },
+    },
+    {
+      k: 'campS',
+      label: 'Camp S',
+      title: 'SPOCs in an email campaign',
+      patch: { view: 'spocs', reached: ['mailed'] },
+    },
+    {
+      k: 'wa',
+      label: 'WA',
+      title: 'SPOCs a WhatsApp went out to',
+      patch: { view: 'spocs', reached: ['whatsapp'] },
+    },
+  ];
+  // "Uncategorised" has no id to filter on; every other row (N/A and Not recorded too) can be opened
+  const canOpen = (key: string) => key !== '';
+  return (
+    <div className="rounded-lg border border-border bg-card p-2.5">
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <span className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+          SPOCs by
+        </span>
+        {picker}
+      </div>
+      {q.isLoading ? (
+        <div className="flex flex-col gap-1.5">
+          {[0, 1, 2, 3].map(i => (
+            <Skeleton key={i} className="h-4 w-full" />
+          ))}
+        </div>
+      ) : !rows.length ? (
+        <p className="py-2 text-xs text-muted-foreground">Nothing in this slice.</p>
+      ) : (
+        <div className="crm-scroll max-h-64 overflow-auto">
+          <table className="crm-sheet w-full text-xs">
+            <thead className="sticky top-0 z-10 bg-card">
+              <tr>
+                <th scope="col">{BRK_FIELDS.find(f => f.v === field)?.label}</th>
+                {cols.map(c => (
+                  <th key={c.k} scope="col" className="text-right" title={c.title}>
+                    {c.label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(r => (
+                <tr key={r.key || r.label} className={cn(r.key === active && 'bg-primary/10')}>
+                  <td className="relative max-w-[14rem] truncate">
+                    <span
+                      className="absolute inset-y-1 left-0 rounded-r bg-primary/10"
+                      style={{ width: `${(r.spocs / max) * 100}%` }}
+                      aria-hidden
+                    />
+                    <span className="relative">{r.label}</span>
+                  </td>
+                  {cols.map(c => (
+                    <td key={c.k} className="text-right tabular">
+                      {r[c.k] > 0 && canOpen(r.key) ? (
+                        <Link
+                          href={hrefWith({ ...c.patch, [urlKey]: [r.key], page: 1 })}
+                          className="hover:text-primary hover:underline"
+                          title={`${c.title} · ${r.label}`}
+                        >
+                          {fmtNumber(r[c.k])}
+                        </Link>
+                      ) : (
+                        <span className={cn(r[c.k] === 0 && 'text-muted-foreground')}>
+                          {fmtNumber(r[c.k])}
+                        </span>
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** designation / sales status: the SPOC-count bars from /by (no campaign columns in CASPA either) */
+function SwitchBars({
+  field,
+  picker,
+  summaryRows,
+  summaryLoading,
+  params,
+  u,
+  hrefWith,
+}: {
+  field: Exclude<BrkField, 'csrCategory'>;
+  picker: React.ReactNode;
   summaryRows: { byCategory?: CoverageBreakdown[]; byState?: CoverageBreakdown[] };
   summaryLoading: boolean;
   params: ListParams;
@@ -2230,20 +2521,7 @@ function SwitchBreakdown({
   return (
     <MiniBars
       title="SPOCs by"
-      control={
-        <select
-          value={field}
-          onChange={e => onField(e.target.value as BrkField)}
-          className="rounded border border-border bg-background px-1 py-0.5 text-[10px] text-muted-foreground focus:outline-none"
-          aria-label="Choose breakdown"
-        >
-          {BRK_FIELDS.map(f => (
-            <option key={f.v} value={f.v}>
-              {f.label}
-            </option>
-          ))}
-        </select>
-      }
+      control={picker}
       rows={rows}
       loading={loading}
       activeKey={active}

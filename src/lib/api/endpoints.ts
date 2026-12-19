@@ -336,6 +336,12 @@ export const spocsApi = {
       res.headers['content-disposition'] as string | undefined
     );
   },
+  /** CASPA breakdown cards: SPOCs · Clients · Camp C · Camp S · WA by category / state / CSR category */
+  breakdown: (
+    by: 'category' | 'state' | 'csrCategory',
+    params: Record<string, string | number | boolean | undefined>
+  ) =>
+    api.get<import('@/types/clientSummary').BreakdownRow[]>('/spocs/breakdown', { ...params, by }),
   /** CASPA "Summary": the filtered SPOC slice grouped by client */
   clientSummary: (params: Record<string, string | number | boolean | undefined>) =>
     api.get<import('@/types/clientSummary').ClientSummary>('/spocs/client-summary', params),

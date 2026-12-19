@@ -569,7 +569,11 @@ export interface Spoc {
       yearOfIncorporation: number | null;
       subCategory: string | null;
     } | null;
-    csr?: { latestFy: string | null; latestSpentRs: string | null; csrEligible: boolean | null } | null;
+    csr?: {
+      latestFy: string | null;
+      latestSpentRs: string | null;
+      csrEligible: boolean | null;
+    } | null;
   };
   handler: Person;
   addedBy: Person;
@@ -1079,6 +1083,8 @@ export interface SpocFilterOptions {
   city: FilterOption[];
   seniority: FilterOption[];
   csrFy: FilterOption[];
+  /** CASPA tbl_csr.csr_category bands */
+  csrCategory: FilterOption[];
   /** CASPA's TOTAL: everything in your scope, before any filter */
   total: number;
   /** how big each segment tab is — a tab that would open empty says so before it is clicked */
