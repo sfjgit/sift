@@ -3,16 +3,15 @@
 //
 // CASPA's "Show filters" panel (16 Dec 2026).
 //
-// Theirs is forty-odd dropdowns in a modal. Same reach here, but three things differ:
+// Theirs is forty-odd dropdowns in a modal. Same reach here, and two things differ:
 //
 //   • every choice goes into the URL, so a filtered view is a link, and Back comes home to it
-//   • the dropdowns that aren't look-ups (state, district, city, seniority, CSR year) are built
-//     from what the data actually contains, with counts, commonest first — see /spocs/filter-options
-//   • picking one filter never empties another: the option lists are for your whole scope, not
-//     for what is left after the filters you already set
+//   • like CASPA's filter_options, each dropdown is FACETED: when it opens it asks /spocs/facet for
+//     the values left under all the OTHER filters set, with SPOC counts, commonest first. Its own
+//     filter is left out, so ticking a second value never hides the first.
 //
-// A field is a record in FIELDS below. Adding a filter is one entry plus one line in the API
-// params — not a new block of JSX.
+// A filter is one FacetPicker plus one key in FilterValues / EMPTY_FILTERS and the workspace's
+// URL defaults — the API params are built from FilterValues generically.
 
 'use client';
 
@@ -69,6 +68,24 @@ export interface FilterValues {
   reached: string[];
   /** CASPA csr_category band; "N/A" = none */
   csrCategory: string[];
+  /** CASPA's client filters: the client's own address (f_state, f_district, f_pincode, f_c_country) */
+  cState: string[];
+  cDistrict: string[];
+  cPincode: string[];
+  cCountry: string[];
+  /** tbl_csr attributes (f_region … f_d_sub_sector) */
+  region: string[];
+  internshipType: string[];
+  technologyType: string[];
+  subCategory: string[];
+  sector: string[];
+  subSector: string[];
+  implementingState: string[];
+  yrIn: string[];
+  /** the SPOC's km from our nearest office, CASPA's buckets */
+  distance: string[];
+  /** technographics, "ERP:SAP" pairs (f_tg_*) */
+  tech: string[];
 }
 
 export const EMPTY_FILTERS: FilterValues = {
@@ -98,6 +115,20 @@ export const EMPTY_FILTERS: FilterValues = {
   modTo: '',
   reached: [],
   csrCategory: [],
+  cState: [],
+  cDistrict: [],
+  cPincode: [],
+  cCountry: [],
+  region: [],
+  internshipType: [],
+  technologyType: [],
+  subCategory: [],
+  sector: [],
+  subSector: [],
+  implementingState: [],
+  yrIn: [],
+  distance: [],
+  tech: [],
 };
 
 const REACHED_CHOICES = [
@@ -122,12 +153,16 @@ function MultiPicker({
   value,
   onChange,
   loading,
+  open,
+  onOpenChange,
 }: {
   label: string;
   options: Choice[];
   value: string[];
   onChange: (next: string[]) => void;
   loading?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const [q, setQ] = useState('');
   const on = new Set(value);
@@ -140,7 +175,7 @@ function MultiPicker({
   return (
     <div className="flex flex-col gap-1">
       <span className="text-xs font-medium text-muted-foreground">{label}</span>
-      <Popover>
+      <Popover {...(open !== undefined && { open })} {...(onOpenChange && { onOpenChange })}>
         <PopoverTrigger asChild>
           <Button variant="outline" size="sm" className="w-full justify-between font-normal">
             <span className="truncate">
@@ -167,7 +202,9 @@ function MultiPicker({
           <ScrollArea className="h-64 bg-popover">
             <div className="p-1">
               {shown.length === 0 && (
-                <p className="px-2 py-3 text-xs text-muted-foreground">Nothing matches.</p>
+                <p className="px-2 py-3 text-xs text-muted-foreground">
+                  {loading ? 'Counting…' : 'Nothing matches.'}
+                </p>
               )}
               {shown.map(o => (
                 <button
@@ -208,6 +245,88 @@ function MultiPicker({
     </div>
   );
 }
+
+/**
+ * A MultiPicker whose choices are CASPA-style facets: fetched when it opens, under every other
+ * filter in `params`, with SPOC counts. `labels` names ids (look-ups, people); `fallback` is what
+ * shows before the first open; `prefix` keeps several pickers in one URL key ("ERP:" in `tech`).
+ */
+function FacetPicker({
+  label,
+  facet,
+  params,
+  value,
+  onChange,
+  labels,
+  fallback,
+  extra,
+  prefix = '',
+}: {
+  label: string;
+  facet: string;
+  params: object;
+  value: string[];
+  onChange: (next: string[]) => void;
+  labels?: Choice[];
+  fallback?: Choice[];
+  extra?: Choice[];
+  prefix?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const q = useQuery({
+    queryKey: ['spocs', 'facet', facet, params],
+    queryFn: () => spocsApi.facet({ ...params, key: facet }),
+    enabled: open,
+    staleTime: 60_000,
+  });
+  const mine = prefix ? value.filter(v => v.startsWith(prefix)) : value;
+  const options: Choice[] = useMemo(() => {
+    const names = new Map((labels ?? []).map(c => [c.value, c.label]));
+    const src: Choice[] = q.data ?? fallback ?? labels ?? [];
+    const list = src.map(o => ({
+      value: prefix + o.value,
+      label: names.get(o.value) ?? o.label,
+      ...(o.count !== undefined && { count: o.count }),
+    }));
+    for (const e of extra ?? []) if (!list.some(o => o.value === e.value)) list.push(e);
+    // a value already picked stays on the list even when the other filters leave it at nought
+    for (const v of mine)
+      if (!list.some(o => o.value === v)) {
+        const raw = v.slice(prefix.length);
+        list.push({ value: v, label: names.get(raw) ?? raw, count: 0 });
+      }
+    return list;
+  }, [q.data, fallback, labels, extra, prefix, mine]);
+
+  return (
+    <MultiPicker
+      label={label}
+      options={options}
+      value={mine}
+      loading={open && q.isFetching}
+      open={open}
+      onOpenChange={setOpen}
+      onChange={next =>
+        onChange(prefix ? [...value.filter(v => !v.startsWith(prefix)), ...next] : next)
+      }
+    />
+  );
+}
+
+/** CASPA's technographic columns (f_tg_*). "AI Digital Transformation" is left out: the
+ *  ai_dt column does not exist in CASPA's database, so it has nothing to filter on. */
+const TECHNOGRAPHICS: { code: string; label: string }[] = [
+  { code: 'ERP', label: 'ERP' },
+  { code: 'CLOUD', label: 'Cloud' },
+  { code: 'CYBER_SECURITY', label: 'Cyber Security' },
+  { code: 'INFRA', label: 'Infra' },
+  { code: 'DNI', label: 'Data and Insight' },
+  { code: 'APPLICATION', label: 'Application' },
+  { code: 'CRM', label: 'CRM' },
+  { code: 'LMS', label: 'LMS' },
+  { code: 'HRMS', label: 'HRMS' },
+  { code: 'TESTING', label: 'Testing' },
+];
 
 function TextFilter({
   label,
@@ -275,14 +394,17 @@ function YesNo({
 export function FilterPanel({
   value,
   onChange,
+  params,
 }: {
   value: FilterValues;
   onChange: (patch: Partial<FilterValues>) => void;
+  /** the workspace's current list params (every filter, tab and chip) — the facets narrow by them */
+  params: object;
 }) {
   const active = countActive(value);
 
-  // look-up-backed dropdowns. Called one by one on purpose: a helper that wraps a hook hides the
-  // call order from React, and the lint rule that says so is right.
+  // look-ups name the ids the facets return. Called one by one on purpose: a helper that wraps a
+  // hook hides the call order from React, and the lint rule that says so is right.
   const industry = useLookups('INDUSTRY');
   const category = useLookups('CLIENT_CATEGORY');
   const empSize = useLookups('EMPLOYEE_SIZE');
@@ -304,7 +426,7 @@ export function FilterPanel({
     label: fullName(u),
   }));
 
-  // free-text dropdowns, built from the data itself
+  // what shows before a dropdown is first opened (whole-scope values with counts)
   const opts = useQuery({
     queryKey: ['spocs', 'filter-options'],
     queryFn: () => spocsApi.filterOptions(),
@@ -313,6 +435,22 @@ export function FilterPanel({
 
   const asChoices = (rows?: { id: string; label: string }[]): Choice[] =>
     (rows ?? []).map(r => ({ value: r.id, label: r.label }));
+
+  /** one faceted dropdown bound to one FilterValues key */
+  const pick = (
+    label: string,
+    key: Key,
+    more: { labels?: Choice[]; fallback?: Choice[]; extra?: Choice[] } = {}
+  ) => (
+    <FacetPicker
+      label={label}
+      facet={key}
+      params={params}
+      value={value[key] as string[]}
+      onChange={v => onChange({ [key]: v } as Partial<FilterValues>)}
+      {...more}
+    />
+  );
 
   const group = (title: string, children: React.ReactNode) => (
     <div className="flex flex-col gap-2">
@@ -348,16 +486,13 @@ export function FilterPanel({
 
         <ScrollArea className="min-h-0 flex-1">
           <div className="flex flex-col gap-5 p-4">
+            <p className="text-[11px] text-muted-foreground">
+              Each list shows what is left under the other filters set, with SPOC counts.
+            </p>
             {group(
               'Who owns it · what happened',
               <>
-                <MultiPicker
-                  label="SPOC by"
-                  options={peopleChoices}
-                  loading={people.isLoading}
-                  value={value.handlerId}
-                  onChange={v => onChange({ handlerId: v })}
-                />
+                {pick('SPOC by', 'handlerId', { labels: peopleChoices })}
                 <MultiPicker
                   label="Assigned sales"
                   options={peopleChoices}
@@ -371,16 +506,16 @@ export function FilterPanel({
                   value={value.callStatus}
                   onChange={v => onChange({ callStatus: v })}
                 />
-                <ModifiedFilter
-                  from={value.modFrom}
-                  to={value.modTo}
-                  onChange={(modFrom, modTo) => onChange({ modFrom, modTo })}
-                />
                 <MultiPicker
                   label="Reached by"
                   options={REACHED_CHOICES}
                   value={value.reached}
                   onChange={v => onChange({ reached: v })}
+                />
+                <ModifiedFilter
+                  from={value.modFrom}
+                  to={value.modTo}
+                  onChange={(modFrom, modTo) => onChange({ modFrom, modTo })}
                 />
               </>
             )}
@@ -388,43 +523,24 @@ export function FilterPanel({
             {group(
               'The client',
               <>
-                <MultiPicker
-                  label="Industry"
-                  options={asChoices(industry.data)}
-                  loading={industry.isLoading}
-                  value={value.industryId}
-                  onChange={v => onChange({ industryId: v })}
-                />
-                <MultiPicker
-                  label="Category"
-                  options={asChoices(category.data)}
-                  loading={category.isLoading}
-                  value={value.clientCategoryId}
-                  onChange={v => onChange({ clientCategoryId: v })}
-                />
-                <MultiPicker
-                  label="Employee size"
-                  options={asChoices(empSize.data)}
-                  loading={empSize.isLoading}
-                  value={value.employeeSizeId}
-                  onChange={v => onChange({ employeeSizeId: v })}
-                />
-                <MultiPicker
-                  label="CSR year"
-                  options={opts.data?.csrFy ?? []}
-                  loading={opts.isLoading}
-                  value={value.csrFy}
-                  onChange={v => onChange({ csrFy: v })}
-                />
-                <MultiPicker
-                  label="CSR category"
-                  options={[
-                    ...(opts.data?.csrCategory ?? []),
-                    { value: 'N/A', label: 'N/A (none)' },
-                  ]}
-                  loading={opts.isLoading}
-                  value={value.csrCategory}
-                  onChange={v => onChange({ csrCategory: v })}
+                {pick('Industry', 'industryId', { labels: asChoices(industry.data) })}
+                {pick('Category', 'clientCategoryId', { labels: asChoices(category.data) })}
+                {pick('Sub category', 'subCategory')}
+                {pick('Employee size', 'employeeSizeId', { labels: asChoices(empSize.data) })}
+                {pick('CSR spent FY', 'csrFy', { fallback: opts.data?.csrFy ?? [] })}
+                {pick('CSR category', 'csrCategory', {
+                  fallback: opts.data?.csrCategory ?? [],
+                  extra: [{ value: 'N/A', label: 'N/A (none)' }],
+                })}
+                {pick('Yr. incorporated', 'yrIn')}
+                {pick('Technology type', 'technologyType')}
+                {pick('Internship type', 'internshipType')}
+                {pick('Sector', 'sector')}
+                {pick('Sub sector', 'subSector')}
+                <YesNo
+                  label="Listed"
+                  value={value.listed}
+                  onChange={v => onChange({ listed: v })}
                 />
                 <TextFilter
                   label="Group"
@@ -432,44 +548,51 @@ export function FilterPanel({
                   value={value.groupName}
                   onChange={v => onChange({ groupName: v })}
                 />
-                <YesNo
-                  label="Listed"
-                  value={value.listed}
-                  onChange={v => onChange({ listed: v })}
-                />
               </>
             )}
 
             {group(
-              'Where they are',
+              'Where the client is',
               <>
-                <MultiPicker
-                  label="State"
-                  options={opts.data?.state ?? []}
-                  loading={opts.isLoading}
-                  value={value.state}
-                  onChange={v => onChange({ state: v })}
-                />
-                <MultiPicker
-                  label="District"
-                  options={opts.data?.district ?? []}
-                  loading={opts.isLoading}
-                  value={value.district}
-                  onChange={v => onChange({ district: v })}
-                />
-                <MultiPicker
-                  label="City"
-                  options={opts.data?.city ?? []}
-                  loading={opts.isLoading}
-                  value={value.city}
-                  onChange={v => onChange({ city: v })}
-                />
+                {pick('State', 'cState')}
+                {pick('District', 'cDistrict')}
+                {pick('Pincode', 'cPincode')}
+                {pick('Country', 'cCountry')}
+                {pick('Region', 'region')}
+                {pick('Implementing state', 'implementingState')}
+              </>
+            )}
+
+            {group(
+              'Technographics',
+              <>
+                {TECHNOGRAPHICS.map(t => (
+                  <FacetPicker
+                    key={t.code}
+                    label={t.label}
+                    facet={`tech:${t.code}`}
+                    prefix={`${t.code}:`}
+                    params={params}
+                    value={value.tech}
+                    onChange={v => onChange({ tech: v })}
+                  />
+                ))}
+              </>
+            )}
+
+            {group(
+              'Where the SPOC is',
+              <>
+                {pick('State', 'state', { fallback: opts.data?.state ?? [] })}
+                {pick('District', 'district', { fallback: opts.data?.district ?? [] })}
+                {pick('City', 'city', { fallback: opts.data?.city ?? [] })}
                 <TextFilter
                   label="Pincode"
                   placeholder="560100"
                   value={value.pincode}
                   onChange={v => onChange({ pincode: v })}
                 />
+                {pick('Distance', 'distance')}
               </>
             )}
 
@@ -482,61 +605,21 @@ export function FilterPanel({
                   value={value.designation}
                   onChange={v => onChange({ designation: v })}
                 />
-                <MultiPicker
-                  label="Seniority"
-                  options={opts.data?.seniority ?? []}
-                  loading={opts.isLoading}
-                  value={value.seniority}
-                  onChange={v => onChange({ seniority: v })}
-                />
-                <MultiPicker
-                  label="Role category"
-                  options={asChoices(roleCat.data)}
-                  loading={roleCat.isLoading}
-                  value={value.roleCategoryId}
-                  onChange={v => onChange({ roleCategoryId: v })}
-                />
-                <MultiPicker
-                  label="Decision authority"
-                  options={asChoices(decision.data)}
-                  loading={decision.isLoading}
-                  value={value.decisionAuthorityId}
-                  onChange={v => onChange({ decisionAuthorityId: v })}
-                />
-                <MultiPicker
-                  label="Org type"
-                  options={asChoices(orgType.data)}
-                  loading={orgType.isLoading}
-                  value={value.orgTypeId}
-                  onChange={v => onChange({ orgTypeId: v })}
-                />
-                <MultiPicker
-                  label="SPOC revenue"
-                  options={asChoices(revenue.data)}
-                  loading={revenue.isLoading}
-                  value={value.revenueBandId}
-                  onChange={v => onChange({ revenueBandId: v })}
-                />
+                {pick('Seniority', 'seniority', { fallback: opts.data?.seniority ?? [] })}
+                {pick('Role category', 'roleCategoryId', { labels: asChoices(roleCat.data) })}
+                {pick('Decision authority', 'decisionAuthorityId', {
+                  labels: asChoices(decision.data),
+                })}
+                {pick('Org type', 'orgTypeId', { labels: asChoices(orgType.data) })}
+                {pick('SPOC revenue', 'revenueBandId', { labels: asChoices(revenue.data) })}
               </>
             )}
 
             {group(
               'Sales & provenance',
               <>
-                <MultiPicker
-                  label="Sales status"
-                  options={asChoices(salesStatus.data)}
-                  loading={salesStatus.isLoading}
-                  value={value.salesStatusId}
-                  onChange={v => onChange({ salesStatusId: v })}
-                />
-                <MultiPicker
-                  label="Source"
-                  options={asChoices(source.data)}
-                  loading={source.isLoading}
-                  value={value.sourceId}
-                  onChange={v => onChange({ sourceId: v })}
-                />
+                {pick('SPOC status', 'salesStatusId', { labels: asChoices(salesStatus.data) })}
+                {pick('Source', 'sourceId', { labels: asChoices(source.data) })}
                 <TextFilter
                   label="ERP"
                   placeholder="e.g. SAP"

@@ -207,6 +207,20 @@ const WS_DEFAULTS = {
   callStatus: [] as string[],
   reached: [] as string[],
   csrCategory: [] as string[],
+  cState: [] as string[],
+  cDistrict: [] as string[],
+  cPincode: [] as string[],
+  cCountry: [] as string[],
+  region: [] as string[],
+  implementingState: [] as string[],
+  subCategory: [] as string[],
+  yrIn: [] as string[],
+  technologyType: [] as string[],
+  internshipType: [] as string[],
+  sector: [] as string[],
+  subSector: [] as string[],
+  distance: [] as string[],
+  tech: [] as string[],
   modFrom: '',
   modTo: '',
   q: '',
@@ -322,6 +336,20 @@ const FILTER_SUMMARY: { key: keyof FilterValues; label: string }[] = [
   { key: 'modTo', label: 'Modified to' },
   { key: 'reached', label: 'Reached by' },
   { key: 'csrCategory', label: 'CSR category' },
+  { key: 'cState', label: 'Client state' },
+  { key: 'cDistrict', label: 'Client district' },
+  { key: 'cPincode', label: 'Client pincode' },
+  { key: 'cCountry', label: 'Country' },
+  { key: 'region', label: 'Region' },
+  { key: 'implementingState', label: 'Implementing state' },
+  { key: 'subCategory', label: 'Sub category' },
+  { key: 'yrIn', label: 'Yr. incorporated' },
+  { key: 'technologyType', label: 'Technology type' },
+  { key: 'internshipType', label: 'Internship type' },
+  { key: 'sector', label: 'Sector' },
+  { key: 'subSector', label: 'Sub sector' },
+  { key: 'distance', label: 'Distance' },
+  { key: 'tech', label: 'Technographics' },
 ];
 
 export function CommandView() {
@@ -422,6 +450,20 @@ export function CommandView() {
       modTo: u.modTo,
       reached: u.reached,
       csrCategory: u.csrCategory,
+      cState: u.cState,
+      cDistrict: u.cDistrict,
+      cPincode: u.cPincode,
+      cCountry: u.cCountry,
+      region: u.region,
+      implementingState: u.implementingState,
+      subCategory: u.subCategory,
+      yrIn: u.yrIn,
+      technologyType: u.technologyType,
+      internshipType: u.internshipType,
+      sector: u.sector,
+      subSector: u.subSector,
+      distance: u.distance,
+      tech: u.tech,
     }),
     [
       u.industryId,
@@ -450,6 +492,20 @@ export function CommandView() {
       u.modTo,
       u.reached,
       u.csrCategory,
+      u.cState,
+      u.cDistrict,
+      u.cPincode,
+      u.cCountry,
+      u.region,
+      u.implementingState,
+      u.subCategory,
+      u.yrIn,
+      u.technologyType,
+      u.internshipType,
+      u.sector,
+      u.subSector,
+      u.distance,
+      u.tech,
     ]
   );
   const setFilters = (patch: Partial<FilterValues>) => setSlice(patch);
@@ -676,6 +732,12 @@ export function CommandView() {
     }),
     [owner, buId, slId, mark, search, chips, worked, wa, programme, seg, filters, page, limit, sort]
   );
+  // what the filter panel's facets narrow by: the same slice, without paging or order
+  const facetParams = useMemo(() => {
+    const rest: Record<string, unknown> = { ...spocParams };
+    for (const k of ['page', 'limit', 'sortBy', 'sortDir']) delete rest[k];
+    return rest;
+  }, [spocParams]);
   const spocList = spocHooks.useList(spocParams, { enabled: view === 'spocs' && canSpocs });
   const [exporting, setExporting] = useState(false);
   const [coverage, setCoverage] = useState(false);
@@ -905,7 +967,7 @@ export function CommandView() {
             className="h-9 pl-8"
           />
         </div>
-        <FilterPanel value={filters} onChange={setFilters} />
+        <FilterPanel value={filters} onChange={setFilters} params={facetParams} />
         <SavedViews current={u} onApply={setU} />
         <Button
           variant={focus ? 'default' : 'outline'}
