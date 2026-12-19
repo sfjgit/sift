@@ -124,6 +124,7 @@ import { useAuth } from '@/features/auth/AuthProvider';
 import { IdListFilter } from './IdListFilter';
 import { MailStatusDialog, mailStageLabel } from '@/features/campaigns/MailStatus';
 import { CampaignHistoryDialog } from '@/features/campaigns/CampaignHistory';
+import { SenderReportDialog } from '@/features/campaigns/SenderReport';
 import {
   WhatsAppBar,
   WhatsAppFilterRow,
@@ -882,6 +883,7 @@ export function CommandView() {
   const [assignedRep, setAssignedRep] = useState(false);
   const [mailStatusOpen, setMailStatusOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [senderOpen, setSenderOpen] = useState(false);
 
   // ── records: CASPA "Summary" — the SAME SPOC slice, grouped by client ──
   const [csort, setCsort] = useState<{ by: ClientSummarySort; dir: 'asc' | 'desc' }>({
@@ -1725,6 +1727,14 @@ export function CommandView() {
             >
               📜 Campaign History
             </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setSenderOpen(true)}
+              title="CASPA Sender Report: mails by sender domain / email — delivered, opened, clicked, bounced, dropped"
+            >
+              📤 Sender Report
+            </Button>
             {(isSuperAdmin || can('clients.assign')) && (
               <Button
                 variant="outline"
@@ -1844,6 +1854,7 @@ export function CommandView() {
         />
       )}
       {historyOpen && <CampaignHistoryDialog onClose={() => setHistoryOpen(false)} />}
+      {senderOpen && <SenderReportDialog params={facetParams} onClose={() => setSenderOpen(false)} />}
       {mailStatusOpen && (
         <MailStatusDialog
           params={facetParams}
