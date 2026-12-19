@@ -188,7 +188,8 @@ const WS_DEFAULTS = {
   dupEmail: false,
   worked: '',
   wa: '',
-  programme: '',
+  // CASPA's Programs (clients) chips: skilling:has / skilling:no / placement:has / placement:no
+  prog: [] as string[],
   state: [] as string[],
   cols: [] as string[],
   // the filter panel's own slice (CASPA's f_* set) — see FilterPanel.tsx
@@ -320,6 +321,59 @@ function Figure2({
     </div>
   );
 }
+
+/** CASPA's Worked chips (L16047): clients with / without a worked SPOC, then the SPOCs themselves */
+const WORKED_CHIPS = [
+  {
+    value: 'cyes',
+    label: 'Worked clients',
+    title:
+      'Clients with at least one SPOC worked by sales (call status, comment, task or call history) — shows all their SPOCs',
+  },
+  {
+    value: 'cno',
+    label: 'Not worked clients',
+    title: 'Clients where no SPOC has been worked yet — shows all their SPOCs',
+  },
+  {
+    value: 'yes',
+    label: 'Worked SPOCs',
+    title: 'SPOCs worked by sales: a call status, comment, task or call history',
+  },
+  {
+    value: 'no',
+    label: 'Not worked SPOCs',
+    title: 'SPOCs with no call status, comment, task or call history yet',
+  },
+] as const;
+
+/** CASPA's Programs (clients) chips: counted over every client in scope, with or without a SPOC */
+const PROG_CHIPS = [
+  {
+    value: 'skilling:has',
+    label: 'Has Skilling',
+    of: 'withSkilling',
+    title: 'Clients with Skilling Programs data — click to filter the table',
+  },
+  {
+    value: 'skilling:no',
+    label: 'No Skilling',
+    of: 'withoutSkilling',
+    title: 'Clients with no Skilling Programs data',
+  },
+  {
+    value: 'placement:has',
+    label: 'Has Placement',
+    of: 'withPlacement',
+    title: 'Clients with Placement Execution data',
+  },
+  {
+    value: 'placement:no',
+    label: 'No Placement',
+    of: 'withoutPlacement',
+    title: 'Clients with no Placement Execution data',
+  },
+] as const;
 
 /** labels for the "3 filters on" row, in the order they read best */
 const FILTER_SUMMARY: { key: keyof FilterValues; label: string }[] = [
@@ -613,7 +667,7 @@ export function CommandView() {
   };
   const worked = u.worked;
   const wa = u.wa;
-  const programme = u.programme;
+  const prog = u.prog;
   const sort: Sort = useMemo(
     () => ({ by: u.sortBy as SpocSort, dir: u.sortDir as SortDir }),
     [u.sortBy, u.sortDir]
@@ -639,8 +693,14 @@ export function CommandView() {
   const setMark = (m: Mark) => setSlice({ mark: m });
   const setLimit = (n: number) => setSlice({ limit: n });
   /** a one-of chip: clicking the active one turns it off */
-  const pick = <K extends 'worked' | 'wa' | 'programme'>(k: K, v: string) =>
+  const pick = <K extends 'worked' | 'wa'>(k: K, v: string) =>
     setSlice({ [k]: u[k] === v ? '' : v } as Partial<typeof WS_DEFAULTS>);
+  /** one state per programme (CASPA): Has Skilling replaces No Skilling; clicking it again clears */
+  const toggleProg = (v: string) => {
+    const key = v.split(':')[0];
+    const rest = prog.filter(p => p.split(':')[0] !== key);
+    setSlice({ prog: prog.includes(v) ? rest : [...rest, v] });
+  };
   const setChips = (next: Chips | ((c: Chips) => Chips)) => {
     const c = typeof next === 'function' ? next(chips) : next;
     setSlice({ missing: c.missing, has: c.has, anyGap: c.anyGap, dupEmail: c.dupEmail });
@@ -743,7 +803,7 @@ export function CommandView() {
       duplicateEmail: chips.dupEmail ? 'true' : undefined,
       worked: worked || undefined,
       wa: wa || undefined,
-      programme: programme || undefined,
+      prog: prog.length ? prog.join(',') : undefined,
       segment: seg || undefined,
       idset: u.idset || undefined,
       // the panel's fields: arrays go as CSV, blanks are left out entirely
@@ -770,7 +830,7 @@ export function CommandView() {
       chips,
       worked,
       wa,
-      programme,
+      prog,
       seg,
       u.idset,
       filters,
@@ -1320,64 +1380,41 @@ export function CommandView() {
               aria-label="Filter by work done and programmes"
             >
               <span className="text-xs font-medium text-muted-foreground">Worked</span>
-              <Chip
-                label="Worked SPOCs"
-                count={d?.worked.spocs}
-                loading={summary.isLoading}
-                active={worked === 'yes'}
-                onClick={() => pick('worked', 'yes')}
-                tone="success"
-                title="A task, a note, a logged call or any recorded activity"
-              />
-              <Chip
-                label="Not worked"
-                count={d?.worked.spocsNotWorked}
-                loading={summary.isLoading}
-                active={worked === 'no'}
-                onClick={() => pick('worked', 'no')}
-                tone="danger"
-              />
-              <span className="ml-1 text-[11px] text-muted-foreground">
-                clients: {summary.isLoading ? '…' : fmtNumber(d?.worked.clients ?? 0)} worked ·{' '}
-                {summary.isLoading ? '…' : fmtNumber(d?.worked.notWorked ?? 0)} not
-              </span>
+              {WORKED_CHIPS.map(c => (
+                <Chip
+                  key={c.value}
+                  label={c.label}
+                  count={
+                    c.value === 'cyes'
+                      ? d?.worked.clients
+                      : c.value === 'cno'
+                        ? d?.worked.notWorked
+                        : c.value === 'yes'
+                          ? d?.worked.spocs
+                          : d?.worked.spocsNotWorked
+                  }
+                  loading={summary.isLoading}
+                  active={worked === c.value}
+                  onClick={() => pick('worked', c.value)}
+                  tone={c.value === 'yes' || c.value === 'cyes' ? 'success' : 'danger'}
+                  title={c.title}
+                />
+              ))}
 
               <span className="mx-1 h-4 w-px bg-border" aria-hidden />
-              <span className="text-xs font-medium text-muted-foreground">Programmes</span>
-              <Chip
-                label="Has programme"
-                count={d?.programs.withPrograms}
-                loading={summary.isLoading}
-                active={programme === 'any'}
-                onClick={() => pick('programme', 'any')}
-                tone="info"
-                title="Clients with at least one CSR programme on file"
-              />
-              <Chip
-                label="No programme"
-                count={d?.programs.withoutPrograms}
-                loading={summary.isLoading}
-                active={programme === 'none'}
-                onClick={() => pick('programme', 'none')}
-                tone="info"
-              />
-              <Chip
-                label="Skilling"
-                count={d?.programs.withSkilling}
-                loading={summary.isLoading}
-                active={programme === 'skilling'}
-                onClick={() => pick('programme', 'skilling')}
-                tone="info"
-                title="Matched on the programme name — the Schedule VII sector links did not survive the CASPA migration"
-              />
-              <Chip
-                label="No skilling"
-                count={d?.programs.withoutSkilling}
-                loading={summary.isLoading}
-                active={programme === 'noskilling'}
-                onClick={() => pick('programme', 'noskilling')}
-                tone="info"
-              />
+              <span className="text-xs font-medium text-muted-foreground">Programs (clients)</span>
+              {PROG_CHIPS.map(c => (
+                <Chip
+                  key={c.value}
+                  label={c.label}
+                  count={d?.programs[c.of]}
+                  loading={summary.isLoading}
+                  active={prog.includes(c.value)}
+                  onClick={() => toggleProg(c.value)}
+                  tone="info"
+                  title={c.title}
+                />
+              ))}
               <Button
                 variant="ghost"
                 size="xs"
@@ -1398,7 +1435,7 @@ export function CommandView() {
                 title={`${fmtNumber(d?.spocs.duplicateRows ?? 0)} SPOC rows share ${fmtNumber(d?.spocs.duplicateEmails ?? 0)} addresses`}
               />
 
-              {(chipsActive(chips) || worked || wa || programme) && (
+              {(chipsActive(chips) || worked || wa || prog.length > 0) && (
                 <Button
                   variant="ghost"
                   size="sm"
@@ -1410,7 +1447,7 @@ export function CommandView() {
                       dupEmail: false,
                       worked: '',
                       wa: '',
-                      programme: '',
+                      prog: [],
                     })
                   }
                 >

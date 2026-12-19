@@ -293,6 +293,8 @@ export interface Coverage {
     /** name-matched: the Schedule VII sector links did not survive the CASPA migration */
     withSkilling: number;
     withoutSkilling: number;
+    withPlacement: number;
+    withoutPlacement: number;
   };
   /** touched by a task, note, logged call or recorded activity */
   worked: { clients: number; notWorked: number; spocs: number; spocsNotWorked: number };
