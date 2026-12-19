@@ -25,8 +25,9 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { useLookups, useMasters } from '@/hooks/queries';
-import { spocsApi } from '@/lib/api/endpoints';
-import { fmtNumber } from '@/lib/format';
+import { spocsApi, usersApi } from '@/lib/api/endpoints';
+import { fmtNumber, fullName } from '@/lib/format';
+import { CALL_STATUS_LABEL } from '@/types/callPriority';
 import { cn } from '@/lib/utils';
 
 export interface Choice {
@@ -56,6 +57,14 @@ export interface FilterValues {
   sourceId: string[];
   salesStatusId: string[];
   erp: string;
+  /** CASPA f_spoc_sales (SPOC By) and f_assigned_sales (the client's Assigned Sales) */
+  handlerId: string[];
+  assignedTo: string[];
+  /** CASPA call_status; NONE = never called */
+  callStatus: string[];
+  /** CASPA "Modified" quick filter (mod_from / mod_to), YYYY-MM-DD */
+  modFrom: string;
+  modTo: string;
 }
 
 export const EMPTY_FILTERS: FilterValues = {
@@ -65,12 +74,13 @@ export const EMPTY_FILTERS: FilterValues = {
   designation: '', seniority: [],
   roleCategoryId: [], decisionAuthorityId: [], orgTypeId: [], revenueBandId: [], sourceId: [],
   salesStatusId: [], erp: '',
+  handlerId: [], assignedTo: [], callStatus: [], modFrom: '', modTo: '',
 };
 
 type Key = keyof FilterValues;
 
 export const countActive = (v: FilterValues): number =>
-  (Object.keys(EMPTY_FILTERS) as Key[]).reduce((n, k) => {
+  (Object.keys(EMPTY_FILTERS) as Key[]).filter(k => k !== 'modTo' || !v.modFrom).reduce((n, k) => {
     const x = v[k];
     return n + (Array.isArray(x) ? (x.length ? 1 : 0) : x ? 1 : 0);
   }, 0);
@@ -246,6 +256,14 @@ export function FilterPanel({
   const orgType = useLookups('ORG_TYPE');
   const revenue = useLookups('REVENUE_BAND');
 
+  // people, for SPOC By / Assigned Sales
+  const people = useQuery({
+    queryKey: ['users', 'options', 'workspace-filters'],
+    queryFn: () => usersApi.options({ for: 'filter', limit: 500 }),
+    staleTime: 10 * 60 * 1000,
+  });
+  const peopleChoices: Choice[] = (people.data ?? []).map(u => ({ value: u.id, label: fullName(u) }));
+
   // free-text dropdowns, built from the data itself
   const opts = useQuery({
     queryKey: ['spocs', 'filter-options'],
@@ -290,6 +308,20 @@ export function FilterPanel({
 
         <ScrollArea className="min-h-0 flex-1">
           <div className="flex flex-col gap-5 p-4">
+            {group(
+              'Who owns it · what happened',
+              <>
+                <MultiPicker label="SPOC by" options={peopleChoices} loading={people.isLoading}
+                  value={value.handlerId} onChange={v => onChange({ handlerId: v })} />
+                <MultiPicker label="Assigned sales" options={peopleChoices} loading={people.isLoading}
+                  value={value.assignedTo} onChange={v => onChange({ assignedTo: v })} />
+                <MultiPicker label="Call status" options={CALL_CHOICES}
+                  value={value.callStatus} onChange={v => onChange({ callStatus: v })} />
+                <ModifiedFilter from={value.modFrom} to={value.modTo}
+                  onChange={(modFrom, modTo) => onChange({ modFrom, modTo })} />
+              </>
+            )}
+
             {group(
               'The client',
               <>
@@ -354,6 +386,52 @@ export function FilterPanel({
         </ScrollArea>
       </SheetContent>
     </Sheet>
+  );
+}
+
+const CALL_CHOICES: Choice[] = [
+  { value: 'NONE', label: 'Never called' },
+  ...Object.entries(CALL_STATUS_LABEL).map(([value, label]) => ({ value, label })),
+];
+
+/** CASPA's "Modified" quick filter: All / Today / Yesterday / This week / This month / 30 days / range */
+function ModifiedFilter({ from, to, onChange }: { from: string; to: string; onChange: (from: string, to: string) => void }) {
+  const day = (d: Date) => {
+    const x = new Date(d.getTime() - d.getTimezoneOffset() * 60_000);
+    return x.toISOString().slice(0, 10);
+  };
+  const now = new Date();
+  const ago = (n: number) => day(new Date(now.getTime() - n * 86_400_000));
+  const monday = new Date(now);
+  monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
+  const presets: [string, string, string][] = [
+    ['Today', day(now), day(now)],
+    ['Yesterday', ago(1), ago(1)],
+    ['This week', day(monday), day(now)],
+    ['This month', day(new Date(now.getFullYear(), now.getMonth(), 1)), day(now)],
+    ['Last 30 days', ago(29), day(now)],
+  ];
+  return (
+    <div className="col-span-2 flex flex-col gap-1">
+      <span className="text-xs text-muted-foreground">Modified</span>
+      <div className="flex flex-wrap gap-1">
+        {presets.map(([label, f, t]) => (
+          <Button key={label} type="button" size="xs" variant={from === f && to === t ? 'default' : 'outline'} onClick={() => onChange(f, t)}>
+            {label}
+          </Button>
+        ))}
+        {(from || to) && (
+          <Button type="button" size="xs" variant="ghost" onClick={() => onChange('', '')}>
+            <X /> Any time
+          </Button>
+        )}
+      </div>
+      <div className="flex items-center gap-1">
+        <Input type="date" value={from} onChange={e => onChange(e.target.value, to)} className="h-8" aria-label="Modified from" />
+        <span className="text-xs text-muted-foreground">to</span>
+        <Input type="date" value={to} onChange={e => onChange(from, e.target.value)} className="h-8" aria-label="Modified to" />
+      </div>
+    </div>
   );
 }
 

@@ -314,6 +314,45 @@ export const spocsApi = {
     api.post<{ changed: number }>('/spocs/lead/bulk', { spocIds, ...body }),
   /** every campaign message sent to this SPOC, with its provider events */
   messages: (id: string) => api.get<SpocMessage[]>(`/spocs/${id}/messages`),
+  /** CASPA "📥 Export CSV": the whole filtered roster (or ?ids= for the ticked rows), as a download */
+  exportCsv: async (params: Record<string, string | number | boolean | undefined>) => {
+    const res = await blobRequest(() =>
+      http.get('/spocs/export', { params, responseType: 'blob', timeout: 300_000 })
+    );
+    saveBlob(
+      res.data as Blob,
+      'spocs.csv',
+      res.headers['content-disposition'] as string | undefined
+    );
+  },
+  /** "📥 Export selected": the ticked rows only */
+  exportSelected: async (ids: string[]) => {
+    const res = await blobRequest(() =>
+      http.post('/spocs/export', { ids }, { responseType: 'blob', timeout: 300_000 })
+    );
+    saveBlob(
+      res.data as Blob,
+      'spocs-selected.csv',
+      res.headers['content-disposition'] as string | undefined
+    );
+  },
+  /** CASPA "Summary": the filtered SPOC slice grouped by client */
+  clientSummary: (params: Record<string, string | number | boolean | undefined>) =>
+    api.get<import('@/types/clientSummary').ClientSummary>('/spocs/client-summary', params),
+  /** CASPA "📥 Export Summary" */
+  exportClientSummary: async (params: Record<string, string | number | boolean | undefined>) => {
+    const res = await blobRequest(() =>
+      http.get('/spocs/client-summary/export', { params, responseType: 'blob', timeout: 300_000 })
+    );
+    saveBlob(
+      res.data as Blob,
+      'client-summary.csv',
+      res.headers['content-disposition'] as string | undefined
+    );
+  },
+  /** every email + WhatsApp campaign that reached this client's SPOCs */
+  clientCampaigns: (clientId: string) =>
+    api.get<import('@/types/campaigns').ClientCampaigns>(`/clients/${clientId}/campaigns`),
   /** counts for the Stats panel — same filters as the list */
   stats: (params?: ListParams) => api.get<SpocStats>('/spocs/stats', params),
   /** set any of these fields on many SPOCs; projects add / remove / replace */
@@ -504,10 +543,32 @@ export const callPriorityApi = {
   /** after the call: status, remarks, follow-up, SPOC sales status */
   log: (spocId: string, body: import('@/types/callPriority').LogCallInput) =>
     api.post<import('@/types/callPriority').CallEvent>(`/spocs/${spocId}/calls`, body),
-  history: (spocId: string) => api.get<import('@/types/callPriority').CallEvent[]>(`/spocs/${spocId}/calls`),
+  history: (spocId: string) =>
+    api.get<import('@/types/callPriority').CallEvent[]>(`/spocs/${spocId}/calls`),
   /** 🎯 Pre MQL / MQL / SQL — derived from replies, meetings, deals */
   leads: (params?: { from?: string; to?: string; userId?: string }) =>
     api.get<import('@/types/callPriority').LeadsBoard>('/leads', params),
+};
+
+export const repliesApi = {
+  /** CASPA "🔔 N things waiting for you": my answerable replies, calls not made, overdue tasks */
+  waiting: () =>
+    api.get<{ replies: number; calls: number; overdueTasks: number }>('/replies/waiting'),
+  /** 💬 replies to our campaigns (CASPA's WhatsApp replies inbox, plus email) */
+  list: (params?: {
+    status?: import('@/types/replies').ReplyFilter;
+    channel?: 'EMAIL' | 'WHATSAPP';
+    days?: number;
+    userId?: string;
+  }) => api.get<import('@/types/replies').RepliesInbox>('/replies', params),
+  saveDraft: (eventId: string, text: string) =>
+    api.put<void>(`/replies/${eventId}/draft`, { text }),
+  aiDraft: (eventId: string) => api.post<{ draft: string }>(`/replies/${eventId}/ai-draft`),
+  /** queues the answer — n8n sends it */
+  send: (eventId: string, text: string) =>
+    api.post<{ status: string }>(`/replies/${eventId}/send`, { text }),
+  mark: (eventId: string, act: 'answered' | 'no_reply' | 'reopen') =>
+    api.post<{ status: string }>(`/replies/${eventId}/mark`, { act }),
 };
 
 // ── campaigns ────────────────────────────────────────────────────────────────

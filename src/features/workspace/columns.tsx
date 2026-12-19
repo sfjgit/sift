@@ -14,7 +14,10 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { LeadBadge } from '@/features/spocs/LeadMark';
-import { fmtNumber } from '@/lib/format';
+import { fmtDateTime, fmtNumber } from '@/lib/format';
+import { MessageLogCell, ReachCell } from '@/features/campaigns/MessageLog';
+import { Pill } from '@/components/common/badges';
+import { CALL_STATUS_LABEL, callTone } from '@/types/callPriority';
 import type { Spoc } from '@/types/crm';
 
 /** the grid columns the server can order by — must match the API's sortBy enum */
@@ -139,24 +142,38 @@ export const ALL_COLUMNS: SpocColumn[] = [
   // ── how to reach them ──
   {
     key: 'email', label: 'Email', group: 'Contact', sort: 'email',
-    className: 'max-w-[13rem] truncate',
-    cell: s =>
-      s.email ? (
-        <a href={`mailto:${s.email}`} className="hover:text-primary" data-no-row-click>
-          {s.email}
-        </a>
-      ) : dash,
+    className: 'max-w-[14rem]',
+    // CASPA L21587: ✓/✗ "a campaign mail was delivered" + "N campaign mails ›" under the address
+    cell: s => (
+      <div className="min-w-0">
+        {s.email ? (
+          <a href={`mailto:${s.email}`} className="block truncate hover:text-primary" data-no-row-click title={s.email}>
+            {s.email}
+          </a>
+        ) : dash}
+        <div data-no-row-click>
+          <ReachCell spocId={s.id} spocName={fullName(s)} reach={s.reach} channel="EMAIL" />
+        </div>
+      </div>
+    ),
     edit: { fields: ['email'], kind: 'email', width: 'w-[15rem]' },
   },
   {
     key: 'phone', label: 'Mobile', group: 'Contact', sort: 'phone',
     className: 'whitespace-nowrap',
-    cell: s =>
-      s.phone ? (
-        <a href={`tel:${s.phone}`} className="hover:text-primary" data-no-row-click>
-          {s.phone}
-        </a>
-      ) : dash,
+    // CASPA: ✓/✗ "WhatsApp sent" + "💬 N WhatsApp msgs ›" under the number
+    cell: s => (
+      <div>
+        {s.phone ? (
+          <a href={`tel:${s.phone}`} className="hover:text-primary" data-no-row-click>
+            {s.phone}
+          </a>
+        ) : dash}
+        <div data-no-row-click>
+          <ReachCell spocId={s.id} spocName={fullName(s)} reach={s.reach} channel="WHATSAPP" />
+        </div>
+      </div>
+    ),
     edit: { fields: ['phone'], kind: 'tel', width: 'w-[10rem]' },
   },
   {
@@ -275,10 +292,61 @@ export const ALL_COLUMNS: SpocColumn[] = [
   {
     key: 'campaigns', label: 'Messages', group: 'Sales',
     className: 'tabular',
+    cell: s => (
+      <span data-no-row-click>
+        <MessageLogCell spocId={s.id} spocName={fullName(s)} count={s._count?.campaignRecipients ?? 0} />
+      </span>
+    ),
+  },
+  {
+    // CASPA "Assigned Sales": who the CLIENT is assigned to now (SPOC by is the SPOC's owner)
+    key: 'assignedSales', label: 'Assigned sales', group: 'Sales',
+    className: 'max-w-[12rem] truncate',
     cell: s => {
-      const n = s._count?.campaignRecipients ?? 0;
-      return n ? <span>{fmtNumber(n)}</span> : dash;
+      const names = (s.assignedSales ?? []).map(a => a.name);
+      return names.length ? <span title={names.join('\n')}>{names.join(', ')}</span> : dash;
     },
+  },
+  {
+    // CASPA "Comments" (newest inline) + the activity count that opens the history
+    key: 'comments', label: 'Comments', group: 'Sales',
+    className: 'max-w-[16rem]',
+    cell: s => {
+      const c = s.comments;
+      if (!c?.count) return dash;
+      return (
+        <Link href={`/spocs/${s.id}#activity`} data-no-row-click className="block hover:text-primary" title={c.latest ? `${c.latest.by} · ${fmtDateTime(c.latest.at)}\n${c.latest.text}` : undefined}>
+          <span className="block truncate text-[12px]">{c.latest?.text ?? ''}</span>
+          <span className="text-[11px] text-muted-foreground">{c.count} comment{c.count === 1 ? '' : 's'} ›</span>
+        </Link>
+      );
+    },
+  },
+  {
+    key: 'openTasks', label: 'Open tasks', group: 'Sales',
+    className: 'tabular text-right',
+    cell: s => (s.openTasks ? <Link href={`/spocs/${s.id}#activity`} data-no-row-click className="text-primary hover:underline">{s.openTasks} ›</Link> : dash),
+  },
+  {
+    key: 'caspaClientId', label: 'Client ID', group: 'Data quality',
+    className: 'tabular',
+    cell: s => muted(s.caspaId?.client != null ? String(s.caspaId.client) : null),
+  },
+  {
+    key: 'caspaSpocId', label: 'SPOC ID', group: 'Data quality',
+    className: 'tabular',
+    cell: s => muted(s.caspaId?.spoc != null ? String(s.caspaId.spoc) : null),
+  },
+  {
+    // CASPA call_status — the latest call outcome, set from Call Priority / the SPOC page
+    key: 'callStatus', label: 'Call status', group: 'Sales',
+    className: 'whitespace-nowrap',
+    cell: s =>
+      s.callStatus ? (
+        <span title={s.callStatusAt ? `${fmtDateTime(s.callStatusAt)}` : undefined}>
+          <Pill tone={callTone(s.callStatus)}>{CALL_STATUS_LABEL[s.callStatus]}</Pill>
+        </span>
+      ) : dash,
   },
   {
     key: 'erp', label: 'ERP', group: 'Sales',
@@ -317,7 +385,7 @@ export const COLUMN_BY_KEY = new Map(ALL_COLUMNS.map(c => [c.key, c]));
 
 /** what the roster opens with — CASPA's default spread, in its order */
 export const DEFAULT_COLUMNS = [
-  'name', 'client', 'designation', 'state', 'email', 'phone', 'linkedin', 'lead',
+  'name', 'client', 'designation', 'state', 'email', 'phone', 'linkedin', 'assignedSales', 'callStatus', 'comments', 'lead',
 ];
 
 export const COLUMN_GROUPS: SpocColumn['group'][] = [

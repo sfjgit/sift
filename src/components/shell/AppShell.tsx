@@ -50,6 +50,7 @@ import { SupportRoot } from '@/features/support/ReportProblem';
 import { CopyGuard } from '@/features/auth/CopyGuard';
 import { ScreenGuard } from '@/features/auth/ScreenGuard';
 import { NotificationsPopover } from './Notifications';
+import { WaitingAlert } from './WaitingAlert';
 import { PinToggle, SidebarContent } from './Sidebar';
 import { HelpMenu, ReportBugButton, QuickAddMenu, ShortcutsLayer, UserMenu } from './TopbarMenus';
 import { announceLayoutChange, useAutoHideDesktop, useEdgeReveal } from './useEdgeReveal';
@@ -316,6 +317,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <ReportBugButton />
                 <HelpMenu />
               </span>
+              <WaitingAlert />
               <NotificationsPopover />
               {autoHide && (
                 <PinToggle pinned={topbarPinned} onToggle={onTopbarPin} what="top bar" />

@@ -46,6 +46,7 @@ import {
   type LucideIcon,
   PhoneCall,
   Crosshair,
+  MessagesSquare,
 } from 'lucide-react';
 import type { PermissionKey } from './permissions';
 
@@ -115,6 +116,13 @@ export const NAV_SECTIONS: NavSection[] = [
         icon: Crosshair,
         perm: 'spocs.read',
         keywords: ['pre mql', 'mql', 'sql', 'replies', 'funnel', 'leads'],
+      },
+      {
+        label: 'Replies',
+        href: '/replies',
+        icon: MessagesSquare,
+        perm: 'spocs.read',
+        keywords: ['inbox', 'whatsapp replies', 'email replies', 'answer', 'reply'],
       },
     ],
   },

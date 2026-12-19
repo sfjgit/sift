@@ -16,7 +16,9 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Megaphone, UserCog, X } from 'lucide-react';
+import { Download, Megaphone, UserCog, X } from 'lucide-react';
+import { toast } from 'sonner';
+import { spocsApi } from '@/lib/api/endpoints';
 import { Button } from '@/components/ui/button';
 import { AssignDialog } from '@/features/spocs/AssignDialog';
 import { LeadBulkButtons } from '@/features/spocs/LeadMark';
@@ -31,6 +33,7 @@ export function BulkBar({
   canAssign,
   canCampaign,
   canEdit,
+  canExport,
   onClear,
   onDone,
   homeHref,
@@ -45,6 +48,7 @@ export function BulkBar({
   canAssign: boolean;
   canCampaign: boolean;
   canEdit: boolean;
+  canExport: boolean;
   onClear: () => void;
   onDone: () => void;
   /** where Back should return to, selection and all */
@@ -53,6 +57,7 @@ export function BulkBar({
 }) {
   const router = useRouter();
   const [assigning, setAssigning] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const ids = rows.map(r => r.id);
   if (!ids.length) return null;
 
@@ -83,6 +88,26 @@ export function BulkBar({
           {canAssign && (
             <Button size="sm" variant="outline" onClick={() => setAssigning(true)}>
               <UserCog /> Reassign
+            </Button>
+          )}
+          {canExport && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={exporting}
+              onClick={async () => {
+                setExporting(true);
+                try {
+                  await spocsApi.exportSelected(ids);
+                  toast.success(`Exported ${fmtNumber(ids.length)} SPOCs`);
+                } catch (e) {
+                  toast.error(e instanceof Error ? e.message : 'Export failed');
+                } finally {
+                  setExporting(false);
+                }
+              }}
+            >
+              <Download /> {exporting ? 'Exporting…' : 'Export selected'}
             </Button>
           )}
           {canCampaign && (

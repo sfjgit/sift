@@ -433,6 +433,13 @@ export const clientFilters: FilterDef[] = [
 
   // ── pipeline & data
   {
+    key: 'hasSpocs',
+    label: 'Has SPOCs',
+    type: 'select',
+    group: 'Pipeline & data',
+    options: [{ value: 'yes', label: 'At least one active SPOC' }],
+  },
+  {
     key: 'missing',
     label: 'Missing',
     type: 'select',

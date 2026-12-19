@@ -105,11 +105,28 @@ export interface SpocMessage {
   lastEventAt: string | null;
   stage: CampaignStage;
   senderEmail: string | null;
+  /** what was actually sent at this stage (HTML for email, text for WhatsApp) */
+  subject?: string | null;
+  body?: string | null;
   campaign: {
     id: string;
     name: string;
     channel: CampaignChannel;
     campaignNo: string | null;
+    createdBy?: { id: string; name: string } | null;
   };
-  events: { type: string; at: string }[];
+  events: { type: string; at: string; text?: string | null; subject?: string | null; reason?: string | null }[];
+}
+
+/** CASPA client_campaigns + client_wa */
+export interface ClientCampaigns {
+  campaigns: {
+    id: string; name: string; channel: CampaignChannel; campaignNo: string | null; status: string;
+    spocs: number; messages: number; delivered: number; opened: number; replied: number; failed: number;
+    senders: string[]; first: string | null; last: string | null;
+  }[];
+  spocs: {
+    id: string; name: string; designation: string | null; email: number; wa: number;
+    delivered: number; opened: number; replied: number; last: string | null;
+  }[];
 }

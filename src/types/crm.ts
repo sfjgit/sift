@@ -600,6 +600,15 @@ export interface Spoc {
   callStatus?: import('./callPriority').CallStatus | null;
   callStatusAt?: string | null;
   lastCallAt?: string | null;
+  /** list rows only: campaign reach per channel (CASPA's ticks under email / mobile) */
+  reach?: import('@/features/campaigns/MessageLog').Reach;
+  /** list rows only: the client's current Assigned Sales (CASPA column) */
+  assignedSales?: { id: string; name: string }[];
+  /** list rows only: comments on this SPOC — count + the newest (CASPA shows it inline) */
+  comments?: { count: number; latest: { text: string; at: string; by: string } | null };
+  openTasks?: number;
+  /** list rows only: CASPA's own ids (Client ID / SPOC ID columns) */
+  caspaId?: { spoc: number | null; client: number | null };
   leadStageAt: string | null;
   leadStageBy: Person | null;
   callPriority: boolean;

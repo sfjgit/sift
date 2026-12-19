@@ -39,6 +39,7 @@ import {
   Plus,
   Star,
   Users,
+  Send,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -56,6 +57,7 @@ import { DocumentsPanel } from '@/features/clients/detail/DocumentsPanel';
 import { LocationsTab } from '@/features/clients/detail/LocationsTab';
 import { MeetingsList } from '@/features/clients/detail/MeetingsList';
 import { SectionComments } from '@/features/clients/detail/SectionComments';
+import { ClientCampaigns } from '@/features/clients/detail/ClientCampaigns';
 import { OutreachList } from '@/features/clients/detail/OutreachList';
 import { PipelinePanel } from '@/features/pipeline/PipelinePanel';
 import { CsrSkilling } from '@/features/clients/detail/CsrSkilling';
@@ -86,6 +88,7 @@ const SECTION_IDS = [
   'meetings',
   'sales_assets',
   'marketing_assets',
+  'campaigns',
   'outreach',
   'pipeline',
 ] as const;
@@ -378,6 +381,12 @@ function ClientPage() {
               hint: 'Email, LinkedIn and WhatsApp templates per SPOC',
             },
             {
+              id: 'campaigns',
+              label: 'Campaigns & WhatsApp',
+              icon: Send,
+              hint: 'Every email and WhatsApp campaign that reached this client’s SPOCs',
+            },
+            {
               id: 'outreach',
               label: 'Outreach',
               icon: Mail,
@@ -523,6 +532,7 @@ function ClientPage() {
         <SectionComments client={client} section="marketing_assets" />
       </>
     ),
+    campaigns: <ClientCampaigns clientId={client.id} />,
     outreach: (
       <>
         <OutreachList clientId={client.id} />

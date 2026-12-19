@@ -23,7 +23,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
   ArrowUpDown,
@@ -50,6 +50,7 @@ import {
   Minimize2,
   Bookmark,
   Plus,
+  Download,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -80,14 +81,15 @@ import {
   type RowMenuItem,
 } from '@/components/data-table/RowMenu';
 import { usePermissions } from '@/features/auth/usePermissions';
-import { useMasters, spocHooks, clientHooks } from '@/hooks/queries';
+import { useMasters, spocHooks } from '@/hooks/queries';
 import { useDebouncedCallback } from 'use-debounce';
 import { coverageApi, spocsApi } from '@/lib/api/endpoints';
 import { useUrlState } from '@/lib/nav/url-state';
 import { useUi } from '@/stores/ui';
 import { fmtNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import type { Spoc, ClientListItem, LeadStage } from '@/types/crm';
+import type { Spoc, LeadStage } from '@/types/crm';
+import type { ClientSummary, ClientSummaryRow, ClientSummarySort } from '@/types/clientSummary';
 import type { CoverageBar, CoverageBreakdown } from '@/types/meetings';
 import type { ListParams } from '@/types/api';
 import { ColumnChart, TrendChart } from '@/components/charts/Charts';
@@ -134,7 +136,6 @@ const OWNERS: { value: Owner; label: string }[] = [
   { value: 'team', label: 'My team' },
   { value: 'all', label: 'Everyone' },
 ];
-
 
 type SortDir = 'asc' | 'desc';
 interface Sort {
@@ -189,6 +190,11 @@ const WS_DEFAULTS = {
   sourceId: [] as string[],
   salesStatusId: [] as string[],
   erp: '',
+  handlerId: [] as string[],
+  assignedTo: [] as string[],
+  callStatus: [] as string[],
+  modFrom: '',
+  modTo: '',
   q: '',
   sortBy: DEFAULT_SORT.by as string,
   sortDir: DEFAULT_SORT.dir as string,
@@ -295,6 +301,11 @@ const FILTER_SUMMARY: { key: keyof FilterValues; label: string }[] = [
   { key: 'sourceId', label: 'Source' },
   { key: 'salesStatusId', label: 'Sales status' },
   { key: 'erp', label: 'ERP' },
+  { key: 'handlerId', label: 'SPOC by' },
+  { key: 'assignedTo', label: 'Assigned sales' },
+  { key: 'callStatus', label: 'Call status' },
+  { key: 'modFrom', label: 'Modified from' },
+  { key: 'modTo', label: 'Modified to' },
 ];
 
 export function CommandView() {
@@ -318,13 +329,15 @@ export function CommandView() {
   const page = u.page;
   const search = u.q;
   // the chosen spread, falling back to CASPA's default when the URL says nothing
-  const colKeys = useMemo(
-    () => (u.cols.length ? u.cols : DEFAULT_COLUMNS),
-    [u.cols]
-  );
+  const colKeys = useMemo(() => (u.cols.length ? u.cols : DEFAULT_COLUMNS), [u.cols]);
   const cols = useMemo(() => resolveColumns(colKeys), [colKeys]);
   const setCols = (keys: string[]) =>
-    setU({ cols: keys.length === DEFAULT_COLUMNS.length && keys.every((k, i) => k === DEFAULT_COLUMNS[i]) ? [] : keys });
+    setU({
+      cols:
+        keys.length === DEFAULT_COLUMNS.length && keys.every((k, i) => k === DEFAULT_COLUMNS[i])
+          ? []
+          : keys,
+    });
   // lift the table over the whole window (CASPA parity: full-screen); Esc leaves
   const [tableFull, setTableFull] = useState(false);
   useEffect(() => {
@@ -332,7 +345,10 @@ export function CommandView() {
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !document.querySelector('[role=dialog][data-state=open],[role=menu]'))
+      if (
+        e.key === 'Escape' &&
+        !document.querySelector('[role=dialog][data-state=open],[role=menu]')
+      )
         setTableFull(false);
     };
     window.addEventListener('keydown', onKey);
@@ -355,19 +371,57 @@ export function CommandView() {
   // the filter panel reads and writes its own slice of the same URL state
   const filters: FilterValues = useMemo(
     () => ({
-      industryId: u.industryId, clientCategoryId: u.clientCategoryId,
-      employeeSizeId: u.employeeSizeId, csrFy: u.csrFy,
-      groupName: u.groupName, listed: u.listed,
-      state: u.state, district: u.district, city: u.city, pincode: u.pincode,
-      designation: u.designation, seniority: u.seniority,
-      roleCategoryId: u.roleCategoryId, decisionAuthorityId: u.decisionAuthorityId,
-      orgTypeId: u.orgTypeId, revenueBandId: u.revenueBandId, sourceId: u.sourceId,
-      salesStatusId: u.salesStatusId, erp: u.erp,
+      industryId: u.industryId,
+      clientCategoryId: u.clientCategoryId,
+      employeeSizeId: u.employeeSizeId,
+      csrFy: u.csrFy,
+      groupName: u.groupName,
+      listed: u.listed,
+      state: u.state,
+      district: u.district,
+      city: u.city,
+      pincode: u.pincode,
+      designation: u.designation,
+      seniority: u.seniority,
+      roleCategoryId: u.roleCategoryId,
+      decisionAuthorityId: u.decisionAuthorityId,
+      orgTypeId: u.orgTypeId,
+      revenueBandId: u.revenueBandId,
+      sourceId: u.sourceId,
+      salesStatusId: u.salesStatusId,
+      erp: u.erp,
+      handlerId: u.handlerId,
+      assignedTo: u.assignedTo,
+      callStatus: u.callStatus,
+      modFrom: u.modFrom,
+      modTo: u.modTo,
     }),
-    [u.industryId, u.clientCategoryId, u.employeeSizeId, u.csrFy, u.groupName, u.listed,
-     u.state, u.district, u.city, u.pincode, u.designation, u.seniority,
-     u.roleCategoryId, u.decisionAuthorityId, u.orgTypeId, u.revenueBandId, u.sourceId,
-     u.salesStatusId, u.erp]
+    [
+      u.industryId,
+      u.clientCategoryId,
+      u.employeeSizeId,
+      u.csrFy,
+      u.groupName,
+      u.listed,
+      u.state,
+      u.district,
+      u.city,
+      u.pincode,
+      u.designation,
+      u.seniority,
+      u.roleCategoryId,
+      u.decisionAuthorityId,
+      u.orgTypeId,
+      u.revenueBandId,
+      u.sourceId,
+      u.salesStatusId,
+      u.erp,
+      u.handlerId,
+      u.assignedTo,
+      u.callStatus,
+      u.modFrom,
+      u.modTo,
+    ]
   );
   const setFilters = (patch: Partial<FilterValues>) => setSlice(patch);
   const activeFilters = countActive(filters);
@@ -511,7 +565,6 @@ export function CommandView() {
     enabled: canSpocs,
   });
 
-
   // A lead, an admin or a new joiner owns nothing yet, so "Mine" would open on a screen of zeros
   // and the whole CRM would read as empty. Ask once — unfiltered, always for "me" — whether this
   // person owns anything at all, and start on Everyone if they do not.
@@ -565,7 +618,8 @@ export function CommandView() {
       handledBy: owner === 'all' ? undefined : owner,
       businessUnitId: buId || undefined,
       serviceLineId: slId || undefined,
-      leadStage: mark === 'premql' ? 'PRE_MQL' : mark === 'mql' ? 'MQL' : mark === 'sql' ? 'SQL' : undefined,
+      leadStage:
+        mark === 'premql' ? 'PRE_MQL' : mark === 'mql' ? 'MQL' : mark === 'sql' ? 'SQL' : undefined,
       callPriority: mark === 'call' ? 'true' : undefined,
       // chips: `any` is its own mode, so it replaces the specific gaps
       // the API takes these as CSV (validator.ts `csv()` splits on commas)
@@ -579,7 +633,10 @@ export function CommandView() {
       // the panel's fields: arrays go as CSV, blanks are left out entirely
       ...Object.fromEntries(
         Object.entries(filters)
-          .map(([k, v]) => [k, Array.isArray(v) ? (v.length ? v.join(',') : undefined) : v || undefined])
+          .map(([k, v]) => [
+            k,
+            Array.isArray(v) ? (v.length ? v.join(',') : undefined) : v || undefined,
+          ])
           .filter(([, v]) => v !== undefined)
       ),
       search: search || undefined,
@@ -591,25 +648,38 @@ export function CommandView() {
     [owner, buId, slId, mark, search, chips, worked, wa, programme, seg, filters, page, limit, sort]
   );
   const spocList = spocHooks.useList(spocParams, { enabled: view === 'spocs' && canSpocs });
+  const [exporting, setExporting] = useState(false);
 
-  // ── records: the client slice (the "switch to Clients") ──
-  const clientParams = useMemo(
-    () => ({
-      assignedTo: owner === 'all' ? undefined : owner,
-      businessUnitId: buId || undefined,
-      serviceLineId: slId || undefined,
-      search: search || undefined,
-      page,
-      limit,
-    }),
-    [owner, buId, slId, search, page, limit]
-  );
-  const clientList = clientHooks.useList(clientParams, { enabled: view === 'clients' && canClients });
+  // ── records: CASPA "Summary" — the SAME SPOC slice, grouped by client ──
+  const [csort, setCsort] = useState<{ by: ClientSummarySort; dir: 'asc' | 'desc' }>({
+    by: 'spocs',
+    dir: 'desc',
+  });
+  const clientSumParams = useMemo(() => {
+    const { sortBy: _b, sortDir: _d, ...rest } = spocParams;
+    void _b;
+    void _d;
+    return { ...rest, sortBy: csort.by, sortDir: csort.dir };
+  }, [spocParams, csort]);
+  const clientList = useQuery({
+    queryKey: ['spocs', 'client-summary', clientSumParams],
+    queryFn: () => spocsApi.clientSummary(clientSumParams),
+    enabled: view === 'clients' && canSpocs,
+    placeholderData: keepPreviousData,
+  });
+  const onClientSort = (by: ClientSummarySort) =>
+    setCsort(c => ({
+      by,
+      dir: c.by === by ? (c.dir === 'asc' ? 'desc' : 'asc') : TEXT_SORTS.has(by) ? 'asc' : 'desc',
+    }));
 
   const list = view === 'spocs' ? spocList : clientList;
-  const total = list.data?.meta.total ?? 0;
-  const shown = list.data?.data.length ?? 0;
-  const pages = Math.max(1, list.data?.meta.pages ?? 1);
+  const total = (view === 'spocs' ? spocList.data?.meta.total : clientList.data?.meta.total) ?? 0;
+  const shown = (view === 'spocs' ? spocList.data?.data.length : clientList.data?.rows.length) ?? 0;
+  const pages = Math.max(
+    1,
+    (view === 'spocs' ? spocList.data?.meta.pages : clientList.data?.meta.pages) ?? 1
+  );
 
   const toggle = (m: Mark) => setMark(mark === m ? 'none' : m);
   const onSort = (key: SpocSort) =>
@@ -623,7 +693,11 @@ export function CommandView() {
     void qc.invalidateQueries({ queryKey: ['coverage'] });
     void qc.invalidateQueries({ queryKey: spocHooks.keys.all });
   };
-  const setLead = async (id: string, body: { stage?: LeadStage; callPriority?: boolean }, msg: string) => {
+  const setLead = async (
+    id: string,
+    body: { stage?: LeadStage; callPriority?: boolean },
+    msg: string
+  ) => {
     try {
       await spocsApi.setLead(id, body);
       refresh();
@@ -645,7 +719,11 @@ export function CommandView() {
   // ── the row actions, defined once — shown on the "⋯" button AND the right-click ──
   const spocMenu: RowMenu<Spoc> = s => [
     { label: 'Open SPOC', icon: Eye, onSelect: () => router.push(`/spocs/${s.id}`) },
-    { label: 'Open client', icon: Building2, onSelect: () => router.push(`/clients/${s.client.id}`) },
+    {
+      label: 'Open client',
+      icon: Building2,
+      onSelect: () => router.push(`/clients/${s.client.id}`),
+    },
     can('spocs.update') && {
       label: 'Mark Pre-MQL',
       icon: Target,
@@ -695,7 +773,7 @@ export function CommandView() {
     },
   ];
 
-  const clientMenu: RowMenu<ClientListItem> = c => [
+  const clientMenu: RowMenu<ClientSummaryRow> = c => [
     { label: 'Open client', icon: Eye, onSelect: () => router.push(`/clients/${c.id}`) },
     can('spocs.create') && {
       label: 'Add SPOC',
@@ -724,8 +802,8 @@ export function CommandView() {
         <Segmented
           value={view}
           onChange={v =>
-            // one call: the Clients table has no lead pills, so the active one is cleared with it
-            setSlice(v === 'clients' ? { view: v, mark: 'none' } : { view: v })
+            // the Clients view is CASPA's Summary of the same slice, so every filter carries over
+            setSlice({ view: v })
           }
           options={[
             { value: 'spocs', label: 'SPOCs' },
@@ -762,7 +840,7 @@ export function CommandView() {
             className="h-9 pl-8"
           />
         </div>
-        {view === 'spocs' && <FilterPanel value={filters} onChange={setFilters} />}
+        <FilterPanel value={filters} onChange={setFilters} />
         <SavedViews current={u} onApply={setU} />
         <Button
           variant={focus ? 'default' : 'outline'}
@@ -780,7 +858,7 @@ export function CommandView() {
       </div>
 
       {/* ── what the panel is currently narrowing to, and the way out of it ── */}
-      {view === 'spocs' && activeFilters > 0 && (
+      {activeFilters > 0 && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="text-muted-foreground">
             {activeFilters} filter{activeFilters === 1 ? '' : 's'} on
@@ -794,11 +872,14 @@ export function CommandView() {
               <button
                 key={key}
                 type="button"
-                onClick={() => setFilters({ [key]: Array.isArray(v) ? [] : '' } as Partial<FilterValues>)}
+                onClick={() =>
+                  setFilters({ [key]: Array.isArray(v) ? [] : '' } as Partial<FilterValues>)
+                }
                 className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2 py-0.5 font-medium hover:bg-muted/60"
                 title={`Remove the ${label.toLowerCase()} filter`}
               >
-                {label}{shown}
+                {label}
+                {shown}
                 <X className="size-3 opacity-60" />
               </button>
             );
@@ -810,7 +891,7 @@ export function CommandView() {
       )}
 
       {/* ── CASPA's segment tabs, and the TOTAL / FILTERED pair beside them ── */}
-      {view === 'spocs' && (
+      {
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Segment">
             {SEGMENTS.map(t => {
@@ -838,9 +919,7 @@ export function CommandView() {
                   )}
                 >
                   {t.label}
-                  {n !== undefined && (
-                    <span className="tabular opacity-70">{fmtNumber(n)}</span>
-                  )}
+                  {n !== undefined && <span className="tabular opacity-70">{fmtNumber(n)}</span>}
                 </button>
               );
             })}
@@ -859,264 +938,399 @@ export function CommandView() {
             />
           </div>
         </div>
-      )}
+      }
 
       {!focus && (
-      <>
-      {/* ── action pills: funnel filters (live counts) + the CASPA surfaces ── */}
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Work this slice">
-        <Pill
-          label={owner === 'me' ? 'My call priority' : 'Call priority'}
-          icon={Phone}
-          count={d?.funnel.callPriority}
-          loading={summary.isLoading}
-          active={mark === 'call'}
-          disabled={view === 'clients'}
-          onClick={() => toggle('call')}
-          tone="warning"
-        />
-        <Pill
-          label={owner === 'me' ? 'My Pre-MQL' : 'Pre-MQL'}
-          icon={Target}
-          count={d?.funnel.preMql}
-          loading={summary.isLoading}
-          active={mark === 'premql'}
-          disabled={view === 'clients'}
-          onClick={() => toggle('premql')}
-          tone="info"
-        />
-        <Pill
-          label={owner === 'me' ? 'My MQL' : 'MQL'}
-          icon={Target}
-          count={d?.funnel.mql}
-          loading={summary.isLoading}
-          active={mark === 'mql'}
-          disabled={view === 'clients'}
-          onClick={() => toggle('mql')}
-          tone="info"
-        />
-        <Pill
-          label={owner === 'me' ? 'My SQL' : 'SQL'}
-          icon={TrendingUp}
-          count={d?.funnel.sql}
-          loading={summary.isLoading}
-          active={mark === 'sql'}
-          disabled={view === 'clients'}
-          onClick={() => toggle('sql')}
-          tone="success"
-        />
-        {mark !== 'none' && (
-          <Button variant="ghost" size="sm" onClick={() => setMark('none')}>
-            Clear filter
-          </Button>
-        )}
+        <>
+          {/* ── action pills: funnel filters (live counts) + the CASPA surfaces ── */}
+          <div
+            className="flex flex-wrap items-center gap-2"
+            role="group"
+            aria-label="Work this slice"
+          >
+            <Pill
+              label={owner === 'me' ? 'My call priority' : 'Call priority'}
+              icon={Phone}
+              count={d?.funnel.callPriority}
+              loading={summary.isLoading}
+              active={mark === 'call'}
+              onClick={() => toggle('call')}
+              tone="warning"
+            />
+            <Pill
+              label={owner === 'me' ? 'My Pre-MQL' : 'Pre-MQL'}
+              icon={Target}
+              count={d?.funnel.preMql}
+              loading={summary.isLoading}
+              active={mark === 'premql'}
+              onClick={() => toggle('premql')}
+              tone="info"
+            />
+            <Pill
+              label={owner === 'me' ? 'My MQL' : 'MQL'}
+              icon={Target}
+              count={d?.funnel.mql}
+              loading={summary.isLoading}
+              active={mark === 'mql'}
+              onClick={() => toggle('mql')}
+              tone="info"
+            />
+            <Pill
+              label={owner === 'me' ? 'My SQL' : 'SQL'}
+              icon={TrendingUp}
+              count={d?.funnel.sql}
+              loading={summary.isLoading}
+              active={mark === 'sql'}
+              onClick={() => toggle('sql')}
+              tone="success"
+            />
+            {mark !== 'none' && (
+              <Button variant="ghost" size="sm" onClick={() => setMark('none')}>
+                Clear filter
+              </Button>
+            )}
 
-        <span className="mx-1 h-5 w-px bg-border" aria-hidden />
+            <span className="mx-1 h-5 w-px bg-border" aria-hidden />
 
-        {/* the rest of CASPA's toolbar — real surfaces we already have */}
-        <Button asChild variant="outline" size="sm" title="Approvals queue">
-          <Link href="/spoc-releases">
-            <CheckCheck /> Approvals
-          </Link>
-        </Button>
-        <Button asChild variant="outline" size="sm" title="Email & WhatsApp campaigns">
-          <Link href="/campaigns">
-            <Megaphone /> Campaigns
-          </Link>
-        </Button>
-        <Button
-          asChild
-          variant="outline"
-          size="sm"
-          title="The full SPOC Dashboard: gaps, CSR spend, category report"
-        >
-          <Link href="/dashboard">
-            <ExternalLink /> Full dashboard
-          </Link>
-        </Button>
-
-        <span className="ml-auto" />
-        {can('outreach.manage') && (
-          <Button size="sm" asChild>
-            <Link href={`/campaigns/new${slice ? `?${slice}` : ''}`}>
-              <Megaphone /> New campaign for these
-            </Link>
-          </Button>
-        )}
-      </div>
-
-      {/* ── CASPA's chip row: data gaps, with live counts ── */}
-      {view === 'spocs' && (
-        <div
-          className="flex flex-wrap items-center gap-1.5"
-          role="group"
-          aria-label="Filter by data gaps"
-        >
-          <span className="text-xs font-medium text-muted-foreground">Missing</span>
-          <Chip label="No email"    count={d?.reach.noEmail}    loading={summary.isLoading}
-                active={chips.missing.includes('email')}
-                onClick={() => setChips(c => toggleGap(c, 'missing', 'email'))} tone="danger" />
-          <Chip label="No mobile"   count={d?.reach.noMobile}   loading={summary.isLoading}
-                active={chips.missing.includes('phone')}
-                onClick={() => setChips(c => toggleGap(c, 'missing', 'phone'))} tone="danger" />
-          <Chip label="No LinkedIn" count={d?.reach.noLinkedin} loading={summary.isLoading}
-                active={chips.missing.includes('linkedin')}
-                onClick={() => setChips(c => toggleGap(c, 'missing', 'linkedin'))} tone="danger" />
-          <Chip label="Any gap"     count={d?.reach.anyGap}     loading={summary.isLoading}
-                active={chips.anyGap}
-                onClick={() => setChips(c => ({ ...NO_CHIPS, dupEmail: c.dupEmail, anyGap: !c.anyGap }))}
-                tone="danger" />
-
-          <span className="mx-1 h-4 w-px bg-border" aria-hidden />
-          <span className="text-xs font-medium text-muted-foreground">Has</span>
-          <Chip label="Email"    count={d?.reach.email}    loading={summary.isLoading}
-                active={chips.has.includes('email')}
-                onClick={() => setChips(c => toggleGap(c, 'has', 'email'))} tone="success" />
-          <Chip label="Mobile"   count={d?.reach.mobile}   loading={summary.isLoading}
-                active={chips.has.includes('phone')}
-                onClick={() => setChips(c => toggleGap(c, 'has', 'phone'))} tone="success" />
-          <Chip label="LinkedIn" count={d?.reach.linkedin} loading={summary.isLoading}
-                active={chips.has.includes('linkedin')}
-                onClick={() => setChips(c => toggleGap(c, 'has', 'linkedin'))} tone="success" />
-          <Chip label="Email & mobile" count={d?.reach.emailAndMobile} loading={summary.isLoading}
-                active={chips.has.includes('email') && chips.has.includes('phone')}
-                onClick={() => setChips(toggleHasBoth)} tone="success" />
-
-          <Chip label="WhatsApp sent" count={d?.reach.waSent} loading={summary.isLoading}
-                active={wa === 'sent'} onClick={() => pick('wa', 'sent')} tone="success" />
-          <Chip label="Not sent" count={d?.reach.waNotSent} loading={summary.isLoading}
-                active={wa === 'not'} onClick={() => pick('wa', 'not')} tone="danger" />
-        </div>
-      )}
-
-      {/* ── CASPA's second chip row: who has been worked, and what they run ── */}
-      {view === 'spocs' && (
-        <div
-          className="flex flex-wrap items-center gap-1.5"
-          role="group"
-          aria-label="Filter by work done and programmes"
-        >
-          <span className="text-xs font-medium text-muted-foreground">Worked</span>
-          <Chip label="Worked SPOCs" count={d?.worked.spocs} loading={summary.isLoading}
-                active={worked === 'yes'} onClick={() => pick('worked', 'yes')} tone="success"
-                title="A task, a note, a logged call or any recorded activity" />
-          <Chip label="Not worked" count={d?.worked.spocsNotWorked} loading={summary.isLoading}
-                active={worked === 'no'} onClick={() => pick('worked', 'no')} tone="danger" />
-          <span className="ml-1 text-[11px] text-muted-foreground">
-            clients: {summary.isLoading ? '…' : fmtNumber(d?.worked.clients ?? 0)} worked ·{' '}
-            {summary.isLoading ? '…' : fmtNumber(d?.worked.notWorked ?? 0)} not
-          </span>
-
-          <span className="mx-1 h-4 w-px bg-border" aria-hidden />
-          <span className="text-xs font-medium text-muted-foreground">Programmes</span>
-          <Chip label="Has programme" count={d?.programs.withPrograms} loading={summary.isLoading}
-                active={programme === 'any'} onClick={() => pick('programme', 'any')} tone="info"
-                title="Clients with at least one CSR programme on file" />
-          <Chip label="No programme" count={d?.programs.withoutPrograms} loading={summary.isLoading}
-                active={programme === 'none'} onClick={() => pick('programme', 'none')} tone="info" />
-          <Chip label="Skilling" count={d?.programs.withSkilling} loading={summary.isLoading}
-                active={programme === 'skilling'} onClick={() => pick('programme', 'skilling')} tone="info"
-                title="Matched on the programme name — the Schedule VII sector links did not survive the CASPA migration" />
-          <Chip label="No skilling" count={d?.programs.withoutSkilling} loading={summary.isLoading}
-                active={programme === 'noskilling'} onClick={() => pick('programme', 'noskilling')} tone="info" />
-
-          <span className="mx-1 h-4 w-px bg-border" aria-hidden />
-          <Chip label="Duplicate email" count={d?.spocs.duplicateEmails} loading={summary.isLoading}
-                active={chips.dupEmail}
-                onClick={() => setChips(c => ({ ...c, dupEmail: !c.dupEmail }))} tone="warning"
-                title={`${fmtNumber(d?.spocs.duplicateRows ?? 0)} SPOC rows share ${fmtNumber(d?.spocs.duplicateEmails ?? 0)} addresses`} />
-
-          {(chipsActive(chips) || worked || wa || programme) && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() =>
-                setSlice({
-                  missing: [], has: [], anyGap: false, dupEmail: false,
-                  worked: '', wa: '', programme: '',
-                })
-              }
-            >
-              Clear chips
+            {/* the rest of CASPA's toolbar — real surfaces we already have */}
+            <Button asChild variant="outline" size="sm" title="Approvals queue">
+              <Link href="/spoc-releases">
+                <CheckCheck /> Approvals
+              </Link>
             </Button>
-          )}
-        </div>
-      )}
+            <Button asChild variant="outline" size="sm" title="Email & WhatsApp campaigns">
+              <Link href="/campaigns">
+                <Megaphone /> Campaigns
+              </Link>
+            </Button>
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              title="The full SPOC Dashboard: gaps, CSR spend, category report"
+            >
+              <Link href="/dashboard">
+                <ExternalLink /> Full dashboard
+              </Link>
+            </Button>
 
-      {/* ── headline cards, and the two breakdowns beside them (CASPA's card strip) ── */}
-      <div className="grid items-start gap-2 xl:grid-cols-[minmax(0,2.1fr)_minmax(0,1fr)_minmax(0,1fr)]">
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          <Figure label="Total clients" value={d?.clients.total} loading={summary.isLoading}
-                  sub="in scope, with or without a SPOC" href="/clients" />
-          <Figure label="Clients" value={d?.clients.withSpoc} loading={summary.isLoading}
-                  sub="distinct in view · with SPOC" tone="success" />
-          <Figure label="Clients without SPOC" value={d?.clients.withoutSpoc} loading={summary.isLoading}
-                  sub="no SPOC in this view" tone="danger" href="/clients?missing=spocs" />
-          <Figure label="SPOCs" value={d?.spocs.total} loading={summary.isLoading}
-                  sub={`${d?.spocs.perClient ?? 0} avg per client`} />
-          <Figure label="Unique emails" value={d?.spocs.uniqueEmails} loading={summary.isLoading}
-                  sub={`${fmtNumber(d?.spocs.duplicateEmails ?? 0)} repeated · ${fmtNumber(d?.reach.noEmail ?? 0)} blank`}
-                  tone="info" />
-          <Figure label="Categories" value={d?.categoriesRepresented} loading={summary.isLoading}
-                  sub="represented" />
-        </div>
-        <SwitchBreakdown
-          field={brkA}
-          onField={setBrkA}
-          summaryRows={d?.breakdowns ?? {}}
-          summaryLoading={summary.isLoading}
-          params={summaryParams}
-          u={u}
-          hrefWith={hrefWith}
-        />
-        <SwitchBreakdown
-          field={brkB}
-          onField={setBrkB}
-          summaryRows={d?.breakdowns ?? {}}
-          summaryLoading={summary.isLoading}
-          params={summaryParams}
-          u={u}
-          hrefWith={hrefWith}
-        />
-      </div>
+            <span className="ml-auto" />
+            {can('outreach.manage') && (
+              <Button size="sm" asChild>
+                <Link href={`/campaigns/new${slice ? `?${slice}` : ''}`}>
+                  <Megaphone /> New campaign for these
+                </Link>
+              </Button>
+            )}
+          </div>
 
-      {/* ── charts row: trends we actually hold (CASPA's "Messages sent" / activity) ── */}
-      <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-4">
-        <ChartCard title="Messages sent" hint="campaign sends · last 45 days">
-          <TrendChart
-            data={trends.data?.messagesByDay ?? []}
-            series={[{ key: 'value', label: 'Messages' }]}
-            variant="area"
-            height={150}
-            xFormatter={dayLabel}
-          />
-        </ChartCard>
-        <ChartCard title="Meetings" hint="held / booked · by month">
-          <ColumnChart
-            data={(trends.data?.meetingsByMonth ?? []).map(b => ({ label: b.bucket, value: b.value }))}
-            series={[{ key: 'value', label: 'Meetings' }]}
-            xFormatter={monthLabel}
-            height={150}
-          />
-        </ChartCard>
-        <ChartCard title="SPOCs added" hint="pipeline growth · by month">
-          <ColumnChart
-            data={(trends.data?.spocsByMonth ?? []).map(b => ({ label: b.bucket, value: b.value }))}
-            series={[{ key: 'value', label: 'SPOCs' }]}
-            xFormatter={monthLabel}
-            height={150}
-          />
-        </ChartCard>
-        <ChartCard title="Financial profile" hint="clients per CSR-spend band">
-          <ColumnChart
-            data={(trends.data?.financialBands ?? []).map(b => ({ label: b.bucket, value: b.value }))}
-            series={[{ key: 'value', label: 'Clients' }]}
-            height={150}
-          />
-        </ChartCard>
-      </div>
+          {/* ── CASPA's chip row: data gaps, with live counts ── */}
+          {
+            <div
+              className="flex flex-wrap items-center gap-1.5"
+              role="group"
+              aria-label="Filter by data gaps"
+            >
+              <span className="text-xs font-medium text-muted-foreground">Missing</span>
+              <Chip
+                label="No email"
+                count={d?.reach.noEmail}
+                loading={summary.isLoading}
+                active={chips.missing.includes('email')}
+                onClick={() => setChips(c => toggleGap(c, 'missing', 'email'))}
+                tone="danger"
+              />
+              <Chip
+                label="No mobile"
+                count={d?.reach.noMobile}
+                loading={summary.isLoading}
+                active={chips.missing.includes('phone')}
+                onClick={() => setChips(c => toggleGap(c, 'missing', 'phone'))}
+                tone="danger"
+              />
+              <Chip
+                label="No LinkedIn"
+                count={d?.reach.noLinkedin}
+                loading={summary.isLoading}
+                active={chips.missing.includes('linkedin')}
+                onClick={() => setChips(c => toggleGap(c, 'missing', 'linkedin'))}
+                tone="danger"
+              />
+              <Chip
+                label="Any gap"
+                count={d?.reach.anyGap}
+                loading={summary.isLoading}
+                active={chips.anyGap}
+                onClick={() =>
+                  setChips(c => ({ ...NO_CHIPS, dupEmail: c.dupEmail, anyGap: !c.anyGap }))
+                }
+                tone="danger"
+              />
 
-      </>
+              <span className="mx-1 h-4 w-px bg-border" aria-hidden />
+              <span className="text-xs font-medium text-muted-foreground">Has</span>
+              <Chip
+                label="Email"
+                count={d?.reach.email}
+                loading={summary.isLoading}
+                active={chips.has.includes('email')}
+                onClick={() => setChips(c => toggleGap(c, 'has', 'email'))}
+                tone="success"
+              />
+              <Chip
+                label="Mobile"
+                count={d?.reach.mobile}
+                loading={summary.isLoading}
+                active={chips.has.includes('phone')}
+                onClick={() => setChips(c => toggleGap(c, 'has', 'phone'))}
+                tone="success"
+              />
+              <Chip
+                label="LinkedIn"
+                count={d?.reach.linkedin}
+                loading={summary.isLoading}
+                active={chips.has.includes('linkedin')}
+                onClick={() => setChips(c => toggleGap(c, 'has', 'linkedin'))}
+                tone="success"
+              />
+              <Chip
+                label="Email & mobile"
+                count={d?.reach.emailAndMobile}
+                loading={summary.isLoading}
+                active={chips.has.includes('email') && chips.has.includes('phone')}
+                onClick={() => setChips(toggleHasBoth)}
+                tone="success"
+              />
+
+              <Chip
+                label="WhatsApp sent"
+                count={d?.reach.waSent}
+                loading={summary.isLoading}
+                active={wa === 'sent'}
+                onClick={() => pick('wa', 'sent')}
+                tone="success"
+              />
+              <Chip
+                label="Not sent"
+                count={d?.reach.waNotSent}
+                loading={summary.isLoading}
+                active={wa === 'not'}
+                onClick={() => pick('wa', 'not')}
+                tone="danger"
+              />
+            </div>
+          }
+
+          {/* ── CASPA's second chip row: who has been worked, and what they run ── */}
+          {
+            <div
+              className="flex flex-wrap items-center gap-1.5"
+              role="group"
+              aria-label="Filter by work done and programmes"
+            >
+              <span className="text-xs font-medium text-muted-foreground">Worked</span>
+              <Chip
+                label="Worked SPOCs"
+                count={d?.worked.spocs}
+                loading={summary.isLoading}
+                active={worked === 'yes'}
+                onClick={() => pick('worked', 'yes')}
+                tone="success"
+                title="A task, a note, a logged call or any recorded activity"
+              />
+              <Chip
+                label="Not worked"
+                count={d?.worked.spocsNotWorked}
+                loading={summary.isLoading}
+                active={worked === 'no'}
+                onClick={() => pick('worked', 'no')}
+                tone="danger"
+              />
+              <span className="ml-1 text-[11px] text-muted-foreground">
+                clients: {summary.isLoading ? '…' : fmtNumber(d?.worked.clients ?? 0)} worked ·{' '}
+                {summary.isLoading ? '…' : fmtNumber(d?.worked.notWorked ?? 0)} not
+              </span>
+
+              <span className="mx-1 h-4 w-px bg-border" aria-hidden />
+              <span className="text-xs font-medium text-muted-foreground">Programmes</span>
+              <Chip
+                label="Has programme"
+                count={d?.programs.withPrograms}
+                loading={summary.isLoading}
+                active={programme === 'any'}
+                onClick={() => pick('programme', 'any')}
+                tone="info"
+                title="Clients with at least one CSR programme on file"
+              />
+              <Chip
+                label="No programme"
+                count={d?.programs.withoutPrograms}
+                loading={summary.isLoading}
+                active={programme === 'none'}
+                onClick={() => pick('programme', 'none')}
+                tone="info"
+              />
+              <Chip
+                label="Skilling"
+                count={d?.programs.withSkilling}
+                loading={summary.isLoading}
+                active={programme === 'skilling'}
+                onClick={() => pick('programme', 'skilling')}
+                tone="info"
+                title="Matched on the programme name — the Schedule VII sector links did not survive the CASPA migration"
+              />
+              <Chip
+                label="No skilling"
+                count={d?.programs.withoutSkilling}
+                loading={summary.isLoading}
+                active={programme === 'noskilling'}
+                onClick={() => pick('programme', 'noskilling')}
+                tone="info"
+              />
+
+              <span className="mx-1 h-4 w-px bg-border" aria-hidden />
+              <Chip
+                label="Duplicate email"
+                count={d?.spocs.duplicateEmails}
+                loading={summary.isLoading}
+                active={chips.dupEmail}
+                onClick={() => setChips(c => ({ ...c, dupEmail: !c.dupEmail }))}
+                tone="warning"
+                title={`${fmtNumber(d?.spocs.duplicateRows ?? 0)} SPOC rows share ${fmtNumber(d?.spocs.duplicateEmails ?? 0)} addresses`}
+              />
+
+              {(chipsActive(chips) || worked || wa || programme) && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() =>
+                    setSlice({
+                      missing: [],
+                      has: [],
+                      anyGap: false,
+                      dupEmail: false,
+                      worked: '',
+                      wa: '',
+                      programme: '',
+                    })
+                  }
+                >
+                  Clear chips
+                </Button>
+              )}
+            </div>
+          }
+
+          {/* ── headline cards, and the two breakdowns beside them (CASPA's card strip) ── */}
+          <div className="grid items-start gap-2 xl:grid-cols-[minmax(0,2.1fr)_minmax(0,1fr)_minmax(0,1fr)]">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <Figure
+                label="Total clients"
+                value={d?.clients.total}
+                loading={summary.isLoading}
+                sub="in scope, with or without a SPOC"
+                href="/clients"
+              />
+              <Figure
+                label="Clients"
+                value={d?.clients.withSpoc}
+                loading={summary.isLoading}
+                sub="distinct in view · with SPOC"
+                tone="success"
+              />
+              <Figure
+                label="Clients without SPOC"
+                value={d?.clients.withoutSpoc}
+                loading={summary.isLoading}
+                sub="no SPOC in this view"
+                tone="danger"
+                href="/clients?missing=spocs"
+              />
+              <Figure
+                label="SPOCs"
+                value={d?.spocs.total}
+                loading={summary.isLoading}
+                sub={`${d?.spocs.perClient ?? 0} avg per client`}
+              />
+              <Figure
+                label="Unique emails"
+                value={d?.spocs.uniqueEmails}
+                loading={summary.isLoading}
+                sub={`${fmtNumber(d?.spocs.duplicateEmails ?? 0)} repeated · ${fmtNumber(d?.reach.noEmail ?? 0)} blank`}
+                tone="info"
+              />
+              <Figure
+                label="Categories"
+                value={d?.categoriesRepresented}
+                loading={summary.isLoading}
+                sub="represented"
+              />
+            </div>
+            <SwitchBreakdown
+              field={brkA}
+              onField={setBrkA}
+              summaryRows={d?.breakdowns ?? {}}
+              summaryLoading={summary.isLoading}
+              params={summaryParams}
+              u={u}
+              hrefWith={hrefWith}
+            />
+            <SwitchBreakdown
+              field={brkB}
+              onField={setBrkB}
+              summaryRows={d?.breakdowns ?? {}}
+              summaryLoading={summary.isLoading}
+              params={summaryParams}
+              u={u}
+              hrefWith={hrefWith}
+            />
+          </div>
+
+          {/* ── charts row: trends we actually hold (CASPA's "Messages sent" / activity) ── */}
+          <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-4">
+            <ChartCard title="Messages sent" hint="campaign sends · last 45 days">
+              <TrendChart
+                data={trends.data?.messagesByDay ?? []}
+                series={[{ key: 'value', label: 'Messages' }]}
+                variant="area"
+                height={150}
+                xFormatter={dayLabel}
+              />
+            </ChartCard>
+            <ChartCard title="Meetings" hint="held / booked · by month">
+              <ColumnChart
+                data={(trends.data?.meetingsByMonth ?? []).map(b => ({
+                  label: b.bucket,
+                  value: b.value,
+                }))}
+                series={[{ key: 'value', label: 'Meetings' }]}
+                xFormatter={monthLabel}
+                height={150}
+              />
+            </ChartCard>
+            <ChartCard title="SPOCs added" hint="pipeline growth · by month">
+              <ColumnChart
+                data={(trends.data?.spocsByMonth ?? []).map(b => ({
+                  label: b.bucket,
+                  value: b.value,
+                }))}
+                series={[{ key: 'value', label: 'SPOCs' }]}
+                xFormatter={monthLabel}
+                height={150}
+              />
+            </ChartCard>
+            <ChartCard title="Financial profile" hint="clients per CSR-spend band">
+              <ColumnChart
+                data={(trends.data?.financialBands ?? []).map(b => ({
+                  label: b.bucket,
+                  value: b.value,
+                }))}
+                series={[{ key: 'value', label: 'Clients' }]}
+                height={150}
+              />
+            </ChartCard>
+          </div>
+        </>
       )}
 
       {/* ── the records, right here ── */}
@@ -1129,6 +1343,7 @@ export function CommandView() {
           canAssign={can('spocs.assign')}
           canCampaign={can('outreach.manage')}
           canEdit={can('spocs.update')}
+          canExport={can('spocs.export')}
           onClear={clearPicked}
           onDone={() => {
             clearPicked();
@@ -1144,11 +1359,65 @@ export function CommandView() {
         description={
           list.isLoading
             ? 'Loading…'
-            : `${fmtNumber(total)} ${view === 'spocs' ? 'SPOCs' : 'clients'} in this slice · right-click a row for its actions`
+            : view === 'spocs'
+              ? `${fmtNumber(total)} SPOCs in this slice · right-click a row for its actions`
+              : `${fmtNumber(total)} clients · ${fmtNumber(clientList.data?.totals.spocs ?? 0)} SPOCs in this slice, grouped by client · click a header to sort`
         }
         actions={
           <div className="flex items-center gap-2">
             {view === 'spocs' && <ColumnChooser value={colKeys} onChange={setCols} />}
+            {view === 'spocs' && can('spocs.export') && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={exporting || !total}
+                title={
+                  total > 50_000
+                    ? 'Exports the first 50,000 rows of this slice'
+                    : 'Every row of this slice, as CSV (opens in Excel)'
+                }
+                onClick={async () => {
+                  setExporting(true);
+                  try {
+                    const { page: _p, limit: _l, ...rest } = spocParams;
+                    void _p;
+                    void _l;
+                    await spocsApi.exportCsv(rest);
+                    toast.success(`Exported ${fmtNumber(Math.min(total, 50_000))} SPOCs`);
+                  } catch (e) {
+                    toast.error(e instanceof Error ? e.message : 'Export failed');
+                  } finally {
+                    setExporting(false);
+                  }
+                }}
+              >
+                <Download /> {exporting ? 'Exporting…' : 'Export'}
+              </Button>
+            )}
+            {view === 'clients' && can('spocs.export') && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={exporting || !total}
+                title="CASPA Export Summary: every client of this slice, in this order, as CSV"
+                onClick={async () => {
+                  setExporting(true);
+                  try {
+                    const { page: _p, limit: _l, ...rest } = clientSumParams;
+                    void _p;
+                    void _l;
+                    await spocsApi.exportClientSummary(rest);
+                    toast.success(`Exported ${fmtNumber(total)} clients`);
+                  } catch (e) {
+                    toast.error(e instanceof Error ? e.message : 'Export failed');
+                  } finally {
+                    setExporting(false);
+                  }
+                }}
+              >
+                <Download /> {exporting ? 'Exporting…' : 'Export summary'}
+              </Button>
+            )}
             <Button
               variant="outline"
               size="icon-sm"
@@ -1180,8 +1449,8 @@ export function CommandView() {
               mark !== 'none'
                 ? 'No rows match this mark here. Clear the filter, or widen the owner to Everyone.'
                 : chipsActive(chips)
-                ? 'No rows match these chips. Clear them, or widen the owner to Everyone.'
-                : 'Nothing for this owner, business unit or service line.'
+                  ? 'No rows match these chips. Clear them, or widen the owner to Everyone.'
+                  : 'Nothing for this owner, business unit or service line.'
             }
           />
         ) : view === 'spocs' ? (
@@ -1203,7 +1472,14 @@ export function CommandView() {
             onReorder={reorderCols}
           />
         ) : (
-          <ClientTable rows={clientList.data?.data ?? []} menu={clientMenu} />
+          <ClientSummaryTable
+            rows={clientList.data?.rows ?? []}
+            totals={clientList.data?.totals}
+            menu={clientMenu}
+            sort={csort}
+            onSort={onClientSort}
+            showCapital={(clientList.data?.rows ?? []).some(r => r.authorisedCapitalRs != null)}
+          />
         )}
       </Panel>
 
@@ -1433,51 +1709,213 @@ function SpocTable({
   );
 }
 
-function ClientTable({ rows, menu }: { rows: ClientListItem[]; menu: RowMenu<ClientListItem> }) {
+const TEXT_SORTS = new Set<ClientSummarySort>([
+  'clientId',
+  'sales',
+  'state',
+  'baseLocation',
+  'clientName',
+  'industry',
+  'category',
+]);
+
+/** CASPA "Summary" columns, in CASPA's order */
+const SUMMARY_COLS: { key: ClientSummarySort; label: string; num?: boolean; title?: string }[] = [
+  { key: 'clientId', label: 'Client ID', title: 'The CASPA client id' },
+  { key: 'sales', label: 'Assigned Sales' },
+  { key: 'state', label: 'State' },
+  { key: 'baseLocation', label: 'Base Location' },
+  { key: 'clientName', label: 'Client Name' },
+  { key: 'industry', label: 'Industry' },
+  { key: 'category', label: 'CSR Spent Category' },
+  {
+    key: 'authorisedCapital',
+    label: 'Authorised Capital',
+    num: true,
+    title: 'Latest filed authorised capital',
+  },
+  { key: 'spocs', label: 'SPOC Count', num: true, title: 'SPOCs of this client in the slice' },
+  { key: 'withEmail', label: 'With Email', num: true },
+  { key: 'withMobile', label: 'With Mobile', num: true },
+  { key: 'withBoth', label: 'Email & Mobile', num: true },
+  {
+    key: 'campaigns',
+    label: 'Campaigns',
+    num: true,
+    title: 'Email campaigns run on this client’s SPOCs',
+  },
+  {
+    key: 'whatsapp',
+    label: 'WhatsApp',
+    num: true,
+    title: 'WhatsApp messages sent to this client’s SPOCs',
+  },
+];
+
+function ClientSummaryTable({
+  rows,
+  totals,
+  menu,
+  sort,
+  onSort,
+  showCapital,
+}: {
+  rows: ClientSummaryRow[];
+  totals: ClientSummary['totals'] | undefined;
+  menu: RowMenu<ClientSummaryRow>;
+  sort: { by: ClientSummarySort; dir: 'asc' | 'desc' };
+  onSort: (by: ClientSummarySort) => void;
+  showCapital: boolean;
+}) {
   const router = useRouter();
+  const cols = SUMMARY_COLS.filter(c => showCapital || c.key !== 'authorisedCapital');
+  const max = rows.reduce((m, r) => Math.max(m, r.spocs), 0) || 1;
+  const cell = (r: ClientSummaryRow, k: ClientSummarySort) => {
+    switch (k) {
+      case 'clientId':
+        return <span className="tabular text-muted-foreground">{r.caspaId ?? '—'}</span>;
+      case 'sales':
+        return r.sales.length ? (
+          r.sales.join(', ')
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        );
+      case 'state':
+        return r.state ?? '—';
+      case 'baseLocation':
+        return r.baseLocation ?? '—';
+      case 'clientName':
+        return (
+          <Link
+            href={`/clients/${r.id}`}
+            className="font-medium hover:text-primary"
+            data-no-row-click
+          >
+            {r.name}
+          </Link>
+        );
+      case 'industry':
+        return r.industry ?? '—';
+      case 'category':
+        return r.category ?? '—';
+      case 'authorisedCapital':
+        return r.authorisedCapitalRs != null ? crore(r.authorisedCapitalRs) : '—';
+      case 'spocs':
+        return (
+          <span className="flex items-center justify-end gap-1.5">
+            <span
+              className="h-1.5 rounded bg-primary/40"
+              style={{ width: `${Math.max(4, (r.spocs / max) * 48)}px` }}
+              aria-hidden
+            />
+            {fmtNumber(r.spocs)}
+          </span>
+        );
+      case 'withEmail':
+        return fmtNumber(r.withEmail);
+      case 'withMobile':
+        return fmtNumber(r.withMobile);
+      case 'withBoth':
+        return <span className="font-medium">{fmtNumber(r.withBoth)}</span>;
+      case 'campaigns':
+        return r.campaigns ? (
+          fmtNumber(r.campaigns)
+        ) : (
+          <span className="text-muted-foreground">0</span>
+        );
+      case 'whatsapp':
+        return r.whatsapp ? (
+          fmtNumber(r.whatsapp)
+        ) : (
+          <span className="text-muted-foreground">0</span>
+        );
+    }
+  };
+  const totalOf = (k: ClientSummarySort): string => {
+    if (!totals) return '';
+    const m: Partial<Record<ClientSummarySort, number>> = {
+      spocs: totals.spocs,
+      withEmail: totals.withEmail,
+      withMobile: totals.withMobile,
+      withBoth: totals.withBoth,
+      campaigns: totals.campaigns,
+      whatsapp: totals.whatsapp,
+    };
+    return m[k] != null ? fmtNumber(m[k]!) : '';
+  };
   return (
     <table className="crm-sheet w-full">
       <thead className="sticky top-0 z-10 bg-background">
         <tr>
-          <th scope="col">Client</th>
-          <th scope="col">Industry</th>
-          <th scope="col">Category</th>
-          <th scope="col">State</th>
-          <th scope="col" className="text-right">CSR spent</th>
-          <th scope="col" className="text-right">SPOCs</th>
-          <th scope="col">Status</th>
+          {cols.map(c => (
+            <th
+              key={c.key}
+              scope="col"
+              className={cn(c.num && 'text-right')}
+              title={c.title}
+              aria-sort={
+                sort.by === c.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined
+              }
+            >
+              <button
+                type="button"
+                onClick={() => onSort(c.key)}
+                className={cn(
+                  'inline-flex items-center gap-0.5 hover:text-foreground',
+                  sort.by === c.key && 'text-foreground'
+                )}
+              >
+                {c.label}
+                <span className="text-[10px] text-muted-foreground">
+                  {sort.by === c.key ? (sort.dir === 'asc' ? '▲' : '▼') : '⇅'}
+                </span>
+              </button>
+            </th>
+          ))}
           <th scope="col" className="w-10" aria-label="Actions" />
         </tr>
       </thead>
       <tbody>
-        {rows.map(c => {
-          const items = menuItems(menu, c);
-          const state = c.locations?.[0]?.state ?? null;
+        {rows.map(r => {
+          const items = menuItems(menu, r);
           return (
-            <RowContext key={c.id} items={items}>
+            <RowContext key={r.id} items={items}>
               <tr
                 className="cursor-default hover:bg-muted/50"
-                onDoubleClick={() => router.push(`/clients/${c.id}`)}
+                onDoubleClick={() => router.push(`/clients/${r.id}`)}
               >
-                <td className="max-w-[18rem] truncate font-medium">
-                  <Link href={`/clients/${c.id}`} className="hover:text-primary" data-no-row-click>
-                    {c.name}
-                  </Link>
-                </td>
-                <td className="max-w-[11rem] truncate text-muted-foreground">{c.industry?.label ?? '—'}</td>
-                <td className="text-muted-foreground">{c.category?.label ?? '—'}</td>
-                <td className="text-muted-foreground">{state ?? '—'}</td>
-                <td className="text-right tabular text-success">{crore(c.csrSpentRs)}</td>
-                <td className="text-right tabular">{fmtNumber(c._count?.spocs ?? 0)}</td>
-                <td className="text-muted-foreground">{c.status}</td>
+                {cols.map(c => (
+                  <td
+                    key={c.key}
+                    className={cn(
+                      c.num ? 'text-right tabular' : 'max-w-[14rem] truncate',
+                      !c.num && c.key !== 'clientName' && 'text-muted-foreground',
+                      c.key === 'clientName' && 'max-w-[18rem]'
+                    )}
+                  >
+                    {cell(r, c.key)}
+                  </td>
+                ))}
                 <td className="text-right">
-                  <RowActionsButton items={items} label={c.name} />
+                  <RowActionsButton items={items} label={r.name} />
                 </td>
               </tr>
             </RowContext>
           );
         })}
       </tbody>
+      {totals && (
+        <tfoot className="sticky bottom-0 bg-muted/60 font-semibold">
+          <tr>
+            {cols.map((c, i) => (
+              <td key={c.key} className={cn(c.num && 'text-right tabular')}>
+                {i === 0 ? `All · ${fmtNumber(totals.clients)} clients` : totalOf(c.key)}
+              </td>
+            ))}
+            <td />
+          </tr>
+        </tfoot>
+      )}
     </table>
   );
 }
@@ -1577,10 +2015,13 @@ function Figure({
   href?: string;
 }) {
   const colour =
-    tone === 'success' ? 'text-success'
-    : tone === 'danger' ? 'text-danger'
-    : tone === 'info' ? 'text-info'
-    : 'text-foreground';
+    tone === 'success'
+      ? 'text-success'
+      : tone === 'danger'
+        ? 'text-danger'
+        : tone === 'info'
+          ? 'text-info'
+          : 'text-foreground';
   const body = (
     <>
       <span className="truncate text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
@@ -1758,17 +2199,21 @@ function SwitchBreakdown({
     enabled: !fromSummary,
   });
   const rows: MiniRow[] = fromSummary
-    ? (field === 'category' ? summaryRows.byCategory : summaryRows.byState) ?? []
-    : (remote.data ?? ([] as CoverageBar[])).map(r => ({ key: r.key, label: r.label, spocs: r.count }));
+    ? ((field === 'category' ? summaryRows.byCategory : summaryRows.byState) ?? [])
+    : (remote.data ?? ([] as CoverageBar[])).map(r => ({
+        key: r.key,
+        label: r.label,
+        spocs: r.count,
+      }));
   const loading = fromSummary ? summaryLoading : remote.isLoading;
   const active =
     field === 'category'
-      ? u.clientCategoryId[0] ?? ''
+      ? (u.clientCategoryId[0] ?? '')
       : field === 'state'
-        ? u.state[0] ?? ''
+        ? (u.state[0] ?? '')
         : field === 'designation'
           ? u.designation
-          : u.salesStatusId[0] ?? '';
+          : (u.salesStatusId[0] ?? '');
   const hrefFor = (r: MiniRow) => {
     const same = r.key === active;
     switch (field) {
@@ -1869,7 +2314,10 @@ function MiniBars({
             return (
               <li key={`${r.key}-${r.label}`}>
                 {off ? (
-                  <div className={cn(cls, 'text-muted-foreground')} title="No category on file to filter by">
+                  <div
+                    className={cn(cls, 'text-muted-foreground')}
+                    title="No category on file to filter by"
+                  >
                     {body}
                   </div>
                 ) : (
