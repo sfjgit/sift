@@ -86,6 +86,11 @@ import { usePermissions } from '@/features/auth/usePermissions';
 import { useMasters, spocHooks } from '@/hooks/queries';
 import { WhatsAppSendDialog } from '@/features/whatsapp/WhatsAppSendDialog';
 import { ClientHistoryDialog, SpocJourneyDialog } from '@/features/journey/Journey';
+import {
+  ClientProgrammesDialog,
+  CsrSpentDialog,
+  ProgrammeClientsDialog,
+} from '@/features/programmes/Programmes';
 import { useDebouncedCallback } from 'use-debounce';
 import { coverageApi, spocsApi } from '@/lib/api/endpoints';
 import { useUrlState } from '@/lib/nav/url-state';
@@ -670,6 +675,8 @@ export function CommandView() {
   );
   const spocList = spocHooks.useList(spocParams, { enabled: view === 'spocs' && canSpocs });
   const [exporting, setExporting] = useState(false);
+  const [coverage, setCoverage] = useState(false);
+  const [csrList, setCsrList] = useState(false);
 
   // ── records: CASPA "Summary" — the SAME SPOC slice, grouped by client ──
   const [csort, setCsort] = useState<{ by: ClientSummarySort; dir: 'asc' | 'desc' }>({
@@ -1241,6 +1248,14 @@ export function CommandView() {
                 onClick={() => pick('programme', 'noskilling')}
                 tone="info"
               />
+              <Button
+                variant="ghost"
+                size="xs"
+                onClick={() => setCoverage(true)}
+                title="CASPA Programs coverage: every CSR-list client with / without Skilling or Placement, with download"
+              >
+                🎯 Coverage list
+              </Button>
 
               <span className="mx-1 h-4 w-px bg-border" aria-hidden />
               <Chip
@@ -1456,6 +1471,16 @@ export function CommandView() {
                 <Download /> {exporting ? 'Exporting…' : 'Export'}
               </Button>
             )}
+            {can('client_financials.read') && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setCsrList(true)}
+                title="CASPA CSR Spent list: the clients behind these filters with their CSR spent (CSR FY filter, else latest)"
+              >
+                💰 CSR Spent
+              </Button>
+            )}
             {view === 'clients' && can('spocs.export') && (
               <Button
                 variant="outline"
@@ -1548,6 +1573,25 @@ export function CommandView() {
         )}
       </Panel>
 
+      {coverage && (
+        <ProgrammeClientsDialog
+          canDownload={isSuperAdmin || can('clients.assign')}
+          onClose={() => setCoverage(false)}
+        />
+      )}
+      {csrList && (
+        <CsrSpentDialog
+          params={(() => {
+            const { page: _p, limit: _l, sortBy: _b, sortDir: _d, ...rest } = spocParams;
+            void _p;
+            void _l;
+            void _b;
+            void _d;
+            return rest;
+          })()}
+          onClose={() => setCsrList(false)}
+        />
+      )}
       {journeyFor && (
         <SpocJourneyDialog
           spocId={journeyFor.id}
@@ -1860,6 +1904,11 @@ function ClientSummaryTable({
   available: ClientSummary['available'] | undefined;
 }) {
   const router = useRouter();
+  const [progFor, setProgFor] = useState<{
+    id: string;
+    name: string;
+    kind: 'skilling' | 'placement';
+  } | null>(null);
   // CASPA shows a column only when there is data behind it
   const cols = SUMMARY_COLS.filter(c =>
     c.key === 'authorisedCapital'
@@ -1910,13 +1959,25 @@ function ClientSummaryTable({
         return r.itExpenses ?? '—';
       case 'skilling':
         return r.skilling ? (
-          fmtNumber(r.skilling)
+          <button
+            type="button"
+            className="font-medium text-primary hover:underline"
+            onClick={() => setProgFor({ id: r.id, name: r.name, kind: 'skilling' })}
+          >
+            {fmtNumber(r.skilling)}
+          </button>
         ) : (
           <span className="text-muted-foreground">0</span>
         );
       case 'placement':
         return r.placement ? (
-          fmtNumber(r.placement)
+          <button
+            type="button"
+            className="font-medium text-primary hover:underline"
+            onClick={() => setProgFor({ id: r.id, name: r.name, kind: 'placement' })}
+          >
+            {fmtNumber(r.placement)}
+          </button>
         ) : (
           <span className="text-muted-foreground">0</span>
         );
@@ -1966,79 +2027,89 @@ function ClientSummaryTable({
     return m[k] != null ? fmtNumber(m[k]!) : '';
   };
   return (
-    <table className="crm-sheet w-full">
-      <thead className="sticky top-0 z-10 bg-background">
-        <tr>
-          {cols.map(c => (
-            <th
-              key={c.key}
-              scope="col"
-              className={cn(c.num && 'text-right')}
-              title={c.title}
-              aria-sort={
-                sort.by === c.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined
-              }
-            >
-              <button
-                type="button"
-                onClick={() => onSort(c.key)}
-                className={cn(
-                  'inline-flex items-center gap-0.5 hover:text-foreground',
-                  sort.by === c.key && 'text-foreground'
-                )}
-              >
-                {c.label}
-                <span className="text-[10px] text-muted-foreground">
-                  {sort.by === c.key ? (sort.dir === 'asc' ? '▲' : '▼') : '⇅'}
-                </span>
-              </button>
-            </th>
-          ))}
-          <th scope="col" className="w-10" aria-label="Actions" />
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map(r => {
-          const items = menuItems(menu, r);
-          return (
-            <RowContext key={r.id} items={items}>
-              <tr
-                className="cursor-default hover:bg-muted/50"
-                onDoubleClick={() => router.push(`/clients/${r.id}`)}
-              >
-                {cols.map(c => (
-                  <td
-                    key={c.key}
-                    className={cn(
-                      c.num ? 'text-right tabular' : 'max-w-[14rem] truncate',
-                      !c.num && c.key !== 'clientName' && 'text-muted-foreground',
-                      c.key === 'clientName' && 'max-w-[18rem]'
-                    )}
-                  >
-                    {cell(r, c.key)}
-                  </td>
-                ))}
-                <td className="text-right">
-                  <RowActionsButton items={items} label={r.name} />
-                </td>
-              </tr>
-            </RowContext>
-          );
-        })}
-      </tbody>
-      {totals && (
-        <tfoot className="sticky bottom-0 bg-muted/60 font-semibold">
+    <>
+      <table className="crm-sheet w-full">
+        <thead className="sticky top-0 z-10 bg-background">
           <tr>
-            {cols.map((c, i) => (
-              <td key={c.key} className={cn(c.num && 'text-right tabular')}>
-                {i === 0 ? `All · ${fmtNumber(totals.clients)} clients` : totalOf(c.key)}
-              </td>
+            {cols.map(c => (
+              <th
+                key={c.key}
+                scope="col"
+                className={cn(c.num && 'text-right')}
+                title={c.title}
+                aria-sort={
+                  sort.by === c.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined
+                }
+              >
+                <button
+                  type="button"
+                  onClick={() => onSort(c.key)}
+                  className={cn(
+                    'inline-flex items-center gap-0.5 hover:text-foreground',
+                    sort.by === c.key && 'text-foreground'
+                  )}
+                >
+                  {c.label}
+                  <span className="text-[10px] text-muted-foreground">
+                    {sort.by === c.key ? (sort.dir === 'asc' ? '▲' : '▼') : '⇅'}
+                  </span>
+                </button>
+              </th>
             ))}
-            <td />
+            <th scope="col" className="w-10" aria-label="Actions" />
           </tr>
-        </tfoot>
+        </thead>
+        <tbody>
+          {rows.map(r => {
+            const items = menuItems(menu, r);
+            return (
+              <RowContext key={r.id} items={items}>
+                <tr
+                  className="cursor-default hover:bg-muted/50"
+                  onDoubleClick={() => router.push(`/clients/${r.id}`)}
+                >
+                  {cols.map(c => (
+                    <td
+                      key={c.key}
+                      className={cn(
+                        c.num ? 'text-right tabular' : 'max-w-[14rem] truncate',
+                        !c.num && c.key !== 'clientName' && 'text-muted-foreground',
+                        c.key === 'clientName' && 'max-w-[18rem]'
+                      )}
+                    >
+                      {cell(r, c.key)}
+                    </td>
+                  ))}
+                  <td className="text-right">
+                    <RowActionsButton items={items} label={r.name} />
+                  </td>
+                </tr>
+              </RowContext>
+            );
+          })}
+        </tbody>
+        {totals && (
+          <tfoot className="sticky bottom-0 bg-muted/60 font-semibold">
+            <tr>
+              {cols.map((c, i) => (
+                <td key={c.key} className={cn(c.num && 'text-right tabular')}>
+                  {i === 0 ? `All · ${fmtNumber(totals.clients)} clients` : totalOf(c.key)}
+                </td>
+              ))}
+              <td />
+            </tr>
+          </tfoot>
+        )}
+      </table>
+      {progFor && (
+        <ClientProgrammesDialog
+          clientId={progFor.id}
+          name={progFor.name}
+          initial={progFor.kind}
+          onClose={() => setProgFor(null)}
+        />
       )}
-    </table>
+    </>
   );
 }
 

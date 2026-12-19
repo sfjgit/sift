@@ -63,6 +63,7 @@ import { ClientHistory } from '@/features/journey/Journey';
 import { OutreachList } from '@/features/clients/detail/OutreachList';
 import { PipelinePanel } from '@/features/pipeline/PipelinePanel';
 import { CsrSkilling } from '@/features/clients/detail/CsrSkilling';
+import { ClientProgrammesPanel } from '@/features/programmes/Programmes';
 import { MarketingAssets, SalesAssets } from '@/features/clients/detail/AssetsSections';
 import { spocColumns, spocFilters } from '@/features/spocs/columns';
 import { tourTarget } from '@/features/tour/tour.constants';
@@ -501,6 +502,11 @@ function ClientPage() {
     skilling: (
       <>
         <CsrSkilling client={client} />
+        {/* CASPA "Programs" pop-up: Skilling Programs + Placement Execution as CASPA keeps them */}
+        <section className="space-y-2">
+          <h3 className="text-sm font-semibold">Programmes on record (CASPA)</h3>
+          <ClientProgrammesPanel clientId={client.id} />
+        </section>
         <SectionComments client={client} section="skilling" />
       </>
     ),

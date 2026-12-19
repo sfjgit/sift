@@ -193,6 +193,26 @@ export const clientsApi = {
     ),
   setAssignments: (id: string, userIds: string[], note?: string) =>
     api.put<{ added: number; removed: number }>(`/clients/${id}/assignments`, { userIds, note }),
+  /** CASPA client_programs: Skilling Programs + Placement Execution of one client */
+  programmes: (id: string) =>
+    api.get<import('@/types/programmes').ClientProgrammes>(`/clients/${id}/programmes`),
+  /** CASPA program_clients: CSR-list clients with / without a programme */
+  programmeClients: (params: { key: string; state: string; q?: string }) =>
+    api.get<import('@/types/programmes').ProgrammeClients>('/clients/programmes', params),
+  exportProgrammeClients: async (params: { key: string; state: string; q?: string }) => {
+    const res = await blobRequest(() =>
+      http.get('/clients/programmes', {
+        params: { ...params, export: '1' },
+        responseType: 'blob',
+        timeout: 300_000,
+      })
+    );
+    saveBlob(
+      res.data as Blob,
+      `${params.key}-programmes.csv`,
+      res.headers['content-disposition'] as string | undefined
+    );
+  },
   bulkAssign: (
     clientIds: string[],
     userIds: string[],
@@ -345,6 +365,9 @@ export const spocsApi = {
   /** CASPA "Summary": the filtered SPOC slice grouped by client */
   clientSummary: (params: Record<string, string | number | boolean | undefined>) =>
     api.get<import('@/types/clientSummary').ClientSummary>('/spocs/client-summary', params),
+  /** CASPA csrListOverlay: clients behind these SPOCs with their CSR Spent (picked FY, else latest) */
+  csrSpent: (params: Record<string, string | number | boolean | undefined>) =>
+    api.get<import('@/types/programmes').CsrSpentList>('/spocs/csr-spent', params),
   /** CASPA "📥 Export Summary" */
   exportClientSummary: async (params: Record<string, string | number | boolean | undefined>) => {
     const res = await blobRequest(() =>
