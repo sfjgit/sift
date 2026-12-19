@@ -52,6 +52,7 @@ import {
   Plus,
   Download,
   MessageCircle,
+  Route,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -84,6 +85,7 @@ import {
 import { usePermissions } from '@/features/auth/usePermissions';
 import { useMasters, spocHooks } from '@/hooks/queries';
 import { WhatsAppSendDialog } from '@/features/whatsapp/WhatsAppSendDialog';
+import { ClientHistoryDialog, SpocJourneyDialog } from '@/features/journey/Journey';
 import { useDebouncedCallback } from 'use-debounce';
 import { coverageApi, spocsApi } from '@/lib/api/endpoints';
 import { useUrlState } from '@/lib/nav/url-state';
@@ -347,6 +349,8 @@ export function CommandView() {
   // lift the table over the whole window (CASPA parity: full-screen); Esc leaves
   const [tableFull, setTableFull] = useState(false);
   // CASPA's WhatsApp icon on a row: one contact, an approved message
+  const [journeyFor, setJourneyFor] = useState<{ id: string; name: string } | null>(null);
+  const [historyFor, setHistoryFor] = useState<{ id: string; name: string } | null>(null);
   const [waFor, setWaFor] = useState<{
     id: string;
     name: string;
@@ -750,6 +754,17 @@ export function CommandView() {
       label: 'Open client',
       icon: Building2,
       onSelect: () => router.push(`/clients/${s.client.id}`),
+    },
+    {
+      label: 'Lead journey',
+      icon: Route,
+      onSelect: () =>
+        setJourneyFor({ id: s.id, name: `${s.firstName} ${s.lastName ?? ''}`.trim() }),
+    },
+    {
+      label: 'Client & SPOC history',
+      icon: History,
+      onSelect: () => setHistoryFor({ id: s.client.id, name: s.client.name }),
     },
     can('spocs.update') &&
       !!s.phone && {
@@ -1533,6 +1548,20 @@ export function CommandView() {
         )}
       </Panel>
 
+      {journeyFor && (
+        <SpocJourneyDialog
+          spocId={journeyFor.id}
+          name={journeyFor.name}
+          onClose={() => setJourneyFor(null)}
+        />
+      )}
+      {historyFor && (
+        <ClientHistoryDialog
+          clientId={historyFor.id}
+          name={historyFor.name}
+          onClose={() => setHistoryFor(null)}
+        />
+      )}
       {waFor && (
         <WhatsAppSendDialog
           spocIds={[waFor.id]}

@@ -12,7 +12,7 @@
 import { Fragment, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronDown, ChevronRight, Download, MessageCircle, Mail, RotateCcw } from 'lucide-react';
+import { ChevronDown, ChevronRight, Download, MessageCircle, Mail, RotateCcw, Route } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Pill } from '@/components/common/badges';
@@ -21,6 +21,7 @@ import { Combobox } from '@/components/pickers/Combobox';
 import { RequirePermission } from '@/features/auth/RequirePermission';
 import { usePermissions } from '@/features/auth/usePermissions';
 import { CallHistory, LogCallForm } from '@/features/calls/CallLog';
+import { SpocJourneyDialog } from '@/features/journey/Journey';
 import { callPriorityApi, usersApi } from '@/lib/api/endpoints';
 import { cn } from '@/lib/utils';
 import { fmtDateTime, fmtInr, fmtNumber, fullName } from '@/lib/format';
@@ -70,6 +71,7 @@ function LeadsPage() {
   const [to, setTo] = useState('');
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState<string | null>(null);
+  const [journey, setJourney] = useState<{ id: string; name: string } | null>(null);
 
   const users = useQuery({
     queryKey: ['users', 'options', 'leads'],
@@ -207,6 +209,9 @@ function LeadsPage() {
                     <td className="whitespace-nowrap">
                       <Link href={`/spocs/${r.spocId}`} className="font-medium hover:underline">{r.name}</Link>
                       <div className="max-w-48 truncate text-[11px] text-muted-foreground" title={r.designation ?? ''}>{r.designation ?? ''}</div>
+                      <button type="button" onClick={() => setJourney({ id: r.spocId, name: r.name })} className="inline-flex items-center gap-0.5 text-[11px] text-primary hover:underline">
+                        <Route className="size-3" /> Journey
+                      </button>
                     </td>
                     <td className="max-w-56 truncate" title={r.client.name}>
                       <Link href={`/clients/${r.client.id}`} className="hover:underline">{r.client.name}</Link>
@@ -254,6 +259,7 @@ function LeadsPage() {
           </tbody>
         </table>
       </div>
+      {journey && <SpocJourneyDialog spocId={journey.id} name={journey.name} onClose={() => setJourney(null)} />}
     </div>
   );
 }

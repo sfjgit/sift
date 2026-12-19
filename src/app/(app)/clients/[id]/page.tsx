@@ -40,6 +40,7 @@ import {
   Star,
   Users,
   Send,
+  History,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -58,6 +59,7 @@ import { LocationsTab } from '@/features/clients/detail/LocationsTab';
 import { MeetingsList } from '@/features/clients/detail/MeetingsList';
 import { SectionComments } from '@/features/clients/detail/SectionComments';
 import { ClientCampaigns } from '@/features/clients/detail/ClientCampaigns';
+import { ClientHistory } from '@/features/journey/Journey';
 import { OutreachList } from '@/features/clients/detail/OutreachList';
 import { PipelinePanel } from '@/features/pipeline/PipelinePanel';
 import { CsrSkilling } from '@/features/clients/detail/CsrSkilling';
@@ -89,6 +91,7 @@ const SECTION_IDS = [
   'sales_assets',
   'marketing_assets',
   'campaigns',
+  'history',
   'outreach',
   'pipeline',
 ] as const;
@@ -387,6 +390,12 @@ function ClientPage() {
               hint: 'Every email and WhatsApp campaign that reached this client’s SPOCs',
             },
             {
+              id: 'history',
+              label: 'Client & SPOC history',
+              icon: History,
+              hint: 'One timeline: mails, replies, WhatsApp, calls, meetings, proposals, deals — every SPOC',
+            },
+            {
               id: 'outreach',
               label: 'Outreach',
               icon: Mail,
@@ -533,6 +542,7 @@ function ClientPage() {
       </>
     ),
     campaigns: <ClientCampaigns clientId={client.id} />,
+    history: <ClientHistory clientId={client.id} />,
     outreach: (
       <>
         <OutreachList clientId={client.id} />

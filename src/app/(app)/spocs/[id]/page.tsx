@@ -57,8 +57,10 @@ import {
   Users,
   XCircle,
   PhoneCall,
+  Route,
 } from 'lucide-react';
 import { CallHistory, LogCallForm } from '@/features/calls/CallLog';
+import { SpocJourneyView } from '@/features/journey/Journey';
 import { CALL_STATUS_LABEL } from '@/types/callPriority';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -115,6 +117,7 @@ type BlockId =
   | 'system'
   | 'activity'
   | 'calls'
+  | 'journey'
   | 'meetings'
   | 'emails'
   | 'quality'
@@ -447,6 +450,7 @@ function SpocPage() {
         ...(seeActivity
           ? [{ id: 'activity' as const, label: 'Activity & tasks', count: openTasks }]
           : []),
+        { id: 'journey' as const, label: 'Lead journey' },
         { id: 'calls' as const, label: 'Calls' },
         { id: 'meetings' as const, label: 'Meetings & revenue' },
         ...(can('outreach.read') ? [{ id: 'emails' as const, label: 'Email drafts' }] : []),
@@ -788,6 +792,10 @@ function SpocPage() {
               />
             </Block>
           )}
+
+          <Block id="journey" title="Lead journey" icon={Route}>
+            <SpocJourneyView spocId={spoc.id} maxHeight="max-h-[60vh]" />
+          </Block>
 
           <Block
             id="calls"

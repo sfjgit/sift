@@ -536,6 +536,17 @@ export const weeklyReviewApi = {
 };
 
 // ── delivery / recruitment tracking ─────────────────────────────────────────
+/** CASPA "Client & SPOC history" and the lead journey: one timeline of everything */
+export const journeyApi = {
+  client: (clientId: string, spocId?: string | null) =>
+    api.get<import('@/types/journey').ClientHistory>(
+      `/clients/${clientId}/history`,
+      spocId ? { spocId } : undefined
+    ),
+  spoc: (spocId: string) =>
+    api.get<import('@/types/journey').SpocJourney>(`/spocs/${spocId}/journey`),
+};
+
 /** CASPA's WhatsApp icon: approved messages, send (queues for n8n), My Scheduled */
 export const whatsappApi = {
   messages: () => api.get<import('@/types/whatsapp').WaMessage[]>('/whatsapp/messages'),
