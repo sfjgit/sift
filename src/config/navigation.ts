@@ -47,6 +47,7 @@ import {
   PhoneCall,
   Crosshair,
   MessagesSquare,
+  MessageCircle,
 } from 'lucide-react';
 import type { PermissionKey } from './permissions';
 
@@ -123,6 +124,13 @@ export const NAV_SECTIONS: NavSection[] = [
         icon: MessagesSquare,
         perm: 'spocs.read',
         keywords: ['inbox', 'whatsapp replies', 'email replies', 'answer', 'reply'],
+      },
+      {
+        label: 'My WhatsApp',
+        href: '/whatsapp',
+        icon: MessageCircle,
+        perm: 'spocs.read',
+        keywords: ['whatsapp', 'my scheduled', 'queued', 'sent whatsapp', 'wa'],
       },
     ],
   },

@@ -16,8 +16,9 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Download, Megaphone, UserCog, X } from 'lucide-react';
+import { Download, Megaphone, UserCog, X, MessageCircle } from 'lucide-react';
 import { toast } from 'sonner';
+import { WhatsAppSendDialog } from '@/features/whatsapp/WhatsAppSendDialog';
 import { spocsApi } from '@/lib/api/endpoints';
 import { Button } from '@/components/ui/button';
 import { AssignDialog } from '@/features/spocs/AssignDialog';
@@ -58,6 +59,7 @@ export function BulkBar({
   const router = useRouter();
   const [assigning, setAssigning] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [whatsapping, setWhatsapping] = useState(false);
   const ids = rows.map(r => r.id);
   if (!ids.length) return null;
 
@@ -110,6 +112,16 @@ export function BulkBar({
               <Download /> {exporting ? 'Exporting…' : 'Export selected'}
             </Button>
           )}
+          {canEdit && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setWhatsapping(true)}
+              title="Send an approved WhatsApp message to everyone ticked"
+            >
+              <MessageCircle /> WhatsApp selected
+            </Button>
+          )}
           {canCampaign && (
             <Button size="sm" onClick={startCampaign}>
               <Megaphone /> New campaign for these
@@ -121,6 +133,7 @@ export function BulkBar({
         </div>
       </div>
 
+      {whatsapping && <WhatsAppSendDialog spocIds={ids} onClose={() => setWhatsapping(false)} />}
       {assigning && (
         <AssignDialog
           // the basket keeps exactly the fields this dialog reads, so rows from pages you have

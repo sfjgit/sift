@@ -536,6 +536,15 @@ export const weeklyReviewApi = {
 };
 
 // ── delivery / recruitment tracking ─────────────────────────────────────────
+/** CASPA's WhatsApp icon: approved messages, send (queues for n8n), My Scheduled */
+export const whatsappApi = {
+  messages: () => api.get<import('@/types/whatsapp').WaMessage[]>('/whatsapp/messages'),
+  send: (spocIds: string[], programmeId: string) =>
+    api.post<import('@/types/whatsapp').WaSendResult>('/whatsapp/send', { spocIds, programmeId }),
+  queue: (params?: { days?: number; userId?: string }) =>
+    api.get<import('@/types/whatsapp').WaQueueSend[]>('/whatsapp/queue', params),
+};
+
 export const deliveryTrackingApi = {
   report: (params?: DeliveryReportParams) => api.get<DeliveryReport>('/delivery-tracking', params),
   save: (body: DeliveryInput) => api.put<DeliveryRecord>('/delivery-tracking', body),

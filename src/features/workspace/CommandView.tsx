@@ -51,6 +51,7 @@ import {
   Bookmark,
   Plus,
   Download,
+  MessageCircle,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -82,6 +83,7 @@ import {
 } from '@/components/data-table/RowMenu';
 import { usePermissions } from '@/features/auth/usePermissions';
 import { useMasters, spocHooks } from '@/hooks/queries';
+import { WhatsAppSendDialog } from '@/features/whatsapp/WhatsAppSendDialog';
 import { useDebouncedCallback } from 'use-debounce';
 import { coverageApi, spocsApi } from '@/lib/api/endpoints';
 import { useUrlState } from '@/lib/nav/url-state';
@@ -344,6 +346,13 @@ export function CommandView() {
     });
   // lift the table over the whole window (CASPA parity: full-screen); Esc leaves
   const [tableFull, setTableFull] = useState(false);
+  // CASPA's WhatsApp icon on a row: one contact, an approved message
+  const [waFor, setWaFor] = useState<{
+    id: string;
+    name: string;
+    designation: string | null;
+    client: string;
+  } | null>(null);
   useEffect(() => {
     if (!tableFull) return;
     const prev = document.body.style.overflow;
@@ -742,6 +751,18 @@ export function CommandView() {
       icon: Building2,
       onSelect: () => router.push(`/clients/${s.client.id}`),
     },
+    can('spocs.update') &&
+      !!s.phone && {
+        label: 'Send WhatsApp',
+        icon: MessageCircle,
+        onSelect: () =>
+          setWaFor({
+            id: s.id,
+            name: s.firstName,
+            designation: s.designation ?? null,
+            client: s.client.name,
+          }),
+      },
     can('spocs.update') && {
       label: 'Mark Pre-MQL',
       icon: Target,
@@ -1512,6 +1533,13 @@ export function CommandView() {
         )}
       </Panel>
 
+      {waFor && (
+        <WhatsAppSendDialog
+          spocIds={[waFor.id]}
+          preview={{ name: waFor.name, designation: waFor.designation, client: waFor.client }}
+          onClose={() => setWaFor(null)}
+        />
+      )}
       {shown > 0 && (
         <Pager
           page={page}
