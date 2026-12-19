@@ -119,6 +119,25 @@ export interface Reach {
   wa: number;
   waSent: boolean;
   waReplied: boolean;
+  /** CASPA's Calendly line: bookings matched by the SPOC's mobile (list rows only) */
+  meet?: { active: number; cancelled: number; last: string | null; event: string | null } | null;
+}
+
+/** "📅 1 meeting · 07 Oct" under the mobile — CASPA wxc_meetMap */
+export function CalendlyLine({ meet }: { meet: Reach['meet'] }) {
+  if (!meet) return null;
+  const n = meet.active;
+  return (
+    <div
+      className="text-[11px] text-muted-foreground"
+      title={`Calendly: ${meet.event ?? 'meeting'}${meet.cancelled ? ` · ${meet.cancelled} cancelled` : ''}`}
+    >
+      📅 {n} {n === 1 ? 'meeting' : 'meetings'}
+      {meet.cancelled > 0 && ` · ${meet.cancelled} cancelled`}
+      {meet.last &&
+        ` · ${new Date(meet.last).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}`}
+    </div>
+  );
 }
 
 /** CASPA's ticks + counts under email / mobile — click to open that channel's history */

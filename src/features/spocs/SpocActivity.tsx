@@ -33,6 +33,7 @@ const LABEL: Record<ActivityTab, string> = {
   task: 'Tasks',
   status: 'Sales Status',
   emails: 'Emails',
+  calendly: 'Calendly',
 };
 const count = (d: SpocActivity, t: ActivityTab) =>
   t === 'comment'
@@ -41,7 +42,9 @@ const count = (d: SpocActivity, t: ActivityTab) =>
       ? d.tasks.length
       : t === 'status'
         ? d.salesStatus.history.length + (d.salesStatus.current ? 1 : 0)
-        : d.emails.marks.length + d.emails.campaigns.length;
+        : t === 'calendly'
+          ? d.calendly.length
+          : d.emails.marks.length + d.emails.campaigns.length;
 const empty = (cols: number, what: string) => (
   <tr>
     <td colSpan={cols} className="py-6 text-center text-muted-foreground">
@@ -94,7 +97,7 @@ export function SpocActivityDialog({
             <Segmented
               value={tab}
               onChange={setTab}
-              options={(['comment', 'task', 'status', 'emails'] as const).map(t => ({
+              options={(['comment', 'task', 'status', 'emails', 'calendly'] as const).map(t => ({
                 value: t,
                 label: `${LABEL[t]} (${count(d, t)})`,
               }))}
@@ -252,6 +255,62 @@ export function SpocActivityDialog({
                           <td>—</td>
                           <td className="whitespace-nowrap">
                             {c.sentAt ? fmtDateTime(c.sentAt) : '—'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </>
+                )}
+                {tab === 'calendly' && (
+                  <>
+                    <thead className="sticky top-0 z-10">
+                      <tr>
+                        <th className="w-8">#</th>
+                        <th>Event</th>
+                        <th>Status</th>
+                        <th>Meeting</th>
+                        <th>Booked</th>
+                        <th>Invitee</th>
+                        <th>Notes</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {!d.calendly.length && empty(7, 'Calendly bookings')}
+                      {d.calendly.map((c, i) => (
+                        <tr key={c.id}>
+                          <td className="text-muted-foreground">{i + 1}</td>
+                          <td className="max-w-64 truncate" title={c.eventName ?? ''}>
+                            {c.joinUrl ? (
+                              <a
+                                href={c.joinUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-primary hover:underline"
+                              >
+                                {c.eventName ?? 'Meeting'}
+                              </a>
+                            ) : (
+                              (c.eventName ?? '—')
+                            )}
+                          </td>
+                          <td>
+                            {c.eventStatus === 'canceled' ? (
+                              <span title={c.cancelReason ?? undefined}>
+                                <Pill tone="danger">Cancelled</Pill>
+                              </span>
+                            ) : (
+                              <Pill tone="success">Active</Pill>
+                            )}
+                          </td>
+                          <td className="whitespace-nowrap">
+                            {c.startTime ? fmtDateTime(c.startTime) : '—'}
+                          </td>
+                          <td className="whitespace-nowrap">
+                            {c.bookedAt ? fmtDateTime(c.bookedAt) : '—'}
+                          </td>
+                          <td>{c.inviteeName ?? '—'}</td>
+                          <td className="max-w-64 truncate" title={c.notes ?? ''}>
+                            {c.notes ?? '—'}
                           </td>
                         </tr>
                       ))}

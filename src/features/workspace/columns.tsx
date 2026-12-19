@@ -16,7 +16,7 @@ import { ActivityCell } from '@/features/spocs/SpocActivity';
 import type { ReactNode } from 'react';
 import { LeadBadge } from '@/features/spocs/LeadMark';
 import { fmtDateTime, fmtNumber } from '@/lib/format';
-import { MessageLogCell, ReachCell } from '@/features/campaigns/MessageLog';
+import { MessageLogCell, CalendlyLine, ReachCell } from '@/features/campaigns/MessageLog';
 import { Pill } from '@/components/common/badges';
 import { CALL_STATUS_LABEL, callTone } from '@/types/callPriority';
 import type { Spoc } from '@/types/crm';
@@ -172,6 +172,7 @@ export const ALL_COLUMNS: SpocColumn[] = [
         ) : dash}
         <div data-no-row-click>
           <ReachCell spocId={s.id} spocName={fullName(s)} reach={s.reach} channel="WHATSAPP" />
+          <CalendlyLine meet={s.reach?.meet} />
         </div>
       </div>
     ),

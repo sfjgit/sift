@@ -1,5 +1,5 @@
-// CASPA SPOC activity pop-up: Comments · Tasks · Sales Status · Emails
-export type ActivityTab = 'comment' | 'task' | 'status' | 'emails';
+// CASPA SPOC activity pop-up: Comments · Tasks · Sales Status · Emails (+ Calendly bookings)
+export type ActivityTab = 'comment' | 'task' | 'status' | 'emails' | 'calendly';
 export interface SpocActivity {
   spoc: {
     id: string;
@@ -36,4 +36,17 @@ export interface SpocActivity {
       campaign: { id: string; name: string };
     }[];
   };
+  /** CASPA tbl_calendly_meetings, matched by the SPOC's mobile */
+  calendly: {
+    id: string;
+    inviteeName: string | null;
+    eventName: string | null;
+    eventStatus: string | null;
+    startTime: string | null;
+    endTime: string | null;
+    bookedAt: string | null;
+    joinUrl: string | null;
+    cancelReason: string | null;
+    notes: string | null;
+  }[];
 }
