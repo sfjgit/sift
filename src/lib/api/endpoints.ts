@@ -574,6 +574,15 @@ export const callPriorityApi = {
   /** 🎯 Pre MQL / MQL / SQL — derived from replies, meetings, deals */
   leads: (params?: { from?: string; to?: string; userId?: string }) =>
     api.get<import('@/types/callPriority').LeadsBoard>('/leads', params),
+  /** CASPA "📞 Added" + "＋ Add Pre MQL" */
+  manual: () => api.get<import('@/types/callPriority').PreMqlEntry[]>('/leads/manual'),
+  lookup: (email: string) =>
+    api.get<import('@/types/callPriority').PreMqlLookup[]>('/leads/manual/lookup', { email }),
+  addManual: (body: import('@/types/callPriority').PreMqlBody) =>
+    api.post<{ id: string; assigned: boolean }>('/leads/manual', body),
+  editManual: (id: string, body: import('@/types/callPriority').PreMqlBody) =>
+    api.put<{ id: string; assigned: boolean }>(`/leads/manual/${id}`, body),
+  deleteManual: (id: string) => api.delete<{ id: string }>(`/leads/manual/${id}`),
 };
 
 export const repliesApi = {
