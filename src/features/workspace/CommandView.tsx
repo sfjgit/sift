@@ -113,7 +113,14 @@ import {
   type SpocSort,
 } from './columns';
 import { ColumnChooser } from './ColumnChooser';
-import { EMPTY_FILTERS, FilterPanel, countActive, type FilterValues } from './FilterPanel';
+import {
+  DES_PRIORITY_TOKEN,
+  EMPTY_FILTERS,
+  FilterPanel,
+  countActive,
+  type FilterValues,
+} from './FilterPanel';
+import { useAuth } from '@/features/auth/AuthProvider';
 import {
   type BasketRow,
   dropSelection,
@@ -221,6 +228,9 @@ const WS_DEFAULTS = {
   subSector: [] as string[],
   distance: [] as string[],
   tech: [] as string[],
+  desig: [] as string[],
+  // '1' once a developer clears the priority-designation default, so a reload keeps it cleared
+  desAll: '',
   modFrom: '',
   modTo: '',
   q: '',
@@ -350,6 +360,7 @@ const FILTER_SUMMARY: { key: keyof FilterValues; label: string }[] = [
   { key: 'subSector', label: 'Sub sector' },
   { key: 'distance', label: 'Distance' },
   { key: 'tech', label: 'Technographics' },
+  { key: 'desig', label: 'Designation' },
 ];
 
 export function CommandView() {
@@ -464,6 +475,7 @@ export function CommandView() {
       subSector: u.subSector,
       distance: u.distance,
       tech: u.tech,
+      desig: u.desig,
     }),
     [
       u.industryId,
@@ -506,9 +518,12 @@ export function CommandView() {
       u.subSector,
       u.distance,
       u.tech,
+      u.desig,
     ]
   );
-  const setFilters = (patch: Partial<FilterValues>) => setSlice(patch);
+  // clearing the developers' priority-designation default is remembered (CASPA's des_all=1)
+  const setFilters = (patch: Partial<FilterValues>) =>
+    setSlice(prioDefault && patch.desig?.length === 0 ? { ...patch, desAll: '1' } : patch);
   const activeFilters = countActive(filters);
 
   // ── ticked rows ──
@@ -638,6 +653,16 @@ export function CommandView() {
 
   const bus = useMasters('business-units').data ?? [];
   const sls = useMasters('service-lines').data ?? [];
+
+  // CASPA (L17921): for developers (usertype 35) on the Enterprise BU (= sift's CSR, L935) or none —
+  // the Designation filter starts on "Priority designations (P1–P4)". Only a default: they can
+  // untick it, tick others beside it, or clear it (then desAll=1 keeps it cleared).
+  const { user } = useAuth();
+  const buName = buId ? bus.find(b => b.id === buId)?.name : undefined;
+  const prioDefault = user?.caspaUserType === 35 && (!buId || buName === 'CSR');
+  useEffect(() => {
+    if (prioDefault && !u.desig.length && !u.desAll) setU({ desig: [DES_PRIORITY_TOKEN] });
+  }, [prioDefault, u.desig.length, u.desAll, setU]);
 
   const canClients = can('clients.read');
   const canSpocs = can('spocs.read');

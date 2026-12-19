@@ -17,6 +17,8 @@ export interface SessionUser {
   displayName: string | null;
   employeeId: string | null;
   isSuperAdmin: boolean;
+  /** CASPA tbl_userdetails.user_type — per-type page defaults only (35 = developer) */
+  caspaUserType?: number | null;
   roleId: string;
   role: NamedRef;
   department: NamedRef | null;

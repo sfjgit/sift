@@ -33,7 +33,21 @@ export interface Choice {
   value: string;
   label: string;
   count?: number;
+  /** ★ — e.g. a designation the priority choice already covers */
+  star?: boolean;
 }
+
+/**
+ * CASPA's "Priority designations (P1–P4)" (view_spoc_csr_dashboard.php L441–487): a TOPIC word
+ * AND a LEVEL word. The server (spocClientFilters.ts) holds the same two patterns and does the
+ * filtering; these only put the ★ beside the designations it covers.
+ */
+export const DES_PRIORITY_TOKEN = '__priority__';
+const DES_PRIORITY_LABEL = '★ Priority designations (P1–P4)';
+const DES_TOPIC = /(^|[^a-z])(csr|esg|ehs)([^a-z]|$)|sustainab|social responsib/i;
+const DES_LEVEL =
+  /(^|[^a-z])(head|director|general manager|gm|dgm|agm|lead|senior manager|sr[.]? ?manager|chief|cso|program manager|programme manager|vice[ -]?president|vp|svp|avp|dvp|committee|chairman|chairperson)([^a-z]|$)/i;
+const isPriorityDesignation = (d: string) => DES_TOPIC.test(d) && DES_LEVEL.test(d);
 
 /** the slice of the workspace URL state this panel owns */
 export interface FilterValues {
@@ -86,6 +100,8 @@ export interface FilterValues {
   distance: string[];
   /** technographics, "ERP:SAP" pairs (f_tg_*) */
   tech: string[];
+  /** CASPA f_spoc_designation: exact designations (commas sent as %2C) and/or DES_PRIORITY_TOKEN */
+  desig: string[];
 }
 
 export const EMPTY_FILTERS: FilterValues = {
@@ -129,6 +145,7 @@ export const EMPTY_FILTERS: FilterValues = {
   yrIn: [],
   distance: [],
   tech: [],
+  desig: [],
 };
 
 const REACHED_CHOICES = [
@@ -223,7 +240,14 @@ function MultiPicker({
                       on.has(o.value) ? 'opacity-100' : 'opacity-0'
                     )}
                   />
-                  <span className="truncate">{o.label}</span>
+                  <span className="truncate">
+                    {o.star && (
+                      <span className="text-amber-500" title="Included in Priority designations">
+                        ★{' '}
+                      </span>
+                    )}
+                    {o.label}
+                  </span>
                   {o.count !== undefined && (
                     <span className="ml-auto text-[11px] tabular text-muted-foreground">
                       {fmtNumber(o.count)}
@@ -261,6 +285,8 @@ function FacetPicker({
   fallback,
   extra,
   prefix = '',
+  commaSafe = false,
+  decorate,
 }: {
   label: string;
   facet: string;
@@ -271,6 +297,9 @@ function FacetPicker({
   fallback?: Choice[];
   extra?: Choice[];
   prefix?: string;
+  /** values may hold commas: keep them as %2C so the comma-joined URL and API lists survive */
+  commaSafe?: boolean;
+  decorate?: (c: Choice) => Choice;
 }) {
   const [open, setOpen] = useState(false);
   const q = useQuery({
@@ -283,20 +312,24 @@ function FacetPicker({
   const options: Choice[] = useMemo(() => {
     const names = new Map((labels ?? []).map(c => [c.value, c.label]));
     const src: Choice[] = q.data ?? fallback ?? labels ?? [];
-    const list = src.map(o => ({
-      value: prefix + o.value,
-      label: names.get(o.value) ?? o.label,
-      ...(o.count !== undefined && { count: o.count }),
-    }));
+    const enc = (v: string) => (commaSafe ? v.replaceAll(',', '%2C') : v);
+    const list = src.map(o => {
+      const c: Choice = {
+        value: prefix + enc(o.value),
+        label: names.get(o.value) ?? o.label,
+        ...(o.count !== undefined && { count: o.count }),
+      };
+      return decorate ? decorate(c) : c;
+    });
     for (const e of extra ?? []) if (!list.some(o => o.value === e.value)) list.push(e);
     // a value already picked stays on the list even when the other filters leave it at nought
     for (const v of mine)
       if (!list.some(o => o.value === v)) {
-        const raw = v.slice(prefix.length);
+        const raw = v.slice(prefix.length).replaceAll('%2C', ',');
         list.push({ value: v, label: names.get(raw) ?? raw, count: 0 });
       }
     return list;
-  }, [q.data, fallback, labels, extra, prefix, mine]);
+  }, [q.data, fallback, labels, extra, prefix, mine, commaSafe, decorate]);
 
   return (
     <MultiPicker
@@ -599,6 +632,16 @@ export function FilterPanel({
             {group(
               'The person',
               <>
+                <FacetPicker
+                  label="Designation"
+                  facet="desig"
+                  params={params}
+                  value={value.desig}
+                  onChange={v => onChange({ desig: v })}
+                  commaSafe
+                  extra={DES_PRIORITY_EXTRA}
+                  decorate={starPriority}
+                />
                 <TextFilter
                   label="Designation contains"
                   placeholder="e.g. CIO"
@@ -634,6 +677,11 @@ export function FilterPanel({
     </Sheet>
   );
 }
+
+/** the priority choice is named even before the list is first fetched */
+const DES_PRIORITY_EXTRA: Choice[] = [{ value: DES_PRIORITY_TOKEN, label: DES_PRIORITY_LABEL }];
+const starPriority = (c: Choice): Choice =>
+  c.value !== DES_PRIORITY_TOKEN && isPriorityDesignation(c.label) ? { ...c, star: true } : c;
 
 const CALL_CHOICES: Choice[] = [
   { value: 'NONE', label: 'Never called' },
