@@ -122,6 +122,7 @@ import {
 } from './FilterPanel';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { IdListFilter } from './IdListFilter';
+import { MailStatusDialog, mailStageLabel } from '@/features/campaigns/MailStatus';
 import {
   WhatsAppBar,
   WhatsAppFilterRow,
@@ -240,6 +241,8 @@ const WS_DEFAULTS = {
   // CASPA's uploaded client / SPOC id list (a SpocIdList id)
   idset: '',
   // CASPA's WhatsApp filter: status / message / sent between (see WhatsAppFilter.tsx)
+  // CASPA Mail Status chip (E2): fresh | s0…s5
+  mailStage: '',
   waSt: '',
   waM: '',
   waDf: '',
@@ -817,6 +820,7 @@ export function CommandView() {
       prog: prog.length ? prog.join(',') : undefined,
       segment: seg || undefined,
       idset: u.idset || undefined,
+      mailStage: u.mailStage || undefined,
       waSt: u.waSt || undefined,
       waM: u.waM || undefined,
       waDf: u.waDf || undefined,
@@ -848,6 +852,7 @@ export function CommandView() {
       prog,
       seg,
       u.idset,
+      u.mailStage,
       u.waSt,
       u.waM,
       u.waDf,
@@ -874,6 +879,7 @@ export function CommandView() {
   const [coverage, setCoverage] = useState(false);
   const [csrList, setCsrList] = useState(false);
   const [assignedRep, setAssignedRep] = useState(false);
+  const [mailStatusOpen, setMailStatusOpen] = useState(false);
 
   // ── records: CASPA "Summary" — the SAME SPOC slice, grouped by client ──
   const [csort, setCsort] = useState<{ by: ClientSummarySort; dir: 'asc' | 'desc' }>({
@@ -1125,11 +1131,11 @@ export function CommandView() {
       </div>
 
       {/* ── what the panel is currently narrowing to, and the way out of it ── */}
-      {(activeFilters > 0 || !!u.idset) && (
+      {(activeFilters > 0 || !!u.idset || !!u.mailStage) && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="text-muted-foreground">
-            {activeFilters + (u.idset ? 1 : 0)} filter
-            {activeFilters + (u.idset ? 1 : 0) === 1 ? '' : 's'} on
+            {activeFilters + (u.idset ? 1 : 0) + (u.mailStage ? 1 : 0)} filter
+            {activeFilters + (u.idset ? 1 : 0) + (u.mailStage ? 1 : 0) === 1 ? '' : 's'} on
           </span>
           {FILTER_SUMMARY.map(({ key, label }) => {
             const v = filters[key];
@@ -1153,11 +1159,27 @@ export function CommandView() {
             );
           })}
           <IdListFilter compact value={u.idset} onChange={idset => setSlice({ idset })} />
+          {u.mailStage && (
+            <button
+              type="button"
+              onClick={() => setSlice({ mailStage: '' })}
+              className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2 py-0.5 font-medium hover:bg-muted/60"
+              title="Remove the mail-status filter"
+            >
+              Mail status: {mailStageLabel(u.mailStage)}
+              <X className="size-3 opacity-60" />
+            </button>
+          )}
           <Button
             variant="ghost"
             size="sm"
             onClick={() =>
-              setSlice({ ...EMPTY_FILTERS, idset: '', ...(prioDefault && { desAll: '1' }) })
+              setSlice({
+                ...EMPTY_FILTERS,
+                idset: '',
+                mailStage: '',
+                ...(prioDefault && { desAll: '1' }),
+              })
             }
           >
             Clear filters
@@ -1685,6 +1707,14 @@ export function CommandView() {
                 <Download /> {exporting ? 'Exporting…' : 'Export'}
               </Button>
             )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setMailStatusOpen(true)}
+              title="CASPA Mail Status + Coverage: who got First Contact / Follow-ups, and which clients are done"
+            >
+              📧 Mail Status
+            </Button>
             {(isSuperAdmin || can('clients.assign')) && (
               <Button
                 variant="outline"
@@ -1801,6 +1831,17 @@ export function CommandView() {
         <ProgrammeClientsDialog
           canDownload={isSuperAdmin || can('clients.assign')}
           onClose={() => setCoverage(false)}
+        />
+      )}
+      {mailStatusOpen && (
+        <MailStatusDialog
+          params={facetParams}
+          active={u.mailStage}
+          onStage={mailStage => {
+            setSlice({ mailStage });
+            setMailStatusOpen(false);
+          }}
+          onClose={() => setMailStatusOpen(false)}
         />
       )}
       {assignedRep && (
