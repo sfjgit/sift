@@ -168,7 +168,8 @@ export interface ClientListItem {
   /** spocs = the ones this user may see; branches = active offices other than the head office */
   _count: { spocs: number; branches: number };
   /** people who work this client (set by super admin / clients.assign) */
-  assignments: { assignedAt: string; user: Person }[];
+  /** role: SALES = CASPA "Assigned Sales"; DEVELOPER = CASPA assign_to (finds the SPOCs) */
+  assignments: { assignedAt: string; user: Person; role?: 'SALES' | 'DEVELOPER' }[];
   approvedAt: string | null;
   approvedBy: Person | null;
   /** list rows: one per technology area (detail has the full rows) */

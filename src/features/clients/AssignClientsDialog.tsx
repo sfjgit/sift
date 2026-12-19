@@ -46,7 +46,8 @@ export function AssignClientsDialog({
 }) {
   const single = clients.length === 1 ? clients[0]! : null;
   const [people, setPeople] = useState<Person[]>(() =>
-    single ? single.assignments.map(a => a.user) : []
+    // the dialog edits Assigned Sales; developers (CASPA assign_to) stay as they are
+    single ? single.assignments.filter(a => a.role !== 'DEVELOPER').map(a => a.user) : []
   );
   const [mode, setMode] = useState<Mode>('add');
   const [note, setNote] = useState('');

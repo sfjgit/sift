@@ -134,15 +134,28 @@ function StepCell({
 }
 
 function AssigneesCell({ c }: { c: ClientListItem }) {
-  if (!c.assignments.length) return <span className="text-xs text-muted-foreground">Nobody</span>;
-  const [first, ...rest] = c.assignments;
+  // CASPA "Assigned Sales"; developers (assign_to) are named in the tooltip only
+  const sales = c.assignments.filter(a => a.role !== 'DEVELOPER');
+  const devs = c.assignments.filter(a => a.role === 'DEVELOPER');
+  const tip = [
+    sales.length
+      ? `Assigned Sales: ${sales.map(a => fullName(a.user)).join(', ')}`
+      : 'No Assigned Sales',
+    devs.length ? `Developer: ${devs.map(a => fullName(a.user)).join(', ')}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+  if (!sales.length)
+    return (
+      <span className="text-xs text-muted-foreground" title={tip}>
+        Nobody
+      </span>
+    );
+  const [first, ...rest] = sales;
   return (
-    <div
-      className="flex min-w-[140px] items-center gap-1.5"
-      title={c.assignments.map(a => fullName(a.user)).join(', ')}
-    >
+    <div className="flex min-w-[140px] items-center gap-1.5" title={tip}>
       <span className="flex -space-x-1.5">
-        {c.assignments.slice(0, 3).map(a => (
+        {sales.slice(0, 3).map(a => (
           <UserAvatar key={a.user.id} person={a.user} className="ring-2 ring-card" />
         ))}
       </span>
@@ -1637,7 +1650,11 @@ export const clientColumns = ({
   },
   {
     id: 'assignees',
-    accessorFn: c => c.assignments.map(a => fullName(a.user)).join(', '),
+    accessorFn: c =>
+      c.assignments
+        .filter(a => a.role !== 'DEVELOPER')
+        .map(a => fullName(a.user))
+        .join(', '),
     header: 'Assigned to',
     meta: {
       label: 'Assigned to',

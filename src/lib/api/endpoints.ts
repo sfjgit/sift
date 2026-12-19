@@ -368,6 +368,19 @@ export const spocsApi = {
   /** CASPA csrListOverlay: clients behind these SPOCs with their CSR Spent (picked FY, else latest) */
   csrSpent: (params: Record<string, string | number | boolean | undefined>) =>
     api.get<import('@/types/programmes').CsrSpentList>('/spocs/csr-spent', params),
+  /** CASPA 🧭 Assigned Report + the SPOCs behind a number */
+  assignedReport: (params: Record<string, string | number | boolean | undefined>) =>
+    api.get<import('@/types/assignedReport').AssignedReport>('/spocs/assigned-report', params),
+  assignedReportSpocs: (
+    params: Record<string, string | number | boolean | undefined>,
+    clientIds: string[],
+    kind: import('@/types/assignedReport').AssignedKind
+  ) =>
+    http
+      .post<{
+        data: { rows: import('@/types/assignedReport').AssignedSpoc[]; truncated: boolean };
+      }>('/spocs/assigned-report/spocs', { clientIds, kind }, { params })
+      .then(r => r.data.data),
   /** CASPA "📥 Export Summary" */
   exportClientSummary: async (params: Record<string, string | number | boolean | undefined>) => {
     const res = await blobRequest(() =>

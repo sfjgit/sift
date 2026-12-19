@@ -91,6 +91,7 @@ import {
   CsrSpentDialog,
   ProgrammeClientsDialog,
 } from '@/features/programmes/Programmes';
+import { AssignedReportDialog } from '@/features/reports/AssignedReport';
 import { useDebouncedCallback } from 'use-debounce';
 import { coverageApi, spocsApi } from '@/lib/api/endpoints';
 import { useUrlState } from '@/lib/nav/url-state';
@@ -677,6 +678,7 @@ export function CommandView() {
   const [exporting, setExporting] = useState(false);
   const [coverage, setCoverage] = useState(false);
   const [csrList, setCsrList] = useState(false);
+  const [assignedRep, setAssignedRep] = useState(false);
 
   // ── records: CASPA "Summary" — the SAME SPOC slice, grouped by client ──
   const [csort, setCsort] = useState<{ by: ClientSummarySort; dir: 'asc' | 'desc' }>({
@@ -1471,6 +1473,16 @@ export function CommandView() {
                 <Download /> {exporting ? 'Exporting…' : 'Export'}
               </Button>
             )}
+            {(isSuperAdmin || can('clients.assign')) && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setAssignedRep(true)}
+                title="CASPA Assigned Report: Sales Person × Client Category × Developer for these filters"
+              >
+                🧭 Assigned Report
+              </Button>
+            )}
             {can('client_financials.read') && (
               <Button
                 variant="outline"
@@ -1577,6 +1589,19 @@ export function CommandView() {
         <ProgrammeClientsDialog
           canDownload={isSuperAdmin || can('clients.assign')}
           onClose={() => setCoverage(false)}
+        />
+      )}
+      {assignedRep && (
+        <AssignedReportDialog
+          params={(() => {
+            const { page: _p, limit: _l, sortBy: _b, sortDir: _d, ...rest } = spocParams;
+            void _p;
+            void _l;
+            void _b;
+            void _d;
+            return rest;
+          })()}
+          onClose={() => setAssignedRep(false)}
         />
       )}
       {csrList && (

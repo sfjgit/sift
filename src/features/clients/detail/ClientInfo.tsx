@@ -183,6 +183,8 @@ export function ClientInfo({ client }: { client: ClientDetail }) {
   const qc = useQueryClient();
   const [assigning, setAssigning] = useState(false);
   const canEdit = can('clients.update');
+  const sales = client.assignments.filter(a => a.role !== 'DEVELOPER');
+  const devs = client.assignments.filter(a => a.role === 'DEVELOPER');
   const primary = client.locations.find(l => l.isPrimary) ?? client.locations[0];
   const csr = client.csrFinancials?.[0];
   const corp = client.corporateFinancials?.[0];
@@ -595,10 +597,10 @@ export function ClientInfo({ client }: { client: ClientDetail }) {
 
       <Heading>Ownership</Heading>
       <FieldGrid>
-        <FieldRow label="Assigned to">
+        <FieldRow label="Assigned Sales">
           <span className="flex flex-wrap items-center gap-2 py-1">
-            {client.assignments.length ? (
-              client.assignments.map(a => (
+            {sales.length ? (
+              sales.map(a => (
                 <span key={a.user.id} className="inline-flex items-center gap-1">
                   <UserAvatar person={a.user} size="xs" />
                   {fullName(a.user)}
@@ -613,11 +615,26 @@ export function ClientInfo({ client }: { client: ClientDetail }) {
                 onClick={() => setAssigning(true)}
                 className="text-[12.5px] font-medium text-primary hover:underline"
               >
-                {client.assignments.length ? 'Change' : 'Assign'}
+                {sales.length ? 'Change' : 'Assign'}
               </button>
             )}
           </span>
         </FieldRow>
+        {devs.length > 0 && (
+          <FieldRow label="Developer">
+            <span
+              className="flex flex-wrap items-center gap-2 py-1"
+              title="Finds the SPOCs (CASPA assign_to)"
+            >
+              {devs.map(a => (
+                <span key={a.user.id} className="inline-flex items-center gap-1">
+                  <UserAvatar person={a.user} size="xs" />
+                  {fullName(a.user)}
+                </span>
+              ))}
+            </span>
+          </FieldRow>
+        )}
         <Read
           label="Added"
           value={`${fmtDate(client.createdAt)} · ${fullName(client.createdBy)}`}
