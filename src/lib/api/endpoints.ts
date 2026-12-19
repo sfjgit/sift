@@ -368,6 +368,9 @@ export const spocsApi = {
   /** CASPA csrListOverlay: clients behind these SPOCs with their CSR Spent (picked FY, else latest) */
   csrSpent: (params: Record<string, string | number | boolean | undefined>) =>
     api.get<import('@/types/programmes').CsrSpentList>('/spocs/csr-spent', params),
+  /** CASPA SPOC activity pop-up: Comments · Tasks · Sales Status · Emails */
+  activity: (id: string) =>
+    api.get<import('@/types/spocActivity').SpocActivity>(`/spocs/${id}/activity`),
   /** CASPA 🧭 Assigned Report + the SPOCs behind a number */
   assignedReport: (params: Record<string, string | number | boolean | undefined>) =>
     api.get<import('@/types/assignedReport').AssignedReport>('/spocs/assigned-report', params),

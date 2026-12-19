@@ -12,6 +12,7 @@
 // Everything here is already on the roster row — no column costs an extra request.
 
 import Link from 'next/link';
+import { ActivityCell } from '@/features/spocs/SpocActivity';
 import type { ReactNode } from 'react';
 import { LeadBadge } from '@/features/spocs/LeadMark';
 import { fmtDateTime, fmtNumber } from '@/lib/format';
@@ -268,7 +269,8 @@ export const ALL_COLUMNS: SpocColumn[] = [
   },
   {
     key: 'salesStatus', label: 'Sales status', group: 'Sales',
-    cell: s => muted(s.salesStatus?.label ?? null),
+    // opens the status history (CASPA activity pop-up, Sales Status tab)
+    cell: s => (s.salesStatus?.label ? <ActivityCell spocId={s.id} tab="status">{s.salesStatus.label}</ActivityCell> : dash),
   },
   {
     key: 'handler', label: 'SPOC by', group: 'Sales',
@@ -315,17 +317,17 @@ export const ALL_COLUMNS: SpocColumn[] = [
       const c = s.comments;
       if (!c?.count) return dash;
       return (
-        <Link href={`/spocs/${s.id}#activity`} data-no-row-click className="block hover:text-primary" title={c.latest ? `${c.latest.by} · ${fmtDateTime(c.latest.at)}\n${c.latest.text}` : undefined}>
-          <span className="block truncate text-[12px]">{c.latest?.text ?? ''}</span>
+        <ActivityCell spocId={s.id} tab="comment">
+          <span className="block truncate text-[12px]" title={c.latest ? `${c.latest.by} · ${fmtDateTime(c.latest.at)}\n${c.latest.text}` : undefined}>{c.latest?.text ?? ''}</span>
           <span className="text-[11px] text-muted-foreground">{c.count} comment{c.count === 1 ? '' : 's'} ›</span>
-        </Link>
+        </ActivityCell>
       );
     },
   },
   {
     key: 'openTasks', label: 'Open tasks', group: 'Sales',
     className: 'tabular text-right',
-    cell: s => (s.openTasks ? <Link href={`/spocs/${s.id}#activity`} data-no-row-click className="text-primary hover:underline">{s.openTasks} ›</Link> : dash),
+    cell: s => (s.openTasks ? <ActivityCell spocId={s.id} tab="task"><span className="text-primary hover:underline">{s.openTasks} ›</span></ActivityCell> : dash),
   },
   {
     key: 'caspaClientId', label: 'Client ID', group: 'Data quality',
