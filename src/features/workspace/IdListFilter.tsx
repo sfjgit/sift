@@ -23,7 +23,8 @@ const SPOC_HEADERS = ['spocid', 'spoc', 'sid', 'spocids'];
 /** the two id columns of the first sheet; the header is the first non-empty row (as CASPA) */
 async function readIds(file: File): Promise<{ clients: string[]; spocs: string[] }> {
   const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
-  if (ext === 'xls') throw new Error('Old .xls files are not supported — save it as .xlsx or .csv.');
+  if (ext === 'xls')
+    throw new Error('Old .xls files are not supported — save it as .xlsx or .csv.');
   if (!['xlsx', 'csv', 'txt'].includes(ext)) throw new Error('Upload an .xlsx or .csv file.');
   if (file.size > 10 * 1024 * 1024) throw new Error('The file is larger than 10 MB.');
   const XLSX = await import('xlsx');
@@ -33,7 +34,11 @@ async function readIds(file: File): Promise<{ clients: string[]; spocs: string[]
   const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: '', raw: false });
   const start = rows.findIndex(r => r.some(c => String(c ?? '').trim() !== ''));
   if (start < 0) throw new Error('The file is empty.');
-  const head = rows[start]!.map(h => String(h ?? '').toLowerCase().replace(/[^a-z]/g, ''));
+  const head = rows[start]!.map(h =>
+    String(h ?? '')
+      .toLowerCase()
+      .replace(/[^a-z]/g, '')
+  );
   const ci = head.findIndex(h => CLIENT_HEADERS.includes(h));
   const si = head.findIndex(h => SPOC_HEADERS.includes(h));
   if (ci < 0 && si < 0)
@@ -131,7 +136,12 @@ export function IdListFilter({
           >
             {label}
           </span>
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => fileRef.current?.click()}>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() => fileRef.current?.click()}
+          >
             Replace
           </Button>
           <Button size="sm" variant="ghost" onClick={() => onChange('')}>

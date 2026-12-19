@@ -123,6 +123,12 @@ import {
 import { useAuth } from '@/features/auth/AuthProvider';
 import { IdListFilter } from './IdListFilter';
 import {
+  WhatsAppBar,
+  WhatsAppFilterRow,
+  waFilterOn,
+  type WaFilterValue,
+} from './WhatsAppFilter';
+import {
   type BasketRow,
   dropSelection,
   linkWithContext,
@@ -233,6 +239,11 @@ const WS_DEFAULTS = {
   desig: [] as string[],
   // CASPA's uploaded client / SPOC id list (a SpocIdList id)
   idset: '',
+  // CASPA's WhatsApp filter: status / message / sent between (see WhatsAppFilter.tsx)
+  waSt: '',
+  waM: '',
+  waDf: '',
+  waDt: '',
   // '1' once a developer clears the priority-designation default, so a reload keeps it cleared
   desAll: '',
   modFrom: '',
@@ -806,6 +817,10 @@ export function CommandView() {
       prog: prog.length ? prog.join(',') : undefined,
       segment: seg || undefined,
       idset: u.idset || undefined,
+      waSt: u.waSt || undefined,
+      waM: u.waM || undefined,
+      waDf: u.waDf || undefined,
+      waDt: u.waDt || undefined,
       // the panel's fields: arrays go as CSV, blanks are left out entirely
       ...Object.fromEntries(
         Object.entries(filters)
@@ -833,12 +848,21 @@ export function CommandView() {
       prog,
       seg,
       u.idset,
+      u.waSt,
+      u.waM,
+      u.waDf,
+      u.waDt,
       filters,
       page,
       limit,
       sort,
     ]
   );
+  // CASPA's WhatsApp filter: hidden until "💬 WhatsApp filter", open while any of it is set
+  const [waOpen, setWaOpen] = useState(false);
+  const waValue: WaFilterValue = { waSt: u.waSt, waM: u.waM, waDf: u.waDf, waDt: u.waDt };
+  const showWaRow = waOpen || waFilterOn(waValue);
+
   // what the filter panel's facets narrow by: the same slice, without paging or order
   const facetParams = useMemo(() => {
     const rest: Record<string, unknown> = { ...spocParams };
@@ -1369,6 +1393,14 @@ export function CommandView() {
                 onClick={() => pick('wa', 'not')}
                 tone="danger"
               />
+              <Button
+                variant={showWaRow ? 'secondary' : 'ghost'}
+                size="xs"
+                onClick={() => setWaOpen(o => !o)}
+                title="Show / hide the WhatsApp filter: status, message, sent dates"
+              >
+                💬 WhatsApp filter {showWaRow ? '▾' : '▸'}
+              </Button>
             </div>
           }
 
@@ -1456,6 +1488,21 @@ export function CommandView() {
               )}
             </div>
           }
+
+          {/* ── CASPA's WhatsApp filter row, and the summary bar for the SPOCs in view ── */}
+          {(showWaRow || wa === 'sent') && (
+            <div className="flex flex-col gap-2">
+              {showWaRow && <WhatsAppFilterRow value={waValue} onChange={p => setSlice(p)} />}
+              <WhatsAppBar
+                params={facetParams}
+                active={u.waSt}
+                onPick={st => {
+                  setWaOpen(true);
+                  setSlice({ waSt: u.waSt === st ? '' : st });
+                }}
+              />
+            </div>
+          )}
 
           {/* ── headline cards (every number opens those records), then CASPA's breakdown cards ── */}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
