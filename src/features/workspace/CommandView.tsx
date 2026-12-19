@@ -121,6 +121,7 @@ import {
   type FilterValues,
 } from './FilterPanel';
 import { useAuth } from '@/features/auth/AuthProvider';
+import { IdListFilter } from './IdListFilter';
 import {
   type BasketRow,
   dropSelection,
@@ -229,6 +230,8 @@ const WS_DEFAULTS = {
   distance: [] as string[],
   tech: [] as string[],
   desig: [] as string[],
+  // CASPA's uploaded client / SPOC id list (a SpocIdList id)
+  idset: '',
   // '1' once a developer clears the priority-designation default, so a reload keeps it cleared
   desAll: '',
   modFrom: '',
@@ -660,6 +663,8 @@ export function CommandView() {
   const { user } = useAuth();
   const buName = buId ? bus.find(b => b.id === buId)?.name : undefined;
   const prioDefault = user?.caspaUserType === 35 && (!buId || buName === 'CSR');
+  // CASPA: the id upload is for admins and usertype 35 only
+  const canIdList = isSuperAdmin || user?.caspaUserType === 35;
   useEffect(() => {
     if (prioDefault && !u.desig.length && !u.desAll) setU({ desig: [DES_PRIORITY_TOKEN] });
   }, [prioDefault, u.desig.length, u.desAll, setU]);
@@ -740,6 +745,7 @@ export function CommandView() {
       wa: wa || undefined,
       programme: programme || undefined,
       segment: seg || undefined,
+      idset: u.idset || undefined,
       // the panel's fields: arrays go as CSV, blanks are left out entirely
       ...Object.fromEntries(
         Object.entries(filters)
@@ -755,7 +761,23 @@ export function CommandView() {
       sortBy: sort.by,
       sortDir: sort.dir,
     }),
-    [owner, buId, slId, mark, search, chips, worked, wa, programme, seg, filters, page, limit, sort]
+    [
+      owner,
+      buId,
+      slId,
+      mark,
+      search,
+      chips,
+      worked,
+      wa,
+      programme,
+      seg,
+      u.idset,
+      filters,
+      page,
+      limit,
+      sort,
+    ]
   );
   // what the filter panel's facets narrow by: the same slice, without paging or order
   const facetParams = useMemo(() => {
@@ -992,7 +1014,16 @@ export function CommandView() {
             className="h-9 pl-8"
           />
         </div>
-        <FilterPanel value={filters} onChange={setFilters} params={facetParams} />
+        <FilterPanel
+          value={filters}
+          onChange={setFilters}
+          params={facetParams}
+          idList={
+            canIdList ? (
+              <IdListFilter value={u.idset} onChange={idset => setSlice({ idset })} />
+            ) : undefined
+          }
+        />
         <SavedViews current={u} onApply={setU} />
         <Button
           variant={focus ? 'default' : 'outline'}
@@ -1010,10 +1041,11 @@ export function CommandView() {
       </div>
 
       {/* ── what the panel is currently narrowing to, and the way out of it ── */}
-      {activeFilters > 0 && (
+      {(activeFilters > 0 || !!u.idset) && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="text-muted-foreground">
-            {activeFilters} filter{activeFilters === 1 ? '' : 's'} on
+            {activeFilters + (u.idset ? 1 : 0)} filter
+            {activeFilters + (u.idset ? 1 : 0) === 1 ? '' : 's'} on
           </span>
           {FILTER_SUMMARY.map(({ key, label }) => {
             const v = filters[key];
@@ -1036,7 +1068,14 @@ export function CommandView() {
               </button>
             );
           })}
-          <Button variant="ghost" size="sm" onClick={() => setFilters(EMPTY_FILTERS)}>
+          <IdListFilter compact value={u.idset} onChange={idset => setSlice({ idset })} />
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() =>
+              setSlice({ ...EMPTY_FILTERS, idset: '', ...(prioDefault && { desAll: '1' }) })
+            }
+          >
             Clear filters
           </Button>
         </div>

@@ -428,11 +428,14 @@ export function FilterPanel({
   value,
   onChange,
   params,
+  idList,
 }: {
   value: FilterValues;
   onChange: (patch: Partial<FilterValues>) => void;
   /** the workspace's current list params (every filter, tab and chip) — the facets narrow by them */
   params: object;
+  /** CASPA's "Client / SPOC IDs" upload — admins and developers only, so it comes in from outside */
+  idList?: React.ReactNode;
 }) {
   const active = countActive(value);
 
@@ -522,6 +525,7 @@ export function FilterPanel({
             <p className="text-[11px] text-muted-foreground">
               Each list shows what is left under the other filters set, with SPOC counts.
             </p>
+            {idList && group('Client / SPOC IDs', idList)}
             {group(
               'Who owns it · what happened',
               <>

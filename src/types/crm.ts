@@ -1073,6 +1073,15 @@ export interface CorporateFinancialInput {
 }
 
 /** CASPA's `filter_options`: the values the data actually holds, commonest first */
+/** an uploaded client / SPOC id list (CASPA id_upload), kept a day */
+export interface SpocIdListInfo {
+  id: string;
+  name: string;
+  clients: number;
+  spocs: number;
+  expiresAt: string;
+}
+
 export interface FilterOption {
   value: string;
   label: string;

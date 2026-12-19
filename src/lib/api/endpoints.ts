@@ -122,7 +122,7 @@ import type {
   SpocMessage,
   CampaignTemplate,
 } from '@/types/campaigns';
-import type { FilterOption, LeadStage, SpocFilterOptions } from '@/types/crm';
+import type { FilterOption, LeadStage, SpocFilterOptions, SpocIdListInfo } from '@/types/crm';
 import type {
   AppNotification,
   AuthLog,
@@ -329,6 +329,10 @@ export const spocsApi = {
   filterOptions: () => api.get<SpocFilterOptions>('/spocs/filter-options'),
   /** one dropdown's values under every OTHER filter set (CASPA's faceted filter_options) */
   facet: (params: object) => api.get<FilterOption[]>('/spocs/facet', params),
+  /** CASPA's "Client / SPOC IDs" upload filter: save a list, then send ?idset=<id> */
+  createIdList: (body: { name: string; clients: string[]; spocs: string[] }) =>
+    api.post<SpocIdListInfo & { skipped: number }>('/spocs/id-lists', body),
+  idListInfo: (id: string) => api.get<SpocIdListInfo>(`/spocs/id-lists/${id}`),
   /** mark one SPOC's lead stage (MQL / SQL) and/or the call-today flag */
   setLead: (id: string, body: { stage?: LeadStage; callPriority?: boolean }) =>
     api.patch<void>(`/spocs/${id}/lead`, body),
