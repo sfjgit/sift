@@ -129,11 +129,13 @@ type Owner = 'me' | 'team' | 'all';
  * CASPA's segment tabs. '' is All. The rules live on the server
  * (spoc.controller.ts segmentWhere) so the cards and the grid can never disagree about them.
  */
-type Segment = '' | 'it' | 'nonit' | 'impl' | 'donor';
+type Segment = '' | 'it' | 'nonit' | 'itexp' | 'impl' | 'donor';
 const SEGMENTS: { value: Segment; label: string; of: keyof SpocFilterOptions['segments'] }[] = [
   { value: '', label: 'All', of: 'all' },
   { value: 'it', label: 'IT', of: 'it' },
   { value: 'nonit', label: 'Non-IT', of: 'nonit' },
+  // CASPA: clients with IT Expenses (tbl_csr.it_expenses) — admins only
+  { value: 'itexp', label: 'IT-Expenses', of: 'itexp' },
   { value: 'impl', label: 'Implementor', of: 'impl' },
   { value: 'donor', label: 'Donor', of: 'donor' },
 ];
@@ -957,7 +959,7 @@ export function CommandView() {
       {
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Segment">
-            {SEGMENTS.map(t => {
+            {SEGMENTS.filter(t => t.value !== 'itexp' || isSuperAdmin).map(t => {
               const n = scope.data?.segments[t.of];
               // a tab with nothing behind it is shown, not hidden: people ask where it went.
               // CASPA does the same with its IMPL_AVAILABLE / ITEXP_AVAILABLE flags.

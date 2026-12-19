@@ -1089,5 +1089,5 @@ export interface SpocFilterOptions {
   /** CASPA's TOTAL: everything in your scope, before any filter */
   total: number;
   /** how big each segment tab is — a tab that would open empty says so before it is clicked */
-  segments: { all: number; it: number; nonit: number; impl: number; donor: number };
+  segments: { all: number; it: number; nonit: number; itexp: number; impl: number; donor: number };
 }
