@@ -16,6 +16,7 @@ import { Pill } from '@/components/common/badges';
 import { MessageLogDialog } from '@/features/campaigns/MessageLog';
 import { spocsApi } from '@/lib/api/endpoints';
 import { fmtDateTime, fmtNumber } from '@/lib/format';
+import { CampaignLink } from '@/features/campaigns/CampaignDetail';
 
 type View = 'campaigns' | 'spocs';
 type Channel = 'ALL' | 'EMAIL' | 'WHATSAPP';
@@ -79,7 +80,7 @@ export function ClientCampaigns({ clientId }: { clientId: string }) {
               {camps.map(c => (
                 <tr key={c.id}>
                   <td className="max-w-64 truncate" title={c.name}>
-                    <Link href={`/campaigns/${c.id}`} className="hover:underline">{c.name}</Link>
+                    <CampaignLink id={c.id} name={c.name} />
                   </td>
                   <td><Pill tone={c.channel === 'WHATSAPP' ? 'success' : 'info'}>{c.channel === 'WHATSAPP' ? 'WhatsApp' : 'Email'}</Pill></td>
                   <td className="text-right tabular-nums">{fmtNumber(c.spocs)}</td>

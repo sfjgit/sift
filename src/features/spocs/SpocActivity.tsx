@@ -26,6 +26,7 @@ import { MessageLogDialog } from '@/features/campaigns/MessageLog';
 import { spocsApi } from '@/lib/api/endpoints';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import type { ActivityTab, SpocActivity } from '@/types/spocActivity';
+import { CampaignLink } from '@/features/campaigns/CampaignDetail';
 
 const LABEL: Record<ActivityTab, string> = {
   comment: 'Comments',
@@ -236,7 +237,10 @@ export function SpocActivityDialog({
                         <tr key={c.id}>
                           <td className="text-muted-foreground">{d.emails.marks.length + i + 1}</td>
                           <td className="max-w-80 truncate" title={c.campaign.name}>
-                            Campaign · {c.campaign.name}
+                            <CampaignLink
+                              id={c.campaign.id}
+                              name={`Campaign · ${c.campaign.name}`}
+                            />
                           </td>
                           <td>
                             {c.repliedAt ? (

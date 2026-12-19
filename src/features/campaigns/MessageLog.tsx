@@ -39,6 +39,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { fmtDateTime } from '@/lib/format';
 import type { RecipientStatus, SpocMessage } from '@/types/campaigns';
+import { CampaignLink } from '@/features/campaigns/CampaignDetail';
 
 const TONE: Record<RecipientStatus, Tone> = {
   PENDING: 'neutral',
@@ -341,7 +342,7 @@ export function MessageLogDialog({
                           {m.sentAt ? fmtDateTime(m.sentAt) : '—'}
                         </td>
                         <td className="max-w-56 truncate" title={m.campaign.name}>
-                          {m.campaign.name}
+                          <CampaignLink id={m.campaign.id} name={m.campaign.name} />
                         </td>
                         {tab === 'EMAIL' && (
                           <td className="whitespace-nowrap">{STAGE_LABEL[m.stage] ?? m.stage}</td>
