@@ -54,6 +54,13 @@ test('💬 WhatsApp tabs: status, create, approvals, history', async ({ page }) 
   await page.getByRole('button', { name: '✓ Use for campaign' }).first().click();
   await expect(page.getByRole('button', { name: '👁 Preview message' })).toBeEnabled();
 
+  // G5 WhatsApp Report: the cards, the Replied card filters the list
+  await page.getByRole('button', { name: 'WhatsApp Report' }).click();
+  await expect(page.getByText(/^Messages \(\d/)).toBeVisible({ timeout: 60_000 });
+  await page.getByRole('button', { name: /^Replied\s*[\d,]/ }).click();
+  await expect(page.getByText('No WhatsApp messages match these filters')).toBeHidden();
+  await page.screenshot({ path: `${SHOTS}/g5-report.png` });
+
   // G4 WhatsApp Approvals and G6 📜 History
   await page.getByRole('button', { name: /✅ WhatsApp Approvals/ }).click();
   await expect(page.getByText(/WhatsApp campaign\(s\)/)).toBeVisible({ timeout: 30_000 });

@@ -5,6 +5,7 @@
 //   WhatsApp Status (G1)      WhatsAppHub.tsx — Contact Stages, coverage, "Create a campaign for these"
 //   WA Create Campaign (G2)   WaCreate.tsx — schedule for 2-level approval, or ▶ Send Now (queued at once)
 //   WA Templates (G3)         WaTemplates.tsx — the approved messages as the phone shows them, ✓ Use for campaign
+//   WhatsApp Report (G5)      WaReport.tsx — every message and its result, filters, cards, reply, 📥 Excel
 //   WhatsApp Approvals (G4)   WaApprovals.tsx — Waiting for me / I created / All, tick + comment, count on the tab
 //   📜 My WhatsApp campaigns (G6) — WaApprovals.tsx WaMyCampaignsDialog
 // sift never sends: WhatsApp messages are queued for n8n.
@@ -16,10 +17,11 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { WaApprovalsPane, WaMyCampaignsDialog, useWaApprCount } from './WaApprovals';
 import { WaCreatePane } from './WaCreate';
+import { WaReportPane } from './WaReport';
 import { WaTemplatesPane } from './WaTemplates';
 import { WaStatusPane, type WaStage } from './WhatsAppHub';
 
-type WaTab = 'status' | 'create' | 'templates' | 'approvals';
+type WaTab = 'status' | 'create' | 'templates' | 'report' | 'approvals';
 const WA_TABS: [WaTab, string, string][] = [
   [
     'status',
@@ -37,6 +39,11 @@ const WA_TABS: [WaTab, string, string][] = [
     'The WhatsApp messages approved for this list, as they arrive on the phone',
   ],
   [
+    'report',
+    'WhatsApp Report',
+    'Every WhatsApp message and what happened to it: delivered, read, replied, not delivered',
+  ],
+  [
     'approvals',
     '✅ WhatsApp Approvals',
     'Scheduled WhatsApp campaigns waiting for your approval, the ones you created, and all',
@@ -46,6 +53,7 @@ const WA_TABS: [WaTab, string, string][] = [
 export function WhatsAppPane({ params }: { params: Record<string, unknown> }) {
   const [tab, setTab] = useState<WaTab>('status');
   const [hist, setHist] = useState(false);
+  const [repMsg, setRepMsg] = useState('');
   const count = useWaApprCount();
   const [preset, setPreset] = useState<{
     stage: WaStage | 'all';
@@ -62,7 +70,7 @@ export function WhatsAppPane({ params }: { params: Record<string, unknown> }) {
             size="sm"
             variant={tab === t ? 'secondary' : 'ghost'}
             title={hint}
-            onClick={() => setTab(t)}
+            onClick={() => (setTab(t), t === 'report' && setRepMsg(''))}
           >
             {l}
             {t === 'approvals' && !!count.data?.mine && (
@@ -108,8 +116,13 @@ export function WhatsAppPane({ params }: { params: Record<string, unknown> }) {
             setPreset(p => ({ ...p, msgId }));
             setTab('create');
           }}
+          onReport={msg => {
+            setRepMsg(msg);
+            setTab('report');
+          }}
         />
       )}
+      {tab === 'report' && <WaReportPane key={repMsg} params={params} initial={{ msg: repMsg }} />}
       {tab === 'approvals' && <WaApprovalsPane />}
       {hist && <WaMyCampaignsDialog onClose={() => setHist(false)} />}
     </div>

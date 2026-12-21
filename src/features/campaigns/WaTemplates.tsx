@@ -4,7 +4,7 @@
 // G3 — CASPA's WA Templates tab (view_spoc_csr_dashboard.php #wxCampPaneTemplates, ctOpen / ctRender): the WhatsApp
 // messages the admin switched on for this list (approved by WhatsApp, with sends left), each drawn as it arrives on
 // the phone, how often it was already sent, search + category, ↻ Refresh, and "✓ Use for campaign" (→ WA Create
-// Campaign with that message chosen). New messages are added in the WhatsApp admin screen.
+// Campaign with that message chosen), 📊 Report (G5, the WhatsApp Report for that message). New messages are added in the WhatsApp admin screen.
 
 'use client';
 
@@ -16,7 +16,14 @@ import { waCampaignsApi, whatsappApi } from '@/lib/api/endpoints';
 import { fmtDate, fmtNumber } from '@/lib/format';
 import { WaPhone } from './WaCreate';
 
-export function WaTemplatesPane({ onUse }: { onUse: (msgId: string) => void }) {
+export function WaTemplatesPane({
+  onUse,
+  onReport,
+}: {
+  onUse: (msgId: string) => void;
+  /** G5: the WhatsApp Report for this message */
+  onReport?: (msgName: string) => void;
+}) {
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
   const msgs = useQuery({ queryKey: ['whatsapp', 'messages'], queryFn: whatsappApi.messages });
@@ -107,9 +114,16 @@ export function WaTemplatesPane({ onUse }: { onUse: (msgId: string) => void }) {
                 </div>
                 <WaPhone m={m} />
                 {m.summary && <p className="text-[11px] text-muted-foreground">{m.summary}</p>}
-                <Button size="sm" className="mt-auto" onClick={() => onUse(m.id)}>
-                  ✓ Use for campaign
-                </Button>
+                <div className="mt-auto flex gap-1">
+                  <Button size="sm" className="flex-1" onClick={() => onUse(m.id)}>
+                    ✓ Use for campaign
+                  </Button>
+                  {u && onReport && (
+                    <Button size="sm" variant="outline" onClick={() => onReport(m.name)}>
+                      📊 Report
+                    </Button>
+                  )}
+                </div>
               </div>
             );
           })}
