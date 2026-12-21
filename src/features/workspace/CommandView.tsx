@@ -123,6 +123,7 @@ import {
 import { useAuth } from '@/features/auth/AuthProvider';
 import { IdListFilter } from './IdListFilter';
 import { MailStatusDialog, mailStageLabel } from '@/features/campaigns/MailStatus';
+import { CreateAssignDialog } from '@/features/campaigns/CreateAssign';
 import { CampaignHistoryDialog } from '@/features/campaigns/CampaignHistory';
 import { SenderReportDialog } from '@/features/campaigns/SenderReport';
 import { SavedTemplatesDialog } from '@/features/campaigns/SavedTemplates';
@@ -886,6 +887,8 @@ export function CommandView() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [senderOpen, setSenderOpen] = useState(false);
   const [savedTplOpen, setSavedTplOpen] = useState(false);
+  // E4 Create & Assign: open on its own, or with the SPOCs ticked in Saved Templates
+  const [createOpen, setCreateOpen] = useState<{ spocIds: string[]; category: string } | true | null>(null);
   // CASPA warms the SPOC Activity figures in the background when the dashboard opens, so the
   // 📋 SPOC Activity page then loads from its 15-minute cache
   useEffect(() => {
@@ -1730,6 +1733,14 @@ export function CommandView() {
             <Button
               variant="outline"
               size="sm"
+              onClick={() => setCreateOpen(true)}
+              title="CASPA Create Campaign: tick SPOCs (or Auto 25 / 50), pick date and mails, assign to your sender mailboxes and send for approval"
+            >
+              ➕ Create Campaign
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
               onClick={() => setHistoryOpen(true)}
               title="CASPA Campaign History: every email campaign with its clients, SPOCs, mails sent and pending"
             >
@@ -1892,7 +1903,21 @@ export function CommandView() {
       {historyOpen && <CampaignHistoryDialog onClose={() => setHistoryOpen(false)} />}
       {senderOpen && <SenderReportDialog params={facetParams} onClose={() => setSenderOpen(false)} />}
       {savedTplOpen && (
-        <SavedTemplatesDialog params={facetParams} onClose={() => setSavedTplOpen(false)} />
+        <SavedTemplatesDialog
+          params={facetParams}
+          onClose={() => setSavedTplOpen(false)}
+          onUse={(spocIds, category) => {
+            setSavedTplOpen(false);
+            setCreateOpen({ spocIds, category });
+          }}
+        />
+      )}
+      {createOpen && (
+        <CreateAssignDialog
+          params={facetParams}
+          preset={createOpen === true ? undefined : createOpen}
+          onClose={() => setCreateOpen(null)}
+        />
       )}
       {mailStatusOpen && (
         <MailStatusDialog

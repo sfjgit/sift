@@ -1368,6 +1368,23 @@ type ApprovalDecision = {
   restoreIds?: string[];
   restoreNote?: string;
 };
+/** E4 Create & Assign Campaign: meta, per-SPOC checks, create; and the holiday list */
+export const campaignAssignApi = {
+  meta: (params: { category: string; date?: string; templateType?: string }) =>
+    api.get<import('@/types/campaignAssign').AssignMeta>('/campaign-assign/meta', params),
+  template: (id: string) =>
+    api.get<{ id: string; name: string; messages: { stage: string; subject: string | null; body: string }[] }>(
+      `/campaign-assign/template/${id}`
+    ),
+  check: (body: { spocIds: string[]; date: string; category: string; resend?: boolean; mode?: string }) =>
+    api.post<import('@/types/campaignAssign').AssignCheck>('/campaign-assign/check', body),
+  create: (body: import('@/types/campaignAssign').AssignBody) =>
+    api.post<import('@/types/campaignAssign').AssignResult>('/campaign-assign', body),
+  holidays: () => api.get<{ id: string; date: string; name: string | null }[]>('/campaign-assign/holidays'),
+  addHoliday: (body: { date: string; name?: string }) => api.post<unknown>('/campaign-assign/holidays', body),
+  deleteHoliday: (id: string) => api.delete<unknown>(`/campaign-assign/holidays/${id}`),
+};
+
 export const campaignApprovalsApi = {
   list: (params: Record<string, unknown>) =>
     api.get<import('@/types/campaignApprovals').ApprovalList>('/campaign-approvals', params),

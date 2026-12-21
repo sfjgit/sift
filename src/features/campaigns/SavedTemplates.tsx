@@ -123,10 +123,13 @@ function SavedTemplateView({ id, onClose }: { id: string; onClose: () => void })
 export function SavedTemplatesDialog({
   params,
   onClose,
+  onUse,
 }: {
   /** the workspace's list params (every filter) */
   params: object;
   onClose: () => void;
+  /** CASPA "Use selected for assigning": open Create & Assign with these SPOCs (personalised, one category) */
+  onUse?: (spocIds: string[], category: string) => void;
 }) {
   const qc = useQueryClient();
   const [useFilters, setUseFilters] = useState(true);
@@ -353,8 +356,17 @@ export function SavedTemplatesDialog({
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <Button
               size="sm"
-              disabled
-              title="Assigning saved mails to a campaign arrives with E4 Create & Assign Campaign"
+              disabled={!onUse || !sel.size}
+              title="Create & Assign a campaign from the ticked SPOCs, with their saved personalised mails"
+              onClick={() => {
+                const picked = all.filter(r => sel.has(r.id));
+                const cats = [...new Set(picked.map(r => r.category))];
+                if (cats.length > 1) {
+                  toast.error(`Tick templates of one category only (you have ${cats.join(', ')})`);
+                  return;
+                }
+                onUse?.([...new Set(picked.map(r => r.spocId))], cats[0] ?? 'CSR');
+              }}
             >
               ✓ Use selected for assigning
             </Button>
