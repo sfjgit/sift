@@ -35,6 +35,7 @@ import { GenerateDialog } from './PersonalMails';
 import { SenderMailboxesDialog } from './SenderMailboxes';
 import { STAGE_LABEL, TemplatePreviewDialog, type PreviewStage } from './TemplatePreview';
 import { PaneShell } from './PaneShell';
+import { desigLine, desigScore, type DesigLine } from './desigPriority';
 
 const MAX_SEL = 50; // CASPA ccCapSel: one campaign takes at most 50 SPOCs
 const PAGES = 5; // rows loaded for the pane (100 a page) — Auto picks from these
@@ -73,32 +74,10 @@ export function categoryRank(label?: string | null) {
   const t = tiers.findIndex(ws => ws.some(w => l.startsWith(w)));
   return t < 0 ? 50 : t;
 }
-/** CASPA ccDesigRank (16 Nov 2026): bigger = picked first */
-export function desigRank(d?: string | null) {
-  const t = String(d ?? '').toLowerCase();
-  const topic = /\bcsr\b|corporate social|social responsib|sustainab|\besg\b|\behs\b/.test(t)
-    ? 50
-    : 0;
-  if (
-    /chief [a-z&,\s]*officer|\bc[a-z]o\b|executive director|whole[- ]time director|committee (chair|member)|chairman|chairperson/.test(
-      t
-    )
-  )
-    return 200 + topic;
-  if (
-    /deputy general manager|assistant general manager|\bdgm\b|\bagm\b|chief manager|deputy head|senior manager|sr\.? manager|program(me)? manager|project manager|\blead\b/.test(
-      t
-    )
-  )
-    return 300 + topic;
-  if (/vice[- ]president|\bvp\b|\bsvp\b|\bavp\b|\bevp\b/.test(t)) return 100 + topic;
-  if (/\bhead\b|\bdirector\b|general manager|\bgm\b/.test(t)) return 400 + topic;
-  if (/manager/.test(t)) return 30;
-  if (/executive|officer|coordinator|analyst|associate/.test(t)) return 10;
-  return 0;
-}
+/** CASPA ccDesigRank (CSR, 16 Nov 2026): bigger = picked first. Per service line: desigScore (SL12). */
+export const desigRank = (d?: string | null) => desigScore('CSR', d);
 /** CASPA ccSmartPick: clients ranked (category, CSR spend, name); round by round one SPOC per client */
-function smartPick(rows: Spoc[], n: number) {
+function smartPick(rows: Spoc[], n: number, line: DesigLine = 'CSR') {
   const clients = new Map<
     string,
     { name: string; rank: number; csr: number; spocs: { id: string; d: number }[] }
@@ -112,7 +91,7 @@ function smartPick(rows: Spoc[], n: number) {
         csr: Number(r.client.csr?.latestSpentRs ?? 0),
         spocs: [],
       });
-    clients.get(k)!.spocs.push({ id: r.id, d: desigRank(r.designation) });
+    clients.get(k)!.spocs.push({ id: r.id, d: desigScore(line, r.designation) });
   }
   const list = [...clients.values()].sort(
     (a, b) => a.rank - b.rank || b.csr - a.csr || a.name.localeCompare(b.name)
@@ -368,7 +347,8 @@ export function CreateAssignDialog({
     });
   const autoPick = (n: number) => {
     const free = rows.filter(r => !blocks[r.id]);
-    const ids = smartPick(free, Math.min(n, MAX_SEL));
+    // SL12: the campaign's service line decides whose titles come first (KaaS: L&D / tech, TaaS: talent)
+    const ids = smartPick(free, Math.min(n, MAX_SEL), desigLine(category));
     setSel(new Set(ids));
     setNote(
       `Auto ${n}: ${ids.length} SPOCs from ${new Set(free.filter(r => ids.includes(r.id)).map(r => r.client.id)).size} clients (Giga → Small, highest designation first)`

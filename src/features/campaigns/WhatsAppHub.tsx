@@ -78,6 +78,8 @@ export interface WaSpocRow {
   meetEv: string | null;
   /** SL13 — false: office / company / shared number on a KaaS / TaaS / OEM SPOC, WhatsApp refuses it */
   personal?: boolean;
+  /** the SPOC's service-line code (SL12 ranking) */
+  sl?: string | null;
 }
 interface WaClientRow {
   cid: string;

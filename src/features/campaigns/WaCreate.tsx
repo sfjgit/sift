@@ -29,6 +29,7 @@ import { waCampaignsApi, whatsappApi } from '@/lib/api/endpoints';
 import { fmtDate, fmtDateTime, fmtNumber } from '@/lib/format';
 import type { WaMessage } from '@/types/whatsapp';
 import { categoryRank, desigRank } from './CreateAssign';
+import { desigLine, desigScore } from './desigPriority';
 import { MessageLogDialog } from './MessageLog';
 import { useWaRulesMine } from './WaRules';
 import {
@@ -113,7 +114,11 @@ function autoPick(allRows: WaSpocRow[], shared: Map<string, number>, n: number |
         rank: categoryRank(r.category),
         spocs: [],
       });
-    clients.get(k)!.spocs.push({ id: r.id, mob: r.mobile, d: desigRank(r.designation) });
+    clients.get(k)!.spocs.push({
+      id: r.id,
+      mob: r.mobile,
+      d: desigScore(desigLine(r.sl), r.designation), // SL12: by the SPOC's own service line
+    });
   }
   const list = [...clients.values()].sort(
     (a, b) => a.rank - b.rank || b.spocs.length - a.spocs.length || a.name.localeCompare(b.name)

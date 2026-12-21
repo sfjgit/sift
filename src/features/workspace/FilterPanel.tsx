@@ -24,6 +24,11 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { useLookups, useMasters } from '@/hooks/queries';
+import {
+  desigLine,
+  isPriorityDesignation,
+  type DesigLine,
+} from '@/features/campaigns/desigPriority';
 import { spocsApi, usersApi } from '@/lib/api/endpoints';
 import { fmtNumber, fullName } from '@/lib/format';
 import { CALL_STATUS_LABEL } from '@/types/callPriority';
@@ -43,11 +48,8 @@ export interface Choice {
  * filtering; these only put the ★ beside the designations it covers.
  */
 export const DES_PRIORITY_TOKEN = '__priority__';
-const DES_PRIORITY_LABEL = '★ Priority designations (P1–P4)';
-const DES_TOPIC = /(^|[^a-z])(csr|esg|ehs)([^a-z]|$)|sustainab|social responsib/i;
-const DES_LEVEL =
-  /(^|[^a-z])(head|director|general manager|gm|dgm|agm|lead|senior manager|sr[.]? ?manager|chief|cso|program manager|programme manager|vice[ -]?president|vp|svp|avp|dvp|committee|chairman|chairperson)([^a-z]|$)/i;
-const isPriorityDesignation = (d: string) => DES_TOPIC.test(d) && DES_LEVEL.test(d);
+const DES_PRIORITY_LABEL = '★ Priority designations';
+// SL12: the ★ rule follows the one service line the roster is filtered to (KaaS / OEM, TaaS), else CSR's
 
 /** the slice of the workspace URL state this panel owns */
 export interface FilterValues {
@@ -437,6 +439,11 @@ export function FilterPanel({
   /** CASPA's "Client / SPOC IDs" upload — admins and developers only, so it comes in from outside */
   idList?: React.ReactNode;
 }) {
+  const slMasters = useMasters('service-lines').data;
+  const slParam = (params as { serviceLineId?: string | string[] }).serviceLineId;
+  const slIds = Array.isArray(slParam) ? slParam : slParam ? String(slParam).split(',') : [];
+  const slOne = slIds.length === 1 ? slMasters?.find(m => m.id === slIds[0]) : undefined;
+  const desLine = desigLine(slOne ? (slOne.code ?? slOne.name) : null);
   const active = countActive(value);
 
   // look-ups name the ids the facets return. Called one by one on purpose: a helper that wraps a
@@ -644,7 +651,7 @@ export function FilterPanel({
                   onChange={v => onChange({ desig: v })}
                   commaSafe
                   extra={DES_PRIORITY_EXTRA}
-                  decorate={starPriority}
+                  decorate={starPriority(desLine)}
                 />
                 <TextFilter
                   label="Designation contains"
@@ -684,8 +691,12 @@ export function FilterPanel({
 
 /** the priority choice is named even before the list is first fetched */
 const DES_PRIORITY_EXTRA: Choice[] = [{ value: DES_PRIORITY_TOKEN, label: DES_PRIORITY_LABEL }];
-const starPriority = (c: Choice): Choice =>
-  c.value !== DES_PRIORITY_TOKEN && isPriorityDesignation(c.label) ? { ...c, star: true } : c;
+const starPriority =
+  (line: DesigLine) =>
+  (c: Choice): Choice =>
+    c.value !== DES_PRIORITY_TOKEN && isPriorityDesignation(line, c.label)
+      ? { ...c, star: true }
+      : c;
 
 const CALL_CHOICES: Choice[] = [
   { value: 'NONE', label: 'Never called' },
