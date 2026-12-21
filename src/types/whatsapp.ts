@@ -154,3 +154,19 @@ export interface Waem {
   isApprover: boolean;
   approvers: string[];
 }
+
+/** G10 — GET /wa-campaigns/botroom: the personal Bot Room */
+export type WaBotState = 'working' | 'waiting' | 'idle' | 'alarm' | 'off';
+export interface WaBotRoom {
+  counters: {
+    sentToday: number;
+    deliveredToday: number;
+    readToday: number;
+    repliedToday: number;
+    failedToday: number;
+    campWaiting: number;
+  };
+  week: Record<string, number>;
+  bots: Record<string, { state: WaBotState; metric: string; last: string; say: string }>;
+  feed: { at: string; bot: string; icon: string; text: string; status: 'ok' | 'wait' | 'bad' }[];
+}

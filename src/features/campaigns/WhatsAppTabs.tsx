@@ -8,6 +8,7 @@
 //   WA Templates (G3)         WaTemplates.tsx — the approved messages as the phone shows them, ✓ Use for campaign
 //   WhatsApp Report (G5)      WaReport.tsx — every message and its result, filters, cards, reply, 📥 Excel
 //   📧 Email → WhatsApp (G9)  WaEmailReport.tsx — WhatsApp campaigns made from e-mail campaigns, approval + results
+//   🤖 Bot Room (G10)          WaBotRoom.tsx — the robots tell what they did with YOUR WhatsApp work
 //   WhatsApp Approvals (G4)   WaApprovals.tsx — Waiting for me / I created / All, tick + comment, count on the tab
 //   📜 My WhatsApp campaigns (G6) — WaApprovals.tsx WaMyCampaignsDialog
 // sift never sends: WhatsApp messages are queued for n8n.
@@ -17,6 +18,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
+import { WaBotRoomPane } from './WaBotRoom';
 import { WaApprovalsPane, WaMyCampaignsDialog, useWaApprCount } from './WaApprovals';
 import { WaCreatePane } from './WaCreate';
 import { WaEmailReportPane } from './WaEmailReport';
@@ -24,7 +26,15 @@ import { WaReportPane } from './WaReport';
 import { WaTemplatesPane } from './WaTemplates';
 import { WaStatusPane, type WaStage } from './WhatsAppHub';
 
-type WaTab = 'status' | 'meet' | 'create' | 'templates' | 'report' | 'waem' | 'approvals';
+type WaTab =
+  | 'status'
+  | 'meet'
+  | 'create'
+  | 'templates'
+  | 'report'
+  | 'waem'
+  | 'botroom'
+  | 'approvals';
 const WA_TABS: [WaTab, string, string][] = [
   [
     'status',
@@ -52,6 +62,7 @@ const WA_TABS: [WaTab, string, string][] = [
     '📧 Email → WhatsApp',
     'WhatsApp campaigns made from e-mail campaigns: their approval and results',
   ],
+  ['botroom', '🤖 Bot Room', 'The WhatsApp bots — what they did with your messages'],
   [
     'approvals',
     '✅ WhatsApp Approvals',
@@ -135,6 +146,7 @@ export function WhatsAppPane({ params }: { params: Record<string, unknown> }) {
       )}
       {tab === 'report' && <WaReportPane key={repMsg} params={params} initial={{ msg: repMsg }} />}
       {tab === 'waem' && <WaEmailReportPane />}
+      {tab === 'botroom' && <WaBotRoomPane />}
       {tab === 'approvals' && <WaApprovalsPane />}
       {hist && <WaMyCampaignsDialog onClose={() => setHist(false)} />}
     </div>
