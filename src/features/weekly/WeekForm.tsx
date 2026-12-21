@@ -106,6 +106,7 @@ function buildSplit(split: Split): ServiceLineData | null {
 export function WeekForm({
   businessUnitId,
   businessUnitName,
+  serviceLineId = null,
   year,
   month,
   week,
@@ -115,7 +116,10 @@ export function WeekForm({
   onSaved,
 }: {
   businessUnitId: string;
+  /** the card's title, e.g. "B2B · CSR" or "B2I" */
   businessUnitName: string;
+  /** set for B2B's per-service-line cards; then there is no service-line split inside the card */
+  serviceLineId?: string | null;
   year: number;
   month: number;
   week: number;
@@ -131,7 +135,7 @@ export function WeekForm({
     setF(existing ? fromReview(existing) : blank());
     setSplit(splitFromReview(existing));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [existing?.id, businessUnitId, week, year]);
+  }, [existing?.id, businessUnitId, serviceLineId, week, year]);
 
   const save = useAction((body: WeeklyReviewInput) => weeklyReviewApi.save(body), {
     success: 'Saved',
@@ -142,6 +146,7 @@ export function WeekForm({
   const submit = (status: 'DRAFT' | 'SUBMITTED') => {
     const body = {
       businessUnitId,
+      serviceLineId,
       year,
       month,
       week,
@@ -200,8 +205,8 @@ export function WeekForm({
       </div>
 
       {/* optional: split this week's numbers across service lines (CASPA service_line_data).
-          Collapsed by default so the card stays compact. */}
-      {serviceLines.length > 0 && (
+          Collapsed by default so the card stays compact. A B2B card is already one service line: no split. */}
+      {serviceLines.length > 0 && !serviceLineId && (
         <div className="mt-3 border-t pt-2">
           <button
             type="button"
@@ -212,9 +217,7 @@ export function WeekForm({
             <span>
               Split this week by service line
               {splitCount > 0 && (
-                <span className="ml-1.5 text-xs font-normal text-success">
-                  {splitCount} filled
-                </span>
+                <span className="ml-1.5 text-xs font-normal text-success">{splitCount} filled</span>
               )}
             </span>
             <ChevronDown
@@ -229,7 +232,10 @@ export function WeekForm({
                   <tr className="border-b text-[11px] text-muted-foreground">
                     <th className="py-1 pr-2 text-left font-medium">Service line</th>
                     {METRICS.map(m => (
-                      <th key={m.key} className="px-1 py-1 text-right font-medium whitespace-nowrap">
+                      <th
+                        key={m.key}
+                        className="px-1 py-1 text-right font-medium whitespace-nowrap"
+                      >
                         {m.short}
                       </th>
                     ))}
@@ -268,9 +274,13 @@ export function WeekForm({
         </div>
       )}
 
-      <Field label="Remarks" htmlFor={`rem-${businessUnitId}`} className="mt-3">
+      <Field
+        label="Remarks"
+        htmlFor={`rem-${businessUnitId}-${serviceLineId ?? ''}`}
+        className="mt-3"
+      >
         <Textarea
-          id={`rem-${businessUnitId}`}
+          id={`rem-${businessUnitId}-${serviceLineId ?? ''}`}
           rows={2}
           value={f.remarks}
           disabled={readOnly}

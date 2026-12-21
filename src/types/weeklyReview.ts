@@ -26,6 +26,9 @@ export interface WeeklyReview {
   status: 'DRAFT' | 'SUBMITTED';
   updatedAt: string;
   businessUnit: NamedRef & { code: string | null };
+  /** B2B is reviewed per service line (CSR / KaaS / TaaS); B2I / B2G have none */
+  serviceLineId: string | null;
+  serviceLine: (NamedRef & { code: string | null }) | null;
   user: Person;
   // this week
   virtualMeetings: number;
@@ -135,6 +138,7 @@ export type ServiceLineData = Record<string, ServiceLineSplitRow>;
 
 export interface WeeklyReviewInput {
   businessUnitId: string;
+  serviceLineId?: string | null;
   year: number;
   month: number;
   week: number;

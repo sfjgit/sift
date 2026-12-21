@@ -130,7 +130,8 @@ const CHIP: Record<string, string> = {
   negative: 'bg-red-50 text-red-700',
   other: 'bg-blue-50 text-blue-700',
 };
-const LINES = ['CSR', 'KaaS', 'TaaS', 'B2I', 'B2G', 'OEM'];
+// the SPOC's service line (what we sell). B2I / B2G are business units, not lines — CASPA mixed them in these tabs
+const LINES = ['CSR', 'KaaS', 'TaaS', 'OEM'];
 const LINE_DOT: Record<string, string> = {
   CSR: '#0b5ed7',
   KaaS: '#6f42c1',

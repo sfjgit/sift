@@ -25,7 +25,8 @@ import { toApiError } from '@/lib/api/client';
 import { fmtNumber } from '@/lib/format';
 import type { SenderMailbox } from '@/types/campaignAssign';
 
-const BUS = ['CSR', 'B2G', 'B2I'];
+// BU = customer type (B2B / B2G / B2I); CSR / KaaS / TaaS are service lines
+const BUS = ['B2B', 'B2G', 'B2I'];
 const LINES = ['CSR', 'KaaS', 'TaaS'];
 const TYPES = ['generic', 'personal', 'both'];
 
@@ -70,7 +71,7 @@ export function SenderMailboxesDialog({ onClose }: { onClose: () => void }) {
   const [add, setAdd] = useState({
     email: '',
     ownerId: '' as string,
-    businessUnit: 'CSR',
+    businessUnit: 'B2B',
     serviceLine: 'CSR',
     templateType: 'generic',
   });
@@ -146,7 +147,7 @@ export function SenderMailboxesDialog({ onClose }: { onClose: () => void }) {
             label="Business unit"
             value={add.businessUnit}
             options={BUS}
-            onChange={v => setAdd(a => ({ ...a, businessUnit: v ?? 'CSR' }))}
+            onChange={v => setAdd(a => ({ ...a, businessUnit: v ?? 'B2B' }))}
           />
           <Sel
             label="Service line"

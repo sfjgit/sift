@@ -86,10 +86,25 @@ function WeeklyReviewPage() {
   }, [periodsQ.data, now.year]);
 
   const bus = useMasters('business-units').data ?? [];
-  const serviceLines = (useMasters('service-lines', { activeOnly: true }).data ?? []).map(s => ({
-    id: s.id,
-    name: s.name,
-  }));
+  // OEM is KaaS family and is reviewed inside the KaaS card (CASPA's "KaaS & OEM" target)
+  const serviceLines = (useMasters('service-lines', { activeOnly: true }).data ?? [])
+    .filter(s => (s.code ?? s.name).toUpperCase() !== 'OEM')
+    .map(s => ({ id: s.id, name: s.name }));
+
+  // the review cards: B2B is reviewed per service line (CASPA's CSR / KaaS / TaaS review days); B2I and B2G once.
+  // BU = B2B / B2I / B2G (customer type), service line = what we sell — never mixed.
+  const streams = bus
+    .filter(b => b.isActive)
+    .flatMap(b =>
+      (b.code ?? b.name).toUpperCase() === 'B2B' && serviceLines.length
+        ? serviceLines.map(sl => ({
+            key: `${b.id}:${sl.id}`,
+            buId: b.id,
+            slId: sl.id as string | null,
+            name: `${b.name} · ${sl.name}`,
+          }))
+        : [{ key: b.id, buId: b.id, slId: null as string | null, name: b.name }]
+    );
 
   const mine = useQuery({
     queryKey: ['weekly-review', 'mine', period],
@@ -182,22 +197,23 @@ function WeeklyReviewPage() {
         ) : (
           <div className="space-y-3">
             <div className="grid gap-3 lg:grid-cols-2">
-              {bus
-                .filter(b => b.isActive)
-                .map(b => (
-                  <WeekForm
-                    key={b.id}
-                    businessUnitId={b.id}
-                    businessUnitName={b.name}
-                    year={period.year}
-                    month={period.month}
-                    week={period.week}
-                    readOnly={readOnly}
-                    existing={mine.data?.reviews.find(r => r.businessUnit.id === b.id)}
-                    serviceLines={serviceLines}
-                    onSaved={() => void mine.refetch()}
-                  />
-                ))}
+              {streams.map(st => (
+                <WeekForm
+                  key={st.key}
+                  businessUnitId={st.buId}
+                  businessUnitName={st.name}
+                  serviceLineId={st.slId}
+                  year={period.year}
+                  month={period.month}
+                  week={period.week}
+                  readOnly={readOnly}
+                  existing={mine.data?.reviews.find(
+                    r => r.businessUnit.id === st.buId && (r.serviceLineId ?? null) === st.slId
+                  )}
+                  serviceLines={serviceLines}
+                  onSaved={() => void mine.refetch()}
+                />
+              ))}
             </div>
             <ConsolidationPanel
               key={`${period.year}-${period.month}-${period.week}`}
@@ -286,7 +302,10 @@ function WeeklyReviewPage() {
                         <UserAvatar person={r.user} size="xs" /> {fullName(r.user)}
                       </span>
                     </td>
-                    <td>{r.businessUnit.code ?? r.businessUnit.name}</td>
+                    <td>
+                      {r.businessUnit.code ?? r.businessUnit.name}
+                      {r.serviceLine && ` · ${r.serviceLine.name}`}
+                    </td>
                     <td className="text-right tabular">{r.virtualMeetings + r.inpersonMeetings}</td>
                     <td className="text-right tabular">{r.emailsPlanned}</td>
                     <td className="text-right tabular">{r.dataGrabbing}</td>

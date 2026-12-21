@@ -706,7 +706,7 @@ export function CreateAssignDialog({
               </div>
             )}
             <p className="text-muted-foreground">
-              Business unit CSR (Enterprise) · Service line {category} ·{' '}
+              Business unit B2B · Service line {category} ·{' '}
               {templateType === 'personal' ? 'Personalised' : 'Generic'} mailboxes ·{' '}
               {fmtNumber(meta.data?.templates.length ?? 0)} templates for this line · a SPOC you
               mailed in the last {meta.data?.limits.repeatGapDays ?? 5} days needs Resend, and two

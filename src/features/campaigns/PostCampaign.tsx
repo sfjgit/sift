@@ -139,7 +139,7 @@ const TABS: [PTab, string][] = [
   ['details', 'Clients & SPOCs'],
 ];
 const SEGS: [keyof PP['segments'], string][] = [
-  ['type', 'Business type'],
+  ['type', 'Business unit'],
   ['state', 'State'],
   ['category', 'CSR category'],
   ['designation', 'Designation'],
@@ -382,7 +382,7 @@ export function PostCampaignPane() {
           <div className="grid gap-2 md:grid-cols-2">
             {(
               [
-                ['Clients by business type', D.pre.byType, 'type'],
+                ['Clients by business unit', D.pre.byType, 'type'],
                 ['Clients by state (top 12)', D.pre.byState, 'state'],
                 ['Clients by CSR category (top 12)', D.pre.byCategory, 'category'],
                 ['SPOCs by designation (top 12)', D.pre.byDesignation, 'designation'],
