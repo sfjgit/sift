@@ -11,7 +11,8 @@ const SHOTS = process.env.E2E_SHOTS ?? 'e2e/report/shots';
 function watchConsole(page: Page) {
   const errors: string[] = [];
   page.on('console', m => {
-    if (m.type() === 'error') errors.push(m.text());
+    // a message's header image hosted outside sift (the WhatsApp app's media) may be gone: data, not a sift error
+    if (m.type() === 'error' && !/\/api\/media\//.test(m.location().url)) errors.push(m.text());
   });
   page.on('pageerror', e => errors.push(String(e)));
   return errors;
@@ -21,7 +22,10 @@ test('💬 WhatsApp tabs: status, create, approvals, history', async ({ page }) 
   test.setTimeout(300_000);
   const errors = watchConsole(page);
   await page.goto('/workspace', { timeout: 150_000, waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: /📣 Campaigns/ }).first().click();
+  await page
+    .getByRole('button', { name: /📣 Campaigns/ })
+    .first()
+    .click();
   await page.getByRole('button', { name: '💬 WhatsApp' }).click();
 
   // G1 WhatsApp Status: stage chips with numbers, a list behind a chip

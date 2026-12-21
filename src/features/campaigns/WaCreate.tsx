@@ -159,7 +159,13 @@ export function WaPhone({ m }: { m: WaMessage }) {
       <div className="max-w-[300px] rounded-lg rounded-tl-none bg-white p-2 text-sm shadow">
         {m.imageUrl && m.template?.headerType === 'image' && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={m.imageUrl} alt="" className="mb-2 w-full rounded object-contain" />
+          <img
+            src={m.imageUrl}
+            alt=""
+            className="mb-2 w-full rounded object-contain"
+            // some header images imported from the WhatsApp app no longer exist there: hide instead of a broken frame
+            onError={e => (e.currentTarget.style.display = 'none')}
+          />
         )}
         <div className="whitespace-pre-wrap">{fill(m.template?.body ?? '')}</div>
         {m.template?.footer && (
@@ -218,7 +224,8 @@ export function WaCreatePane({
   const [stage, setStage] = useState<WaStage | 'all'>(initialStage);
   const [cat, setCat] = useState('');
   const [when, setWhen] = useState(defaultWhen);
-  const [msgId, setMsgId] = useState('');
+  // start with the message picked in WA Templates: set later by the effect below, the reset effect would clear it
+  const [msgId, setMsgId] = useState(initialMsgId ?? '');
   const [skipGot, setSkipGot] = useState(true);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [order, setOrder] = useState<string[]>([]); // auto-picked SPOCs go to the top, in pick order
