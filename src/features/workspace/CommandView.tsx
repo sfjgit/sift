@@ -125,6 +125,7 @@ import { IdListFilter } from './IdListFilter';
 import { MailStatusDialog, mailStageLabel } from '@/features/campaigns/MailStatus';
 import { CampaignHistoryDialog } from '@/features/campaigns/CampaignHistory';
 import { SenderReportDialog } from '@/features/campaigns/SenderReport';
+import { SavedTemplatesDialog } from '@/features/campaigns/SavedTemplates';
 import {
   WhatsAppBar,
   WhatsAppFilterRow,
@@ -884,6 +885,7 @@ export function CommandView() {
   const [mailStatusOpen, setMailStatusOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [senderOpen, setSenderOpen] = useState(false);
+  const [savedTplOpen, setSavedTplOpen] = useState(false);
 
   // ── records: CASPA "Summary" — the SAME SPOC slice, grouped by client ──
   const [csort, setCsort] = useState<{ by: ClientSummarySort; dir: 'asc' | 'desc' }>({
@@ -1735,6 +1737,14 @@ export function CommandView() {
             >
               📤 Sender Report
             </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setSavedTplOpen(true)}
+              title="CASPA Templates tab: the personalised mails already written per SPOC — view, delete, back up"
+            >
+              🗂 Saved Templates
+            </Button>
             {(isSuperAdmin || can('clients.assign')) && (
               <Button
                 variant="outline"
@@ -1855,6 +1865,9 @@ export function CommandView() {
       )}
       {historyOpen && <CampaignHistoryDialog onClose={() => setHistoryOpen(false)} />}
       {senderOpen && <SenderReportDialog params={facetParams} onClose={() => setSenderOpen(false)} />}
+      {savedTplOpen && (
+        <SavedTemplatesDialog params={facetParams} onClose={() => setSavedTplOpen(false)} />
+      )}
       {mailStatusOpen && (
         <MailStatusDialog
           params={facetParams}
