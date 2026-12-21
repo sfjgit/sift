@@ -139,7 +139,7 @@ export function WaStatusPane({
   onCreate,
 }: {
   params: Record<string, unknown>;
-  onCreate?: (stage: WaStage | 'all', own: boolean) => void;
+  onCreate?: (stage: WaStage | 'all', own: boolean, client?: string) => void;
 }) {
   const [own, setOwn] = useState(false);
   const [view, setView] = useState<View>({ kind: 'stage', stage: 'fresh', meet: false });
@@ -300,7 +300,19 @@ export function WaStatusPane({
             onHistory={r => setHist({ id: r.id, name: r.name })}
           />
         ) : (
-          <ClientTable rows={rows as WaClientRow[]} loading={list.isLoading} />
+          <ClientTable
+            rows={rows as WaClientRow[]}
+            loading={list.isLoading}
+            // CASPA: a client clicked → its SPOCs in Create Campaign (Not done → the never-messaged ones)
+            {...(onCreate && {
+              onPick: (name: string) =>
+                onCreate(
+                  view.kind === 'clients' && view.which === 'notdone' ? 'fresh' : 'all',
+                  own,
+                  name
+                ),
+            })}
+          />
         )}
       </div>
       {(page > 1 || list.data?.truncated) && (
@@ -520,7 +532,15 @@ const CLIENT_SORT: Record<string, (r: WaClientRow) => string | number> = {
   fail: r => r.failed,
 };
 
-function ClientTable({ rows, loading }: { rows: WaClientRow[]; loading: boolean }) {
+function ClientTable({
+  rows,
+  loading,
+  onPick,
+}: {
+  rows: WaClientRow[];
+  loading: boolean;
+  onPick?: (client: string) => void;
+}) {
   const { view, th } = useSort(rows, CLIENT_SORT);
   return (
     <table className="crm-sheet">
@@ -552,9 +572,20 @@ function ClientTable({ rows, loading }: { rows: WaClientRow[]; loading: boolean 
             <tr key={r.cid}>
               <td className="text-muted-foreground">{i + 1}</td>
               <td>
-                <Link className="hover:underline" href={`/clients/${r.cid}`}>
-                  {r.institute}
-                </Link>
+                {onPick ? (
+                  <button
+                    type="button"
+                    className="text-left hover:underline"
+                    title="List its SPOCs in WA Create Campaign"
+                    onClick={() => onPick(r.institute)}
+                  >
+                    {r.institute}
+                  </button>
+                ) : (
+                  <Link className="hover:underline" href={`/clients/${r.cid}`}>
+                    {r.institute}
+                  </Link>
+                )}
                 {where && <div className="text-[10px] text-muted-foreground">{where}</div>}
               </td>
               <td>{r.instType || '–'}</td>

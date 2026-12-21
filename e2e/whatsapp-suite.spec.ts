@@ -47,6 +47,13 @@ test('💬 WhatsApp tabs: status, create, approvals, history', async ({ page }) 
   await expect(page.getByText(/^Selected\s*\d/)).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/g2-create.png` });
 
+  // G3 WA Templates: a card's "✓ Use for campaign" opens Create with that message chosen
+  await page.getByRole('button', { name: 'WA Templates' }).click();
+  await expect(page.getByText(/message.? the admin switched on/)).toBeVisible({ timeout: 30_000 });
+  await page.screenshot({ path: `${SHOTS}/g3-templates.png` });
+  await page.getByRole('button', { name: '✓ Use for campaign' }).first().click();
+  await expect(page.getByRole('button', { name: '👁 Preview message' })).toBeEnabled();
+
   // G4 WhatsApp Approvals and G6 📜 History
   await page.getByRole('button', { name: /✅ WhatsApp Approvals/ }).click();
   await expect(page.getByText(/WhatsApp campaign\(s\)/)).toBeVisible({ timeout: 30_000 });

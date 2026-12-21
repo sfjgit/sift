@@ -149,10 +149,35 @@ const fill = (body: string) =>
     .replace(/\{\{\s*3\s*\}\}/g, '[Organisation]');
 
 /** CASPA waPhone: the message as it arrives on the phone */
-export function WaPhonePreview({ m, onClose }: { m: WaMessage; onClose: () => void }) {
+export function WaPhone({ m }: { m: WaMessage }) {
   const buttons = Array.isArray(m.template?.buttons)
     ? (m.template!.buttons as { text?: string; title?: string }[])
     : [];
+  return (
+    <div className="rounded-xl bg-[#e5ddd5] p-3">
+      <div className="max-w-[300px] rounded-lg rounded-tl-none bg-white p-2 text-sm shadow">
+        {m.imageUrl && m.template?.headerType === 'image' && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={m.imageUrl} alt="" className="mb-2 w-full rounded object-contain" />
+        )}
+        <div className="whitespace-pre-wrap">{fill(m.template?.body ?? '')}</div>
+        {m.template?.footer && (
+          <p className="mt-1 text-xs text-muted-foreground">{m.template.footer}</p>
+        )}
+      </div>
+      {buttons.map((b, i) => (
+        <div
+          key={i}
+          className="mt-1 max-w-[300px] rounded-lg bg-white py-1.5 text-center text-sm text-sky-700 shadow"
+        >
+          {b.text ?? b.title ?? 'Button'}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function WaPhonePreview({ m, onClose }: { m: WaMessage; onClose: () => void }) {
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
       <DialogContent className="max-w-sm">
@@ -162,26 +187,7 @@ export function WaPhonePreview({ m, onClose }: { m: WaMessage; onClose: () => vo
             {[m.serviceLine, m.category].filter(Boolean).join(' / ')} · as it arrives on WhatsApp
           </DialogDescription>
         </DialogHeader>
-        <div className="rounded-xl bg-[#e5ddd5] p-3">
-          <div className="max-w-[300px] rounded-lg rounded-tl-none bg-white p-2 text-sm shadow">
-            {m.imageUrl && m.template?.headerType === 'image' && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={m.imageUrl} alt="" className="mb-2 w-full rounded object-contain" />
-            )}
-            <div className="whitespace-pre-wrap">{fill(m.template?.body ?? '')}</div>
-            {m.template?.footer && (
-              <p className="mt-1 text-xs text-muted-foreground">{m.template.footer}</p>
-            )}
-          </div>
-          {buttons.map((b, i) => (
-            <div
-              key={i}
-              className="mt-1 max-w-[300px] rounded-lg bg-white py-1.5 text-center text-sm text-sky-700 shadow"
-            >
-              {b.text ?? b.title ?? 'Button'}
-            </div>
-          ))}
-        </div>
+        <WaPhone m={m} />
         <p className="text-center text-xs text-muted-foreground">
           [Name] is filled in for each person; the right wording for each person&apos;s role is
           picked automatically.
@@ -195,10 +201,16 @@ export function WaCreatePane({
   params,
   initialStage = 'fresh',
   own = false,
+  initialMsgId,
+  initialClient,
 }: {
   params: Record<string, unknown>;
   initialStage?: WaStage | 'all';
   own?: boolean;
+  /** G3 "✓ Use for campaign" */
+  initialMsgId?: string | undefined;
+  /** CASPA coverage list: a client clicked → its SPOCs here (More filters › Client) */
+  initialClient?: string | undefined;
 }) {
   const qc = useQueryClient();
   const confirm = useConfirm();
@@ -220,6 +232,16 @@ export function WaCreatePane({
   const [preview, setPreview] = useState(false);
   const [hist, setHist] = useState<{ id: string; name: string } | null>(null);
   useEffect(() => setStage(initialStage), [initialStage]);
+  useEffect(() => {
+    if (!initialMsgId) return;
+    setCat('');
+    setMsgId(initialMsgId);
+  }, [initialMsgId]);
+  useEffect(() => {
+    if (!initialClient) return;
+    setMore({ ...NO_MORE, inst: initialClient });
+    setMoreOpen(true);
+  }, [initialClient]);
 
   const base = useMemo(() => ({ ...cleanParams(params), ...(own && { own: '1' }) }), [params, own]);
   const counts = useQuery({
@@ -239,9 +261,10 @@ export function WaCreatePane({
     [msgs.data, cat]
   );
   useEffect(() => {
+    if (!msgs.data) return; // still loading: keep a message picked in WA Templates
     if (!shownMsgs.some(m => m.id === msgId))
       setMsgId(shownMsgs.length === 1 ? shownMsgs[0]!.id : '');
-  }, [shownMsgs, msgId]);
+  }, [msgs.data, shownMsgs, msgId]);
   const msg = (msgs.data ?? []).find(m => m.id === msgId) ?? null;
   const skipMsg = skipGot && msg ? msg.id : undefined;
 
