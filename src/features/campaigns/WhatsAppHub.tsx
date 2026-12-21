@@ -137,12 +137,19 @@ const COVERAGE: ['institutes' | 'spocs' | 'done' | 'notdone', string, string][] 
 export function WaStatusPane({
   params,
   onCreate,
+  meetOnly = false,
 }: {
   params: Record<string, unknown>;
   onCreate?: (stage: WaStage | 'all', own: boolean, client?: string) => void;
+  /** G8 📅 Calendly Meetings tab: open on the SPOCs who booked a Calendly meeting */
+  meetOnly?: boolean;
 }) {
   const [own, setOwn] = useState(false);
-  const [view, setView] = useState<View>({ kind: 'stage', stage: 'fresh', meet: false });
+  const [view, setView] = useState<View>(
+    meetOnly
+      ? { kind: 'stage', stage: 'all', meet: true }
+      : { kind: 'stage', stage: 'fresh', meet: false }
+  );
   const [page, setPage] = useState(1);
   const [hist, setHist] = useState<{ id: string; name: string } | null>(null);
   const p = useMemo(() => ({ ...cleanParams(params), ...(own && { own: '1' }) }), [params, own]);

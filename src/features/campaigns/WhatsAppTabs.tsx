@@ -3,6 +3,7 @@
 //
 // The 📣 Campaigns hub's 💬 WhatsApp channel: its own tabs (CASPA view_spoc_csr_dashboard.php WhatsApp tabs).
 //   WhatsApp Status (G1)      WhatsAppHub.tsx — Contact Stages, coverage, "Create a campaign for these"
+//   📅 Calendly Meetings (G8) the WhatsApp Status list, only SPOCs who booked via Calendly (matched by mobile)
 //   WA Create Campaign (G2)   WaCreate.tsx — schedule for 2-level approval, or ▶ Send Now (queued at once)
 //   WA Templates (G3)         WaTemplates.tsx — the approved messages as the phone shows them, ✓ Use for campaign
 //   WhatsApp Report (G5)      WaReport.tsx — every message and its result, filters, cards, reply, 📥 Excel
@@ -21,13 +22,14 @@ import { WaReportPane } from './WaReport';
 import { WaTemplatesPane } from './WaTemplates';
 import { WaStatusPane, type WaStage } from './WhatsAppHub';
 
-type WaTab = 'status' | 'create' | 'templates' | 'report' | 'approvals';
+type WaTab = 'status' | 'meet' | 'create' | 'templates' | 'report' | 'approvals';
 const WA_TABS: [WaTab, string, string][] = [
   [
     'status',
     'WhatsApp Status',
     'Where every SPOC with a WhatsApp mobile stands, and how many clients are fully covered',
   ],
+  ['meet', '📅 Calendly Meetings', 'Only the SPOCs who booked a Calendly meeting'],
   [
     'create',
     'WA Create Campaign',
@@ -92,8 +94,10 @@ export function WhatsAppPane({ params }: { params: Record<string, unknown> }) {
           <Link href="/whatsapp">📜 My scheduled WhatsApp</Link>
         </Button>
       </div>
-      {tab === 'status' && (
+      {(tab === 'status' || tab === 'meet') && (
         <WaStatusPane
+          key={tab}
+          meetOnly={tab === 'meet'}
           params={params}
           onCreate={(stage, own, client) => {
             setPreset(p => ({ ...p, stage, own, ...(client && { client }) }));
