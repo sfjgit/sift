@@ -112,7 +112,8 @@ import {
   type SpocColumn,
   type SpocSort,
 } from './columns';
-import { ColumnChooser } from './ColumnChooser';
+import { ColumnChooser, WS_ACCESS_TABLE } from './ColumnChooser';
+import { useHiddenColumns } from '@/features/columnAccess/useHiddenColumns';
 import {
   DES_PRIORITY_TOKEN,
   EMPTY_FILTERS,
@@ -461,7 +462,11 @@ export function CommandView() {
   const search = u.q;
   // the chosen spread, falling back to CASPA's default when the URL says nothing
   const colKeys = useMemo(() => (u.cols.length ? u.cols : DEFAULT_COLUMNS), [u.cols]);
-  const cols = useMemo(() => resolveColumns(colKeys), [colKeys]);
+  const { hidden: roleHidden } = useHiddenColumns(WS_ACCESS_TABLE); // SL4: columns my role may not see
+  const cols = useMemo(
+    () => resolveColumns(colKeys).filter(c => !roleHidden.includes(c.key)),
+    [colKeys, roleHidden]
+  );
   const setCols = (keys: string[]) =>
     setU({
       cols:
