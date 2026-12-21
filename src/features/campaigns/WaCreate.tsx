@@ -78,7 +78,11 @@ function defaultWhen() {
 
 /** CASPA ccPick: biggest clients first (Giga → Pico, then most SPOCs), highest designation first, ONE SPOC per
  *  client per round, one per mobile, never a mobile shared by 3+ SPOCs (an office line). "all" = every row, one per mobile. */
-function autoPick(rows: WaSpocRow[], shared: Map<string, number>, n: number | 'all') {
+function autoPick(allRows: WaSpocRow[], shared: Map<string, number>, n: number | 'all') {
+  // SL13 — CASPA wa_outreach: KaaS / TaaS / OEM SPOCs only on a personal mobile (the server refuses the rest)
+  const rows = allRows.filter(r => r.personal !== false);
+  const office = allRows.length - rows.length;
+  const officeTxt = office ? ` · ${fmtNumber(office)} left out: not a personal mobile` : '';
   const seen = new Set<string>();
   const ids: string[] = [];
   if (n === 'all') {
@@ -90,7 +94,9 @@ function autoPick(rows: WaSpocRow[], shared: Map<string, number>, n: number | 'a
     const left = rows.length - ids.length;
     return {
       ids,
-      note: left ? `${fmtNumber(left)} left out: the same mobile as another listed SPOC` : '',
+      note:
+        (left ? `${fmtNumber(left)} left out: the same mobile as another listed SPOC` : '') +
+        (left ? officeTxt : officeTxt.slice(3)),
     };
   }
   const clients = new Map<
@@ -138,7 +144,8 @@ function autoPick(rows: WaSpocRow[], shared: Map<string, number>, n: number | 'a
     note:
       `Auto-picked ${ids.length}: biggest clients first, highest designation first, one per client per round` +
       (catTxt ? ` (${catTxt})` : '') +
-      (ids.length < n ? ` - only ${ids.length} available` : ''),
+      (ids.length < n ? ` - only ${ids.length} available` : '') +
+      officeTxt,
   };
 }
 

@@ -76,6 +76,8 @@ export interface WaSpocRow {
   meetC: number;
   meetAt: string | null;
   meetEv: string | null;
+  /** SL13 — false: office / company / shared number on a KaaS / TaaS / OEM SPOC, WhatsApp refuses it */
+  personal?: boolean;
 }
 interface WaClientRow {
   cid: string;
@@ -477,6 +479,14 @@ export function SpocTable({
                     title={`The same mobile is on ${shared!.get(r.mobile)} SPOC rows in this list: it gets one message`}
                   >
                     shared ×{shared!.get(r.mobile)}
+                  </span>
+                )}
+                {r.personal === false && (
+                  <span
+                    className="ml-1 rounded bg-rose-100 px-1 font-sans text-[10px] text-rose-800"
+                    title="Not a personal mobile (written like a landline, a company's own number, or shared by 2+ people). KaaS / TaaS / OEM SPOCs are only messaged on a personal number."
+                  >
+                    🏢 office
                   </span>
                 )}
               </td>
