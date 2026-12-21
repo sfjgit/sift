@@ -38,6 +38,7 @@ import type {
   AssignReason,
   AssignResult,
 } from '@/types/campaignAssign';
+import { SenderMailboxesDialog } from './SenderMailboxes';
 import { STAGE_LABEL, TemplatePreviewDialog, type PreviewStage } from './TemplatePreview';
 
 const MAX_SEL = 50; // CASPA ccCapSel: one campaign takes at most 50 SPOCs
@@ -271,6 +272,8 @@ export function CreateAssignDialog({
   const [note, setNote] = useState('');
   const [preview, setPreview] = useState<{ title: string; stages: PreviewStage[] } | null>(null);
   const [showHol, setShowHol] = useState(false);
+  const [showInfo, setShowInfo] = useState(false);
+  const [showBoxes, setShowBoxes] = useState(false);
   const [result, setResult] = useState<AssignResult | null>(null);
 
   const meta = useQuery({
@@ -409,6 +412,11 @@ export function CreateAssignDialog({
   const canCreate =
     chosen.length > 0 && !!date && !dateWhy && contentOk && !noSenders && !create.isPending;
   const upcoming = (meta.data?.holidays ?? []).slice(0, 6);
+  const pool = useMemo(() => {
+    const ss = meta.data?.senders ?? [];
+    const per = meta.data?.limits.perSender ?? 50;
+    return { n: ss.length, capacity: ss.length * per, left: ss.reduce((t, x) => t + x.room, 0) };
+  }, [meta.data]);
 
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
@@ -487,18 +495,6 @@ export function CreateAssignDialog({
             </span>
           </label>
         </div>
-        <p className="text-xs text-muted-foreground">
-          <CalendarX2 className="mr-1 inline size-3.5" />
-          Weekends and public holidays are blocked
-          {upcoming.length > 0 &&
-            ` · Upcoming holidays: ${upcoming.map(h => `${h.date}${h.name ? ` ${h.name}` : ''}`).join(', ')}`}
-          {canHolidays && (
-            <button type="button" className="ml-2 underline" onClick={() => setShowHol(v => !v)}>
-              {showHol ? 'Hide holidays' : 'Manage holidays'}
-            </button>
-          )}
-        </p>
-        {showHol && <HolidayEditor />}
 
         {/* content */}
         <div className="space-y-2 rounded-md border p-2 text-xs">
@@ -645,26 +641,83 @@ export function CreateAssignDialog({
           )}
         </div>
 
-        {/* sender pool */}
-        <div className="text-xs">
-          {noSenders ? (
-            <p className="rounded-md border border-destructive/40 bg-destructive/5 p-2 text-destructive">
-              No sender mailbox is allocated to you for CSR / {category} /{' '}
-              {templateType === 'personal' ? 'Personalised' : 'Generic'} — ask an admin to allocate
-              one. Nothing can be assigned until then.
-            </p>
-          ) : (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-muted-foreground">Your senders on {date || '…'}:</span>
-              {(meta.data?.senders ?? []).map(s => (
-                <span
-                  key={s.email}
-                  className={`rounded border px-1.5 py-0.5 ${s.room ? '' : 'border-destructive/40 text-destructive'}`}
-                  title={`${s.used} already that day`}
-                >
-                  {s.email} · {s.room} left
-                </span>
-              ))}
+        {/* ℹ Sender pool & schedule info (E5 — CASPA ccInfoBox: get_sender_pool_status + campaign_meta) */}
+        <div className="space-y-1.5 rounded-md border p-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className="font-medium"
+              onClick={() => setShowInfo(v => !v)}
+              aria-expanded={showInfo}
+            >
+              ℹ Sender pool &amp; schedule info {showInfo ? '▴ Hide' : '▾ Show'}
+            </button>
+            <span className={noSenders ? 'text-destructive' : 'text-muted-foreground'}>
+              {noSenders
+                ? `⚠ No sender mailbox allocated to you for CSR / ${category} / ${templateType === 'personal' ? 'Personalised' : 'Generic'}`
+                : meta.data
+                  ? `${fmtNumber(pool.left)} of ${fmtNumber(pool.capacity)} sends left on ${date} · ${pool.n} sender${pool.n === 1 ? '' : 's'}`
+                  : 'Checking sender pool…'}
+            </span>
+            {canHolidays && (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="ml-auto h-7"
+                onClick={() => setShowBoxes(true)}
+              >
+                📮 Sender mailboxes
+              </Button>
+            )}
+          </div>
+          {(showInfo || noSenders) && (
+            <div className="space-y-1.5">
+              {noSenders ? (
+                <p className="text-destructive">
+                  Nothing can be assigned until an admin allocates you a mailbox for Business Unit
+                  CSR / Service Line {category} /{' '}
+                  {templateType === 'personal' ? 'Personalised' : 'Generic'} template.
+                </p>
+              ) : (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-muted-foreground">
+                    Sender pool for {date} ({meta.data?.limits.perSender ?? 50}/sender/day,{' '}
+                    {meta.data?.limits.perCompany ?? 3} to one company):
+                  </span>
+                  {(meta.data?.senders ?? []).map(s => (
+                    <span
+                      key={s.email}
+                      className={`rounded border px-1.5 py-0.5 ${s.room ? '' : 'border-destructive/40 text-destructive'}`}
+                      title={s.domain}
+                    >
+                      {s.email}: {s.room}/{meta.data?.limits.perSender ?? 50}
+                    </span>
+                  ))}
+                </div>
+              )}
+              <p className="text-muted-foreground">
+                Business unit CSR (Enterprise) · Service line {category} ·{' '}
+                {templateType === 'personal' ? 'Personalised' : 'Generic'} mailboxes ·{' '}
+                {fmtNumber(meta.data?.templates.length ?? 0)} templates for this line · a SPOC you
+                mailed in the last {meta.data?.limits.repeatGapDays ?? 5} days needs Resend, and two
+                campaign dates of one SPOC need two full working days between them
+              </p>
+              <p className="text-muted-foreground">
+                <CalendarX2 className="mr-1 inline size-3.5" />
+                Weekends and public holidays are blocked
+                {upcoming.length > 0 &&
+                  ` · Upcoming holidays: ${upcoming.map(h => `${h.date}${h.name ? ` ${h.name}` : ''}`).join(', ')}`}
+                {canHolidays && (
+                  <button
+                    type="button"
+                    className="ml-2 underline"
+                    onClick={() => setShowHol(v => !v)}
+                  >
+                    {showHol ? 'Hide holidays' : 'Manage holidays'}
+                  </button>
+                )}
+              </p>
+              {showHol && <HolidayEditor />}
             </div>
           )}
         </div>
@@ -823,6 +876,7 @@ export function CreateAssignDialog({
           </Button>
         </div>
 
+        {showBoxes && <SenderMailboxesDialog onClose={() => setShowBoxes(false)} />}
         {preview && (
           <TemplatePreviewDialog
             title={preview.title}

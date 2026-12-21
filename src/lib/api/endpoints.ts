@@ -1383,6 +1383,12 @@ export const campaignAssignApi = {
   holidays: () => api.get<{ id: string; date: string; name: string | null }[]>('/campaign-assign/holidays'),
   addHoliday: (body: { date: string; name?: string }) => api.post<unknown>('/campaign-assign/holidays', body),
   deleteHoliday: (id: string) => api.delete<unknown>(`/campaign-assign/holidays/${id}`),
+  /** E5: sender mailboxes (admins) */
+  mailboxes: () => api.get<import('@/types/campaignAssign').SenderMailbox[]>('/campaign-assign/mailboxes'),
+  addMailbox: (body: Partial<import('@/types/campaignAssign').SenderMailbox> & { email: string }) =>
+    api.post<{ id: string }>('/campaign-assign/mailboxes', body),
+  updateMailbox: (id: string, body: Partial<import('@/types/campaignAssign').SenderMailbox>) =>
+    api.patch<unknown>(`/campaign-assign/mailboxes/${id}`, body),
 };
 
 export const campaignApprovalsApi = {

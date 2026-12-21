@@ -60,3 +60,19 @@ export interface AssignBody {
   templateId?: string;
   messages?: { stage: string; subject?: string; body: string }[];
 }
+
+/** E5: a sender mailbox (CASPA tbl_domain_data) — no password in sift */
+export interface SenderMailbox {
+  id: string;
+  email: string;
+  domain: string;
+  ownerId: string | null;
+  owner: string | null;
+  businessUnit: string | null;
+  serviceLine: string | null;
+  templateType: string | null;
+  health: string | null;
+  isActive: boolean;
+  legacyCaspaId: number | null;
+  createdAt: string;
+}
