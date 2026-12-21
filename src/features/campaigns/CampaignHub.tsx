@@ -25,6 +25,7 @@ import { CampaignHistoryDialog } from './CampaignHistory';
 import { ChannelPane, LinkedinPane } from './ChannelViews';
 import { CreateAssignDialog } from './CreateAssign';
 import { MailStatusDialog } from './MailStatus';
+import { MyClaudeKeyDialog } from './MyClaudeKey';
 import { SavedTemplatesDialog } from './SavedTemplates';
 import { SenderReportDialog } from './SenderReport';
 
@@ -86,6 +87,7 @@ export function CampaignHubDialog({
   const [chan, setChan] = useState<Channel>('email');
   const [tab, setTab] = useState<Tab>('status');
   const [seg, setSeg] = useState<string>(String(params.segment ?? ''));
+  const [keyOpen, setKeyOpen] = useState(false);
   const [preset, setPreset] = useState<{ spocIds: string[]; category: string } | undefined>();
 
   const hubParams = useMemo(() => ({ ...params, segment: seg || undefined }), [params, seg]);
@@ -182,6 +184,15 @@ export function CampaignHubDialog({
                 ) : null}
               </Link>
             </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="ml-auto"
+              onClick={() => setKeyOpen(true)}
+              title="Your own Claude key for personalised mails"
+            >
+              🔑 My Claude key
+            </Button>
           </div>
         )}
 
@@ -241,6 +252,7 @@ export function CampaignHubDialog({
           {chan === 'both' && <ChannelPane params={hubParams} />}
           {chan === 'li' && <LinkedinPane params={hubParams} />}
         </div>
+        {keyOpen && <MyClaudeKeyDialog onClose={() => setKeyOpen(false)} />}
       </DialogContent>
     </Dialog>
   );
