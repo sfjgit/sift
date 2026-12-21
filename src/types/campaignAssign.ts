@@ -115,3 +115,16 @@ export interface LinkedinList {
   pageSize: number;
   rows: ChannelSpoc[];
 }
+
+/** S4.2 — CASPA parse_campaign_attachment: a Word / PDF file split into the main mail + FU1–5 */
+export interface ParsedCampaignFile {
+  stages: {
+    stage: 'FRESH' | 'FU1' | 'FU2' | 'FU3' | 'FU4' | 'FU5';
+    subject: string;
+    body: string;
+  }[];
+  warnings: string[];
+  extractedChars: number;
+  hasTables: boolean;
+  resolvedDate: string;
+}

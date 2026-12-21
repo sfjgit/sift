@@ -274,6 +274,25 @@ export function CreateAssignDialog({
   const [showBoxes, setShowBoxes] = useState(false);
   const [result, setResult] = useState<AssignResult | null>(null);
   const [genFor, setGenFor] = useState<string[] | null>(null);
+  const [fileWarnings, setFileWarnings] = useState<string[]>([]);
+  const parseFile = useMutation({
+    mutationFn: (f: File) => campaignAssignApi.parseFile(f),
+    onSuccess: r => {
+      // the file replaces what was typed: its stages, nothing else
+      setManual({
+        FRESH: { subject: '', body: '' },
+        ...Object.fromEntries(
+          r.stages.map(st => [st.stage, { subject: st.subject, body: st.body }])
+        ),
+      });
+      setFileWarnings(r.warnings);
+      if (!pickedDate) setPickedDate(r.resolvedDate);
+      toast.success(
+        `${r.stages.length} stage${r.stages.length === 1 ? '' : 's'} read from the file`
+      );
+    },
+    onError: e => toast.error(toApiError(e).message),
+  });
 
   const meta = useQuery({
     queryKey: ['campaign-assign', 'meta', category, pickedDate, templateType],
@@ -586,6 +605,34 @@ export function CreateAssignDialog({
         )}
         {mode === 'manual' && (
           <div className="space-y-2">
+            {/* S4.2 — CASPA enrichment_management.php "attach a Word / PDF": fills every stage at once */}
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <label className="cursor-pointer rounded-md border px-2 py-1 font-medium hover:bg-muted">
+                {parseFile.isPending ? 'Reading the file…' : '📎 Fill from a Word / PDF file'}
+                <input
+                  type="file"
+                  accept=".docx,.pdf"
+                  className="sr-only"
+                  disabled={parseFile.isPending}
+                  onChange={e => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    if (f) parseFile.mutate(f);
+                  }}
+                />
+              </label>
+              <span className="text-muted-foreground">
+                Main mail with “Subject:” / “Body:”, then “FOLLOW-UP EMAIL 1:” … 5 (or FM SUBJECT: /
+                FU1 BODY: labels). Word tables are kept.
+              </span>
+            </div>
+            {fileWarnings.length > 0 && (
+              <ul className="list-disc space-y-0.5 pl-5 text-xs text-amber-700 dark:text-amber-400">
+                {fileWarnings.map(w => (
+                  <li key={w}>{w}</li>
+                ))}
+              </ul>
+            )}
             {(['FRESH', ...FU] as string[]).map(st =>
               st === 'FRESH' || manual[st] ? (
                 <div key={st} className="grid gap-1 sm:grid-cols-[8rem_1fr]">
@@ -664,7 +711,7 @@ export function CreateAssignDialog({
           </button>
           <span className={noSenders ? 'text-destructive' : 'text-muted-foreground'}>
             {noSenders
-              ? `⚠ No sender mailbox allocated to you for CSR / ${category} / ${templateType === 'personal' ? 'Personalised' : 'Generic'}`
+              ? `⚠ No sender mailbox allocated to you for B2B / ${category} / ${templateType === 'personal' ? 'Personalised' : 'Generic'}`
               : meta.data
                 ? `${fmtNumber(pool.left)} of ${fmtNumber(pool.capacity)} sends left on ${date} · ${pool.n} sender${pool.n === 1 ? '' : 's'}`
                 : 'Checking sender pool…'}

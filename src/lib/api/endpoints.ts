@@ -1414,6 +1414,12 @@ export const campaignAssignApi = {
   create: (body: import('@/types/campaignAssign').AssignBody) =>
     api.post<import('@/types/campaignAssign').AssignResult>('/campaign-assign', body),
   holidays: () => api.get<{ id: string; date: string; name: string | null }[]>('/campaign-assign/holidays'),
+  /** S4.2 — a Word / PDF file with the whole campaign → the six stages (CASPA parse_campaign_attachment) */
+  parseFile: (file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return api.upload<import('@/types/campaignAssign').ParsedCampaignFile>('/campaign-assign/parse-file', form);
+  },
   addHoliday: (body: { date: string; name?: string }) => api.post<unknown>('/campaign-assign/holidays', body),
   deleteHoliday: (id: string) => api.delete<unknown>(`/campaign-assign/holidays/${id}`),
   /** E5: sender mailboxes (admins) */
