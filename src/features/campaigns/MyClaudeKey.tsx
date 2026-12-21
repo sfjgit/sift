@@ -1,8 +1,8 @@
 // File: MyClaudeKey.tsx
 // Path: src/features/campaigns/MyClaudeKey.tsx
 //
-// F1 — 🔑 My Claude key (CASPA ptpl_key): keep your own Claude API key so the personalised mails you
-// generate are billed to it instead of the shared key. The key is never shown again — only sk-ant-...wxyz.
+// F1 — 🔑 My Claude key (CASPA ptpl_key): your own Claude API key. Personalised mails are written only with
+// each person's own key (CASPA 3 Dec: the shared server key is never used for them). The key is never shown again — only sk-ant-...wxyz.
 
 'use client';
 
@@ -67,8 +67,9 @@ export function MyClaudeKeyDialog({ onClose }: { onClose: () => void }) {
         <DialogHeader>
           <DialogTitle>🔑 My Claude key</DialogTitle>
           <DialogDescription>
-            Personalised mails you generate use your own Claude key first, then the shared one. The
-            key is stored sealed and is never shown again — only its first and last characters.
+            Personalised mails are written only with your own Claude key — the shared one is never
+            used for them. The key is stored sealed and is never shown again — only its first and
+            last characters.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3 text-sm">
@@ -77,7 +78,7 @@ export function MyClaudeKeyDialog({ onClose }: { onClose: () => void }) {
               ? 'Loading…'
               : s?.hasOwn
                 ? `Your key: ${s.masked}`
-                : `No key of your own — ${s?.hasShared ? 'the shared key is used' : 'there is no shared key either, so mails can’t be generated'}.`}
+                : 'No key of your own yet — personalised mails can’t be written until you add one.'}
           </p>
           <div className="flex gap-2">
             <Input

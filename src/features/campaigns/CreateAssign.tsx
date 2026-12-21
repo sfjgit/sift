@@ -31,6 +31,7 @@ import type {
   AssignReason,
   AssignResult,
 } from '@/types/campaignAssign';
+import { GenerateDialog } from './PersonalMails';
 import { SenderMailboxesDialog } from './SenderMailboxes';
 import { STAGE_LABEL, TemplatePreviewDialog, type PreviewStage } from './TemplatePreview';
 import { PaneShell } from './PaneShell';
@@ -272,6 +273,7 @@ export function CreateAssignDialog({
   const [showInfo, setShowInfo] = useState(false);
   const [showBoxes, setShowBoxes] = useState(false);
   const [result, setResult] = useState<AssignResult | null>(null);
+  const [genFor, setGenFor] = useState<string[] | null>(null);
 
   const meta = useQuery({
     queryKey: ['campaign-assign', 'meta', category, pickedDate, templateType],
@@ -325,6 +327,11 @@ export function CreateAssignDialog({
   });
   const blocks = useMemo(() => check.data?.blocks ?? {}, [check.data]);
   // ticked rows that turned out blocked are not taken (CASPA ccDropBlocked)
+  // personalised: the listed SPOCs held back only because they have no saved mails yet
+  const needMails = useMemo(
+    () => rows.filter(r => blocks[r.id]?.startsWith('no saved personalised mails')).map(r => r.id),
+    [rows, blocks]
+  );
   const chosen = useMemo(() => [...sel].filter(id => !blocks[id]), [sel, blocks]);
   const droppedBlocked = sel.size - chosen.length;
 
@@ -559,10 +566,23 @@ export function CreateAssignDialog({
           </div>
         )}
         {mode === 'personal' && (
-          <p className="text-muted-foreground">
-            Each SPOC gets the six mails saved for them under {category} (🗂 Saved Templates). SPOCs
-            without them are marked below and not taken.
-          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-muted-foreground">
+              Each SPOC gets the six mails saved for them under {category} (🗂 Saved Templates).
+              SPOCs without them are marked below and not taken.
+            </p>
+            {category === 'CSR' && needMails.length > 0 && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setGenFor(needMails.slice(0, 50))}
+                title="Write the six mails for SPOCs that have none yet (your own Claude key)"
+              >
+                ✍️ Write mails for {Math.min(needMails.length, 50)} SPOC
+                {needMails.length === 1 ? '' : 's'} without them
+              </Button>
+            )}
+          </div>
         )}
         {mode === 'manual' && (
           <div className="space-y-2">
@@ -867,6 +887,7 @@ export function CreateAssignDialog({
       </div>
 
       {showBoxes && <SenderMailboxesDialog onClose={() => setShowBoxes(false)} />}
+      {genFor && <GenerateDialog spocIds={genFor} onClose={() => setGenFor(null)} />}
       {preview && (
         <TemplatePreviewDialog
           title={preview.title}

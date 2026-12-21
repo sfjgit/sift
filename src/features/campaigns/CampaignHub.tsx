@@ -26,11 +26,13 @@ import { ChannelPane, LinkedinPane } from './ChannelViews';
 import { CreateAssignDialog } from './CreateAssign';
 import { MailStatusDialog } from './MailStatus';
 import { MyClaudeKeyDialog } from './MyClaudeKey';
+import { PtplQueuePane } from './PersonalMails';
+import { AutoCampaignPane } from './AutoCampaign';
 import { SavedTemplatesDialog } from './SavedTemplates';
 import { SenderReportDialog } from './SenderReport';
 
 type Channel = 'email' | 'wa' | 'both' | 'li';
-type Tab = 'status' | 'create' | 'templates' | 'sender' | 'history';
+type Tab = 'status' | 'create' | 'templates' | 'queue' | 'auto' | 'sender' | 'history';
 const CHANNELS: [Channel, string][] = [
   ['email', '✉️ Email'],
   ['wa', '💬 WhatsApp'],
@@ -49,6 +51,16 @@ const EMAIL_TABS: [Tab, string, string][] = [
     'Tick SPOCs, pick date and mails, assign to your sender mailboxes, send for approval',
   ],
   ['templates', 'Templates', 'The personalised mails already written per SPOC'],
+  [
+    'queue',
+    '✍️ Writing queue',
+    'Personalised mails being written with your Claude key — pause, resume, clear',
+  ],
+  [
+    'auto',
+    '⚡ Auto-Campaign',
+    'Pick 2 SPOCs per client for every sales person, write their mails, one campaign each — or let the auto-pilot do it daily',
+  ],
   [
     'sender',
     'Sender Report',
@@ -229,6 +241,8 @@ export function CampaignHubDialog({
               }}
             />
           )}
+          {chan === 'email' && tab === 'queue' && <PtplQueuePane />}
+          {chan === 'email' && tab === 'auto' && <AutoCampaignPane params={hubParams} />}
           {chan === 'email' && tab === 'sender' && (
             <SenderReportDialog inline params={hubParams} onClose={close} />
           )}
