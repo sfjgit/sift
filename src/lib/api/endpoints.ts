@@ -611,6 +611,13 @@ export const waCampaignsApi = {
     api.get<Record<string, { n: number; last: string | null }>>('/wa-campaigns/usage'),
   create: (body: { spocIds: string[]; programmeId: string; scheduledAt: string }) =>
     api.post<import('@/types/whatsapp').WaCampCreated>('/wa-campaigns', body),
+  count: () => api.get<{ mine: number }>('/wa-campaigns/count'),
+  list: (params: { view: 'mine' | 'created' | 'all'; status: string }) =>
+    api.get<import('@/types/whatsapp').WaApproval[]>('/wa-campaigns', params),
+  approve: (id: string, body: { spocIds?: string[]; note: string }) =>
+    api.post<import('@/types/whatsapp').WaDecision>(`/wa-campaigns/${id}/approve`, body),
+  reject: (id: string, note: string) =>
+    api.post<import('@/types/whatsapp').WaDecision>(`/wa-campaigns/${id}/reject`, { note }),
 };
 
 export const deliveryTrackingApi = {

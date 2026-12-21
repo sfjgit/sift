@@ -78,3 +78,47 @@ export interface WaCampCreated {
   l1: { name: string; status: string } | null;
   l2: { name: string; status: string } | null;
 }
+
+interface WaLevel {
+  name: string | null;
+  status: string;
+  at: string | null;
+  note: string | null;
+}
+/** a scheduled WhatsApp campaign and its 2-level approval (CASPA wa_campaign_approval + items) */
+export interface WaApproval {
+  id: string;
+  campaignId: string;
+  campaignNo: string | null;
+  campaignName: string;
+  campaignStatus: string;
+  sentAt: string | null;
+  message: string;
+  scheduledAt: string;
+  createdAt: string;
+  createdBy: string | null;
+  spocCount: number;
+  status: 'pending' | 'approved' | 'rejected';
+  level: number;
+  myTurn: boolean;
+  l1: WaLevel;
+  l2: WaLevel;
+  recipients: {
+    spocId: string;
+    clientId: string;
+    client: string;
+    category: string;
+    name: string;
+    designation: string;
+    mobile: string;
+    status: string;
+  }[];
+}
+
+export interface WaDecision {
+  status: 'pending' | 'approved' | 'rejected';
+  next?: string;
+  approved?: number;
+  released?: number;
+  rejected?: number;
+}
