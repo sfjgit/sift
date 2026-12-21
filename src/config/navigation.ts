@@ -6,6 +6,7 @@
 // can't open; `anyPerm` shows it when any one of the keys is granted.
 
 import {
+  Activity,
   Ticket,
   ArchiveRestore,
   ArrowRightLeft,
@@ -117,6 +118,13 @@ export const NAV_SECTIONS: NavSection[] = [
         icon: Crosshair,
         perm: 'spocs.read',
         keywords: ['pre mql', 'mql', 'sql', 'replies', 'funnel', 'leads'],
+      },
+      {
+        label: 'SPOC activity',
+        href: '/spoc-activity',
+        icon: Activity,
+        perm: 'spocs.read',
+        keywords: ['activity', 'calls', 'call status', 'comments', 'tasks', 'call back', 'change history'],
       },
       {
         label: 'Replies',

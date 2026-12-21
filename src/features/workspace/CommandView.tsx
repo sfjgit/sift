@@ -93,7 +93,7 @@ import {
 } from '@/features/programmes/Programmes';
 import { AssignedReportDialog } from '@/features/reports/AssignedReport';
 import { useDebouncedCallback } from 'use-debounce';
-import { coverageApi, spocsApi } from '@/lib/api/endpoints';
+import { coverageApi, spocActivityApi, spocsApi } from '@/lib/api/endpoints';
 import { useUrlState } from '@/lib/nav/url-state';
 import { useUi } from '@/stores/ui';
 import { fmtNumber } from '@/lib/format';
@@ -886,6 +886,12 @@ export function CommandView() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [senderOpen, setSenderOpen] = useState(false);
   const [savedTplOpen, setSavedTplOpen] = useState(false);
+  // CASPA warms the SPOC Activity figures in the background when the dashboard opens, so the
+  // 📋 SPOC Activity page then loads from its 15-minute cache
+  useEffect(() => {
+    const t = setTimeout(() => void spocActivityApi.get({}).catch(() => {}), 4000);
+    return () => clearTimeout(t);
+  }, []);
 
   // ── records: CASPA "Summary" — the SAME SPOC slice, grouped by client ──
   const [csort, setCsort] = useState<{ by: ClientSummarySort; dir: 'asc' | 'desc' }>({
@@ -1736,6 +1742,14 @@ export function CommandView() {
               title="CASPA Sender Report: mails by sender domain / email — delivered, opened, clicked, bounced, dropped"
             >
               📤 Sender Report
+            </Button>
+            <Button variant="outline" size="sm" asChild>
+              <Link
+                href="/spoc-activity"
+                title="CASPA SPOC Activity: calls, comments, tasks, mails and meetings logged against SPOCs"
+              >
+                📋 SPOC Activity
+              </Link>
             </Button>
             <Button
               variant="outline"

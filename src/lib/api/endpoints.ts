@@ -1330,3 +1330,24 @@ export const supportApi = {
   diagnose: (id: string) =>
     api.post<import('@/types/support').Diagnosis>(`/tickets/${id}/diagnose`),
 };
+
+/** CASPA 📋 SPOC Activity dashboard (spoc_activity_dashboard.php) */
+export const spocActivityApi = {
+  get: (params: Record<string, unknown>) =>
+    api.get<import('@/types/spocActivityDashboard').SpocActivityDashboard>('/spoc-activity', params),
+  clients: (params: Record<string, unknown>) =>
+    api.get<{ items: import('@/types/spocActivityDashboard').SadClient[]; capped: boolean }>(
+      '/spoc-activity/clients',
+      params
+    ),
+  exportCsv: async (params: Record<string, unknown>) => {
+    const res = await blobRequest(() =>
+      http.get('/spoc-activity/export', { params, responseType: 'blob', timeout: 300_000 })
+    );
+    saveBlob(
+      res.data as Blob,
+      'spoc_activity.csv',
+      res.headers['content-disposition'] as string | undefined
+    );
+  },
+};
