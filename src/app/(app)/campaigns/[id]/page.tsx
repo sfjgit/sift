@@ -15,6 +15,7 @@ import { PageTitle } from '@/components/common/PageHeader';
 import { StatCard } from '@/components/common/StatCard';
 import { ErrorState, Spinner } from '@/components/common/states';
 import { RequirePermission } from '@/features/auth/RequirePermission';
+import { ApprovalPanel } from '@/features/campaigns/ApprovalPanel';
 import { useCampaign } from '@/features/campaigns/queries';
 import { fmtDateTime, fmtNumber, fullName } from '@/lib/format';
 import type { CampaignStatus, RecipientStatus } from '@/types/campaigns';
@@ -128,6 +129,7 @@ function CampaignDetailPage() {
         {c.scheduledAt ? ` · scheduled ${fmtDateTime(c.scheduledAt)}` : ''}
         {c.dispatchedAt ? ` · sent ${fmtDateTime(c.dispatchedAt)}` : ''}
       </p>
+      <ApprovalPanel campaignId={c.id} channel={c.channel} creatorId={c.createdBy.id} />
 
       {/* the results — every number from the provider's webhooks */}
       <div className="grid gap-2 sm:grid-cols-3 xl:grid-cols-6">

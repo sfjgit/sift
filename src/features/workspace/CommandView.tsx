@@ -1743,6 +1743,11 @@ export function CommandView() {
             >
               📤 Sender Report
             </Button>
+            <Button variant="outline" size="sm" asChild>
+              <Link href="/campaign-approvals" title="CASPA Campaign Approvals: e-mail campaigns waiting for your approval">
+                ✅ Campaign Approvals
+              </Link>
+            </Button>
             {(isSuperAdmin || user?.caspaUserType === 8) && (
               <Button variant="outline" size="sm" asChild>
                 <Link href="/sales-review" title="CASPA SPOC Sales Review: sales person × sales status, meetings, proposals">

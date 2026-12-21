@@ -7,6 +7,7 @@
 
 import {
   Activity,
+  CheckCheck,
   Ticket,
   ArchiveRestore,
   ArrowRightLeft,
@@ -236,6 +237,13 @@ export const NAV_SECTIONS: NavSection[] = [
         icon: Megaphone,
         perm: 'outreach.read',
         keywords: ['campaign', 'mql', 'sql', 'whatsapp', 'fresh', 'follow up', 'blast', 'send'],
+      },
+      {
+        label: 'Campaign approvals',
+        href: '/campaign-approvals',
+        icon: CheckCheck,
+        perm: 'spocs.read',
+        keywords: ['approve', 'approval', 'reject', 'restore', 'level', 'waiting for me', 'campaign approval'],
       },
       {
         label: 'Weekly review',

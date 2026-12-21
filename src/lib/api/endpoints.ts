@@ -1359,3 +1359,31 @@ export const salesReviewApi = {
   drill: (params: Record<string, unknown>) =>
     api.get<import('@/types/salesReview').SalesReviewDrill>('/sales-review/drill', params),
 };
+
+// CASPA ✅ Campaign Approvals (?api=camp_approval)
+type ApprovalDecision = {
+  spocIds?: string[];
+  note?: string;
+  rejectNote?: string;
+  restoreIds?: string[];
+  restoreNote?: string;
+};
+export const campaignApprovalsApi = {
+  list: (params: Record<string, unknown>) =>
+    api.get<import('@/types/campaignApprovals').ApprovalList>('/campaign-approvals', params),
+  count: () => api.get<{ mine: number }>('/campaign-approvals/count'),
+  urgent: () =>
+    api.get<{ n: number; hours: number; camps: { id: string; name: string; sendAt: string; level: number }[] }>(
+      '/campaign-approvals/urgent'
+    ),
+  ofCampaign: (id: string) =>
+    api.get<import('@/types/campaignApprovals').ApprovalSummary | null>(`/campaign-approvals/by-campaign/${id}`),
+  submit: (campaignId: string) =>
+    api.post<import('@/types/campaignApprovals').ApprovalSummary>('/campaign-approvals/submit', { campaignId }),
+  approve: (id: string, body: ApprovalDecision) => api.post<unknown>(`/campaign-approvals/${id}/approve`, body),
+  reject: (id: string, body: ApprovalDecision) => api.post<unknown>(`/campaign-approvals/${id}/reject`, body),
+  restore: (id: string, body: ApprovalDecision) => api.post<unknown>(`/campaign-approvals/${id}/restore`, body),
+  rules: () => api.get<import('@/types/campaignApprovals').ApprovalRules>('/campaign-approvals/rules'),
+  saveRules: (body: Omit<import('@/types/campaignApprovals').ApprovalRules, 'names'>) =>
+    api.put<unknown>('/campaign-approvals/rules', body),
+};

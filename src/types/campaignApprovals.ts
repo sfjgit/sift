@@ -1,0 +1,89 @@
+// File: campaignApprovals.ts
+// Path: src/types/campaignApprovals.ts
+//
+// /campaign-approvals — CASPA ✅ Campaign Approvals (4 levels, SPOC by SPOC).
+
+export interface ApprovalLevel {
+  n: 1 | 2 | 3 | 4;
+  user: string;
+  status: string; // waiting | pending | approved | rejected | skipped
+  at: string | null;
+  note: string | null;
+}
+export interface ApprovalHistory {
+  level: number;
+  action: 'approved' | 'rejected' | 'restored';
+  user: string;
+  at: string;
+  comment: string;
+}
+export interface ApprovalRecipient {
+  spocId: string;
+  name: string;
+  designation: string;
+  email: string | null;
+  clientId: string;
+  client: string;
+  clientCategory: string;
+  assignedSales: string;
+  approvalStatus: string;
+  sendStatus: string | null;
+  segments: string[];
+  history: ApprovalHistory[];
+  l2By: string;
+  l2Wait: string;
+  canTick: boolean;
+  canRestore: boolean;
+}
+export interface ApprovalRow {
+  id: string;
+  campaignId: string;
+  name: string;
+  title: string;
+  serviceLine: string;
+  category: string | null;
+  createdBy: string;
+  createdById: string;
+  submittedAt: string;
+  sendAt: string | null;
+  sender: string | null;
+  templateType: string;
+  templateName: string | null;
+  status: 'pending' | 'approved' | 'rejected';
+  imported: boolean;
+  oneLevel: boolean;
+  stage: number;
+  levels: ApprovalLevel[];
+  spocCount: number;
+  salesOnly: boolean;
+  l2DoneByMe: boolean;
+  myTurn: boolean;
+  actLevel: number;
+  comments: (Omit<ApprovalHistory, 'at'> & { at: string; spocCount: number })[];
+  recipientsTotal: number;
+  recipients: ApprovalRecipient[];
+}
+export interface ApprovalList {
+  rows: ApprovalRow[];
+  me: { id: string; name: string; isL4: boolean; isL34: boolean; admin: boolean; segments: boolean };
+  pendingDates: { date: string; n: number }[];
+}
+export interface ApprovalSummary {
+  id: string;
+  status: string;
+  stage: number;
+  l1: string | null;
+  l1Status: string;
+  l2: string;
+  l2Status: string;
+  l3: string | null;
+  l3Status: string;
+  l4: string | null;
+  l4Status: string;
+  imported?: boolean;
+}
+export interface ApprovalRules {
+  chains: { creatorId: string | null; l1UserId: string | null; l4UserId: string }[];
+  lines: { serviceLine: 'CSR' | 'KaaS' | 'TaaS'; l3UserId: string | null; salesLevel: boolean }[];
+  names: Record<string, string>;
+}

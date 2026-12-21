@@ -9,11 +9,11 @@
 
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { BellRing, CalendarClock, MessagesSquare, PhoneCall } from 'lucide-react';
+import { BellRing, CalendarClock, CheckCheck, MessagesSquare, PhoneCall, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { usePermissions } from '@/features/auth/usePermissions';
-import { repliesApi } from '@/lib/api/endpoints';
+import { campaignApprovalsApi, repliesApi } from '@/lib/api/endpoints';
 
 export function WaitingAlert() {
   const { can } = usePermissions();
@@ -23,15 +23,41 @@ export function WaitingAlert() {
     refetchInterval: 120_000,
     enabled: can('spocs.read'),
   });
+  // e-mail campaigns waiting for my approval (CASPA camp_approval&act=count), and the CSR ones sending within 24 h
+  const ap = useQuery({
+    queryKey: ['campaign-approvals-count'],
+    queryFn: () => campaignApprovalsApi.count(),
+    refetchInterval: 120_000,
+    enabled: can('spocs.read'),
+  });
+  const urgent = useQuery({
+    queryKey: ['campaign-approvals-count', 'urgent'],
+    queryFn: () => campaignApprovalsApi.urgent(),
+    refetchInterval: 120_000,
+    enabled: can('spocs.read') && (ap.data?.mine ?? 0) > 0,
+  });
   const d = q.data;
-  const total = d ? d.replies + d.calls + d.overdueTasks : 0;
+  const approvals = ap.data?.mine ?? 0;
+  const total = (d ? d.replies + d.calls + d.overdueTasks : 0) + approvals;
+  const u = urgent.data;
   if (!total) return null;
   const lines = [
-    { n: d!.replies, href: '/replies?status=answerable', icon: MessagesSquare, text: (n: number) => `${n} repl${n === 1 ? 'y' : 'ies'} to answer` },
-    { n: d!.calls, href: '/call-priority', icon: PhoneCall, text: (n: number) => `${n} SPOC${n === 1 ? '' : 's'} to call from yesterday’s campaigns` },
-    { n: d!.overdueTasks, href: '/workspace', icon: CalendarClock, text: (n: number) => `${n} overdue task${n === 1 ? '' : 's'}` },
+    { n: approvals, href: '/campaign-approvals', icon: CheckCheck, text: (n: number) => `${n} e-mail campaign${n === 1 ? '' : 's'} waiting for your approval` },
+    { n: d?.replies ?? 0, href: '/replies?status=answerable', icon: MessagesSquare, text: (n: number) => `${n} repl${n === 1 ? 'y' : 'ies'} to answer` },
+    { n: d?.calls ?? 0, href: '/call-priority', icon: PhoneCall, text: (n: number) => `${n} SPOC${n === 1 ? '' : 's'} to call from yesterday’s campaigns` },
+    { n: d?.overdueTasks ?? 0, href: '/workspace', icon: CalendarClock, text: (n: number) => `${n} overdue task${n === 1 ? '' : 's'}` },
   ].filter(l => l.n > 0);
   return (
+    <>
+      {u && u.n > 0 && (
+        <Link
+          href="/campaign-approvals"
+          className="inline-flex items-center gap-1 rounded-md bg-red-600 px-2 py-1 text-xs font-semibold text-white hover:bg-red-700"
+          title={u.camps.map(c => `${c.name} · level ${c.level}`).join('\n')}
+        >
+          <TriangleAlert className="size-4" /> {u.n} CSR campaign{u.n === 1 ? '' : 's'} send within {u.hours} h — approve now
+        </Link>
+      )}
     <Popover>
       <PopoverTrigger asChild>
         <Button variant="outline" size="sm" className="gap-1 border-amber-400 text-amber-700 hover:bg-amber-50 dark:text-amber-300" title="Things waiting for you">
@@ -53,5 +79,6 @@ export function WaitingAlert() {
         </ul>
       </PopoverContent>
     </Popover>
+    </>
   );
 }
