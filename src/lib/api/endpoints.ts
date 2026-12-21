@@ -622,6 +622,11 @@ export const waCampaignsApi = {
   waem: () => api.get<import('@/types/whatsapp').Waem>('/wa-campaigns/waem'),
   /** G10 — the personal Bot Room */
   botroom: () => api.get<import('@/types/whatsapp').WaBotRoom>('/wa-campaigns/botroom'),
+  /** G12 — the WhatsApp rules: mine (what is off for me), all (admins), save */
+  rulesMine: () => api.get<import('@/types/whatsapp').WaRulesMine>('/wa-campaigns/rules/mine'),
+  rules: () => api.get<import('@/types/whatsapp').WaRulesAll>('/wa-campaigns/rules'),
+  saveRules: (rules: import('@/types/whatsapp').WaRules) =>
+    api.put<{ rules: import('@/types/whatsapp').WaRules }>('/wa-campaigns/rules', rules),
 };
 
 export const deliveryTrackingApi = {

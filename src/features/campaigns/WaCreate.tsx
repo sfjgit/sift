@@ -30,6 +30,7 @@ import { fmtDate, fmtDateTime, fmtNumber } from '@/lib/format';
 import type { WaMessage } from '@/types/whatsapp';
 import { categoryRank, desigRank } from './CreateAssign';
 import { MessageLogDialog } from './MessageLog';
+import { useWaRulesMine } from './WaRules';
 import {
   cleanParams,
   SpocTable,
@@ -251,14 +252,18 @@ export function WaCreatePane({
   const msgs = useQuery({ queryKey: ['whatsapp', 'messages'], queryFn: whatsappApi.messages });
   const usage = useQuery({ queryKey: ['wa-campaigns', 'usage'], queryFn: waCampaignsApi.usage });
   const info = useQuery({ queryKey: ['wa-campaigns', 'info'], queryFn: waCampaignsApi.info });
+  const rules = useWaRulesMine().data; // G12: messages not offered, 📅 / ▶ switched off
+  const offered = useMemo(
+    () => (msgs.data ?? []).filter(m => !rules?.hideMsgs.includes(m.id)),
+    [msgs.data, rules]
+  );
   const cats = useMemo(
-    () =>
-      [...new Set((msgs.data ?? []).map(m => (m.category ?? '').trim()).filter(Boolean))].sort(),
-    [msgs.data]
+    () => [...new Set(offered.map(m => (m.category ?? '').trim()).filter(Boolean))].sort(),
+    [offered]
   );
   const shownMsgs = useMemo(
-    () => (msgs.data ?? []).filter(m => !cat || (m.category ?? '').trim() === cat),
-    [msgs.data, cat]
+    () => offered.filter(m => !cat || (m.category ?? '').trim() === cat),
+    [offered, cat]
   );
   useEffect(() => {
     if (!msgs.data) return; // still loading: keep a message picked in WA Templates
@@ -557,23 +562,27 @@ export function WaCreatePane({
               >
                 👁 Preview message
               </Button>
-              <Button
-                size="sm"
-                disabled={busy}
-                title="Schedule the chosen message for the selected SPOCs at the Campaign Date & Time; it goes for 2-level approval first"
-                onClick={schedule}
-              >
-                📅 Schedule
-              </Button>
-              <Button
-                size="sm"
-                variant="destructive"
-                disabled={busy}
-                title="Queue the chosen message for the selected SPOCs now - no approval, no schedule"
-                onClick={sendNow}
-              >
-                ▶ Send Now
-              </Button>
+              {!rules?.off.includes('create') && (
+                <Button
+                  size="sm"
+                  disabled={busy}
+                  title="Schedule the chosen message for the selected SPOCs at the Campaign Date & Time; it goes for 2-level approval first"
+                  onClick={schedule}
+                >
+                  📅 Schedule
+                </Button>
+              )}
+              {!rules?.off.includes('send') && (
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  disabled={busy}
+                  title="Queue the chosen message for the selected SPOCs now - no approval, no schedule"
+                  onClick={sendNow}
+                >
+                  ▶ Send Now
+                </Button>
+              )}
             </div>
             {msg && (
               <span className="text-[11px] text-muted-foreground">

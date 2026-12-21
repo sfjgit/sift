@@ -9,6 +9,8 @@
 //   WhatsApp Report (G5)      WaReport.tsx — every message and its result, filters, cards, reply, 📥 Excel
 //   📧 Email → WhatsApp (G9)  WaEmailReport.tsx — WhatsApp campaigns made from e-mail campaigns, approval + results
 //   🤖 Bot Room (G10)          WaBotRoom.tsx — the robots tell what they did with YOUR WhatsApp work
+//   ⚙️ Rules (G12)            WaRules.tsx — which WhatsApp parts are on, who is exempt / has none, Send Now limits;
+//                             the tabs switched off for me are hidden (useWaRulesMine)
 //   WhatsApp Approvals (G4)   WaApprovals.tsx — Waiting for me / I created / All, tick + comment, count on the tab
 //   📜 My WhatsApp campaigns (G6) — WaApprovals.tsx WaMyCampaignsDialog
 // sift never sends: WhatsApp messages are queued for n8n.
@@ -19,6 +21,8 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { WaBotRoomPane } from './WaBotRoom';
+import { WaRulesPane, useWaRulesMine } from './WaRules';
+import { usePermissions } from '@/features/auth/usePermissions';
 import { WaApprovalsPane, WaMyCampaignsDialog, useWaApprCount } from './WaApprovals';
 import { WaCreatePane } from './WaCreate';
 import { WaEmailReportPane } from './WaEmailReport';
@@ -34,7 +38,8 @@ export type WaTab =
   | 'report'
   | 'waem'
   | 'botroom'
-  | 'approvals';
+  | 'approvals'
+  | 'rules';
 const WA_TABS: [WaTab, string, string][] = [
   [
     'status',
@@ -81,20 +86,42 @@ export function WhatsAppPane({
   const [hist, setHist] = useState(false);
   const [repMsg, setRepMsg] = useState('');
   const count = useWaApprCount();
+  const { can } = usePermissions();
+  const rules = useWaRulesMine().data;
+  // G12: the parts switched off for me are hidden (the server refuses them too); ⚙️ Rules for outreach.manage
+  const tabs = [
+    ...WA_TABS.filter(([t]) => t === 'rules' || !rules?.off.includes(t)),
+    ...(can('outreach.manage')
+      ? [
+          [
+            'rules',
+            '⚙️ Rules',
+            'WhatsApp rules: which parts are on, who is exempt, Send Now limits',
+          ] as [WaTab, string, string],
+        ]
+      : []),
+  ];
   const [preset, setPreset] = useState<{
     stage: WaStage | 'all';
     own: boolean;
     msgId?: string;
     client?: string;
   }>({ stage: 'fresh', own: false });
+  if (rules?.none && !can('outreach.manage'))
+    return (
+      <p className="py-6 text-center text-muted-foreground">
+        WhatsApp is switched off for your login. Please ask the WhatsApp admin.
+      </p>
+    );
+  const shown = tabs.some(([t]) => t === tab) ? tab : (tabs[0]?.[0] ?? 'rules');
   return (
     <div className="space-y-2 text-xs">
       <div className="flex flex-wrap items-center gap-1">
-        {WA_TABS.map(([t, l, hint]) => (
+        {tabs.map(([t, l, hint]) => (
           <Button
             key={t}
             size="sm"
-            variant={tab === t ? 'secondary' : 'ghost'}
+            variant={shown === t ? 'secondary' : 'ghost'}
             title={hint}
             onClick={() => (setTab(t), t === 'report' && setRepMsg(''))}
           >
@@ -118,10 +145,10 @@ export function WhatsAppPane({
           <Link href="/whatsapp">📜 My scheduled WhatsApp</Link>
         </Button>
       </div>
-      {(tab === 'status' || tab === 'meet') && (
+      {(shown === 'status' || shown === 'meet') && (
         <WaStatusPane
-          key={tab}
-          meetOnly={tab === 'meet'}
+          key={shown}
+          meetOnly={shown === 'meet'}
           params={params}
           onCreate={(stage, own, client) => {
             setPreset(p => ({ ...p, stage, own, ...(client && { client }) }));
@@ -129,7 +156,7 @@ export function WhatsAppPane({
           }}
         />
       )}
-      {tab === 'create' && (
+      {shown === 'create' && (
         <WaCreatePane
           params={params}
           initialStage={preset.stage}
@@ -138,7 +165,7 @@ export function WhatsAppPane({
           initialClient={preset.client}
         />
       )}
-      {tab === 'templates' && (
+      {shown === 'templates' && (
         <WaTemplatesPane
           onUse={msgId => {
             setPreset(p => ({ ...p, msgId }));
@@ -150,10 +177,13 @@ export function WhatsAppPane({
           }}
         />
       )}
-      {tab === 'report' && <WaReportPane key={repMsg} params={params} initial={{ msg: repMsg }} />}
-      {tab === 'waem' && <WaEmailReportPane />}
-      {tab === 'botroom' && <WaBotRoomPane />}
-      {tab === 'approvals' && <WaApprovalsPane />}
+      {shown === 'report' && (
+        <WaReportPane key={repMsg} params={params} initial={{ msg: repMsg }} />
+      )}
+      {shown === 'waem' && <WaEmailReportPane />}
+      {shown === 'botroom' && <WaBotRoomPane />}
+      {shown === 'approvals' && <WaApprovalsPane />}
+      {shown === 'rules' && <WaRulesPane />}
       {hist && <WaMyCampaignsDialog onClose={() => setHist(false)} />}
     </div>
   );

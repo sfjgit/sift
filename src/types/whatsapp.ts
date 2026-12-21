@@ -170,3 +170,37 @@ export interface WaBotRoom {
   bots: Record<string, { state: WaBotState; metric: string; last: string; say: string }>;
   feed: { at: string; bot: string; icon: string; text: string; status: 'ok' | 'wait' | 'bad' }[];
 }
+
+/** G12 — the WhatsApp rules (GET/PUT /wa-campaigns/rules) */
+export type WaPart =
+  | 'status'
+  | 'meet'
+  | 'create'
+  | 'send'
+  | 'templates'
+  | 'report'
+  | 'waem'
+  | 'botroom'
+  | 'approvals';
+export interface WaRules {
+  off: WaPart[];
+  full: string[];
+  none: string[];
+  maxClick: number;
+  hideMsgs: string[];
+  sunday: boolean;
+  sendFrom: string;
+  sendTo: string;
+}
+export interface WaRulesMine {
+  none: boolean;
+  off: WaPart[];
+  hideMsgs: string[];
+  send: { maxClick: number; sunday: boolean; sendFrom: string; sendTo: string } | null;
+}
+export interface WaRulesAll {
+  rules: WaRules;
+  parts: WaPart[];
+  users: { id: string; name: string }[];
+  messages: { id: string; name: string; serviceLine: string | null }[];
+}
