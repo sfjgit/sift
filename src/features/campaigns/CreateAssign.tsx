@@ -51,7 +51,7 @@ const CONTACT_STAGES: [string, string][] = [
 const FU = ['FU1', 'FU2', 'FU3', 'FU4', 'FU5'] as const;
 
 /** CASPA clientCategoryRank: Giga first … Femto last, blank at the end */
-function categoryRank(label?: string | null) {
+export function categoryRank(label?: string | null) {
   const l = String(label ?? '')
     .toLowerCase()
     .trim();
@@ -74,7 +74,7 @@ function categoryRank(label?: string | null) {
   return t < 0 ? 50 : t;
 }
 /** CASPA ccDesigRank (16 Nov 2026): bigger = picked first */
-function desigRank(d?: string | null) {
+export function desigRank(d?: string | null) {
   const t = String(d ?? '').toLowerCase();
   const topic = /\bcsr\b|corporate social|social responsib|sustainab|\besg\b|\behs\b/.test(t)
     ? 50

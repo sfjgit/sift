@@ -57,3 +57,24 @@ export interface WaQueueSend {
     };
   }[];
 }
+
+/** WA Create Campaign (G2): the creator's approval chain — no Level 1 = one level only */
+export interface WaCampInfo {
+  l1: { id: string; name: string; self: boolean } | null;
+  l2: { id: string; name: string; self: boolean } | null;
+  max: number;
+  aheadDays: number;
+  canApprove: boolean;
+}
+
+export interface WaCampCreated {
+  campaignId: string;
+  campaignNo: string | null;
+  message: string;
+  count: number;
+  skipped: { spocId: string; name: string; text: string }[];
+  final: boolean;
+  scheduledAt: string;
+  l1: { name: string; status: string } | null;
+  l2: { name: string; status: string } | null;
+}

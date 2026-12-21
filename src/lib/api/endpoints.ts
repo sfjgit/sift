@@ -604,6 +604,15 @@ export const whatsappApi = {
     api.get<import('@/types/whatsapp').WaQueueSend[]>('/whatsapp/queue', params),
 };
 
+/** CASPA WhatsApp Pre-Campaigns (?api=wa_camp_approval): scheduled WhatsApp campaigns + 2-level approval */
+export const waCampaignsApi = {
+  info: () => api.get<import('@/types/whatsapp').WaCampInfo>('/wa-campaigns/info'),
+  usage: () =>
+    api.get<Record<string, { n: number; last: string | null }>>('/wa-campaigns/usage'),
+  create: (body: { spocIds: string[]; programmeId: string; scheduledAt: string }) =>
+    api.post<import('@/types/whatsapp').WaCampCreated>('/wa-campaigns', body),
+};
+
 export const deliveryTrackingApi = {
   report: (params?: DeliveryReportParams) => api.get<DeliveryReport>('/delivery-tracking', params),
   save: (body: DeliveryInput) => api.put<DeliveryRecord>('/delivery-tracking', body),

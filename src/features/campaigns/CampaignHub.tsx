@@ -30,7 +30,7 @@ import { PtplQueuePane } from './PersonalMails';
 import { AutoCampaignPane } from './AutoCampaign';
 import { SavedTemplatesDialog } from './SavedTemplates';
 import { SenderReportDialog } from './SenderReport';
-import { WhatsAppPane } from './WhatsAppHub';
+import { WhatsAppPane } from './WhatsAppTabs';
 
 type Channel = 'email' | 'wa' | 'both' | 'li';
 type Tab = 'status' | 'create' | 'templates' | 'queue' | 'auto' | 'sender' | 'history';

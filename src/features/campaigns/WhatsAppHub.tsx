@@ -99,15 +99,6 @@ interface WaList<T> {
   rows: T[];
 }
 
-type WaTab = 'status';
-const WA_TABS: [WaTab, string, string][] = [
-  [
-    'status',
-    'WhatsApp Status',
-    'Where every SPOC with a WhatsApp mobile stands, and how many clients are fully covered',
-  ],
-];
-
 export const cleanParams = (p: Record<string, unknown>) =>
   Object.fromEntries(
     Object.entries(p).filter(
@@ -118,37 +109,6 @@ export const cleanParams = (p: Record<string, unknown>) =>
         !(Array.isArray(v) && !v.length)
     )
   );
-
-export function WhatsAppPane({
-  params,
-  onCreate,
-}: {
-  params: Record<string, unknown>;
-  onCreate?: (stage: WaStage | 'all', own: boolean) => void;
-}) {
-  const [tab, setTab] = useState<WaTab>('status');
-  return (
-    <div className="space-y-2 text-xs">
-      <div className="flex flex-wrap items-center gap-1">
-        {WA_TABS.map(([t, l, hint]) => (
-          <Button
-            key={t}
-            size="sm"
-            variant={tab === t ? 'secondary' : 'ghost'}
-            title={hint}
-            onClick={() => setTab(t)}
-          >
-            {l}
-          </Button>
-        ))}
-        <Button size="sm" variant="ghost" asChild title="What you queued for n8n to send">
-          <Link href="/whatsapp">📜 My scheduled WhatsApp</Link>
-        </Button>
-      </div>
-      {tab === 'status' && <WaStatusPane params={params} onCreate={onCreate} />}
-    </div>
-  );
-}
 
 type View =
   | { kind: 'stage'; stage: WaStage | 'all'; meet: boolean }
@@ -423,11 +383,14 @@ export function SpocTable({
   loading,
   pick,
   onHistory,
+  shared,
 }: {
   rows: WaSpocRow[];
   loading: boolean;
   pick?: { selected: Set<string>; toggle: (id: string) => void; all: (on: boolean) => void };
   onHistory?: (r: WaSpocRow) => void;
+  /** mobile → how many listed SPOC rows share it (CASPA "shared ×N": one message per mobile) */
+  shared?: Map<string, number>;
 }) {
   const { view, th } = useSort(rows, SPOC_SORT);
   return (
@@ -487,7 +450,17 @@ export function SpocTable({
               <td>{r.name || '–'}</td>
               <td>{r.designation || '–'}</td>
               <td>{r.spocBy || '–'}</td>
-              <td className="whitespace-nowrap font-mono">{r.mobile}</td>
+              <td className="whitespace-nowrap font-mono">
+                {r.mobile}
+                {(shared?.get(r.mobile) ?? 0) > 1 && (
+                  <span
+                    className="ml-1 rounded bg-amber-100 px-1 font-sans text-[10px] text-amber-800"
+                    title={`The same mobile is on ${shared!.get(r.mobile)} SPOC rows in this list: it gets one message`}
+                  >
+                    shared ×{shared!.get(r.mobile)}
+                  </span>
+                )}
+              </td>
               <td className="whitespace-nowrap">
                 <button
                   type="button"
