@@ -5,7 +5,7 @@
 // campaign pane, all following the dashboard's filters and the person's scope, split by client segment
 // (All / IT / Non-IT / …) and by channel — ✉️ Email · 💬 WhatsApp · ✉️+💬 Email & WhatsApp · 🔗 LinkedIn —
 // each channel showing only its own tabs (CASPA CHAN_TABS). The panes are the same ones the workspace
-// buttons open as dialogs, here shown inline. The WhatsApp channel's own tabs come with the WhatsApp suite (G).
+// buttons open as dialogs, here shown inline. The WhatsApp channel's tabs live in WhatsAppHub.tsx (suite G).
 
 'use client';
 
@@ -30,6 +30,7 @@ import { PtplQueuePane } from './PersonalMails';
 import { AutoCampaignPane } from './AutoCampaign';
 import { SavedTemplatesDialog } from './SavedTemplates';
 import { SenderReportDialog } from './SenderReport';
+import { WhatsAppPane } from './WhatsAppHub';
 
 type Channel = 'email' | 'wa' | 'both' | 'li';
 type Tab = 'status' | 'create' | 'templates' | 'queue' | 'auto' | 'sender' | 'history';
@@ -251,16 +252,8 @@ export function CampaignHubDialog({
           )}
 
           {chan === 'wa' && (
-            <div className="space-y-2 p-2 text-sm">
-              <p>
-                WhatsApp today: tick SPOCs in the roster and use 💬 to queue an approved message
-                (n8n sends it), and see what you queued in{' '}
-                <Link className="underline" href="/whatsapp">
-                  My scheduled WhatsApp
-                </Link>
-                . The WhatsApp tabs (status, create, templates, approvals, reports, Calendly
-                meetings, bot room) arrive with the WhatsApp suite.
-              </p>
+            <div className="p-2">
+              <WhatsAppPane params={hubParams} />
             </div>
           )}
           {chan === 'both' && <ChannelPane params={hubParams} />}
