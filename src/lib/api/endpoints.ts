@@ -1351,3 +1351,11 @@ export const spocActivityApi = {
     );
   },
 };
+
+// CASPA 📈 SPOC Sales Review (csr_sales_report_taas.php)
+export const salesReviewApi = {
+  get: (params: Record<string, unknown>) =>
+    api.get<import('@/types/salesReview').SalesReview>('/sales-review', params),
+  drill: (params: Record<string, unknown>) =>
+    api.get<import('@/types/salesReview').SalesReviewDrill>('/sales-review/drill', params),
+};

@@ -120,6 +120,13 @@ export const NAV_SECTIONS: NavSection[] = [
         keywords: ['pre mql', 'mql', 'sql', 'replies', 'funnel', 'leads'],
       },
       {
+        label: 'SPOC sales review',
+        href: '/sales-review',
+        icon: BarChart3,
+        perm: 'spocs.read',
+        keywords: ['sales report', 'sales status', 'sales person', 'pivot', 'meetings', 'proposals', 'taas'],
+      },
+      {
         label: 'SPOC activity',
         href: '/spoc-activity',
         icon: Activity,
