@@ -7,6 +7,7 @@
 //   WA Create Campaign (G2)   WaCreate.tsx — schedule for 2-level approval, or ▶ Send Now (queued at once)
 //   WA Templates (G3)         WaTemplates.tsx — the approved messages as the phone shows them, ✓ Use for campaign
 //   WhatsApp Report (G5)      WaReport.tsx — every message and its result, filters, cards, reply, 📥 Excel
+//   📧 Email → WhatsApp (G9)  WaEmailReport.tsx — WhatsApp campaigns made from e-mail campaigns, approval + results
 //   WhatsApp Approvals (G4)   WaApprovals.tsx — Waiting for me / I created / All, tick + comment, count on the tab
 //   📜 My WhatsApp campaigns (G6) — WaApprovals.tsx WaMyCampaignsDialog
 // sift never sends: WhatsApp messages are queued for n8n.
@@ -18,11 +19,12 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { WaApprovalsPane, WaMyCampaignsDialog, useWaApprCount } from './WaApprovals';
 import { WaCreatePane } from './WaCreate';
+import { WaEmailReportPane } from './WaEmailReport';
 import { WaReportPane } from './WaReport';
 import { WaTemplatesPane } from './WaTemplates';
 import { WaStatusPane, type WaStage } from './WhatsAppHub';
 
-type WaTab = 'status' | 'meet' | 'create' | 'templates' | 'report' | 'approvals';
+type WaTab = 'status' | 'meet' | 'create' | 'templates' | 'report' | 'waem' | 'approvals';
 const WA_TABS: [WaTab, string, string][] = [
   [
     'status',
@@ -44,6 +46,11 @@ const WA_TABS: [WaTab, string, string][] = [
     'report',
     'WhatsApp Report',
     'Every WhatsApp message and what happened to it: delivered, read, replied, not delivered',
+  ],
+  [
+    'waem',
+    '📧 Email → WhatsApp',
+    'WhatsApp campaigns made from e-mail campaigns: their approval and results',
   ],
   [
     'approvals',
@@ -127,6 +134,7 @@ export function WhatsAppPane({ params }: { params: Record<string, unknown> }) {
         />
       )}
       {tab === 'report' && <WaReportPane key={repMsg} params={params} initial={{ msg: repMsg }} />}
+      {tab === 'waem' && <WaEmailReportPane />}
       {tab === 'approvals' && <WaApprovalsPane />}
       {hist && <WaMyCampaignsDialog onClose={() => setHist(false)} />}
     </div>

@@ -618,6 +618,8 @@ export const waCampaignsApi = {
     api.post<import('@/types/whatsapp').WaDecision>(`/wa-campaigns/${id}/approve`, body),
   reject: (id: string, note: string) =>
     api.post<import('@/types/whatsapp').WaDecision>(`/wa-campaigns/${id}/reject`, { note }),
+  /** G9 — WhatsApp campaigns made from e-mail campaigns */
+  waem: () => api.get<import('@/types/whatsapp').Waem>('/wa-campaigns/waem'),
 };
 
 export const deliveryTrackingApi = {

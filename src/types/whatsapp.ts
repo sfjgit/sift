@@ -122,3 +122,35 @@ export interface WaDecision {
   released?: number;
   rejected?: number;
 }
+
+/** G9 — GET /wa-campaigns/waem: a WhatsApp campaign made from an e-mail campaign */
+export interface WaemRow {
+  id: string;
+  campaignId: string;
+  campaignNo: string | null;
+  email: { id: string; name: string } | null;
+  category: string;
+  message: string;
+  scheduledAt: string;
+  createdAt: string;
+  createdBy: string;
+  status: 'pending' | 'approved' | 'rejected';
+  campaignStatus: string;
+  l2: { name: string; status: string; at: string | null; note: string | null };
+  contacts: number;
+  approved: number;
+  skipped: number | null;
+  sentAt: string | null;
+  sent: number;
+  delivered: number;
+  read: number;
+  replied: number;
+  failed: number;
+  held: number;
+  canDecide: boolean;
+}
+export interface Waem {
+  rows: WaemRow[];
+  isApprover: boolean;
+  approvers: string[];
+}
