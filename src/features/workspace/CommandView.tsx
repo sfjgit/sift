@@ -124,6 +124,7 @@ import { useAuth } from '@/features/auth/AuthProvider';
 import { IdListFilter } from './IdListFilter';
 import { MailStatusDialog, mailStageLabel } from '@/features/campaigns/MailStatus';
 import { CreateAssignDialog } from '@/features/campaigns/CreateAssign';
+import { CampaignHubDialog } from '@/features/campaigns/CampaignHub';
 import { CampaignHistoryDialog } from '@/features/campaigns/CampaignHistory';
 import { SenderReportDialog } from '@/features/campaigns/SenderReport';
 import { SavedTemplatesDialog } from '@/features/campaigns/SavedTemplates';
@@ -887,6 +888,8 @@ export function CommandView() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [senderOpen, setSenderOpen] = useState(false);
   const [savedTplOpen, setSavedTplOpen] = useState(false);
+  // E1 📣 Campaigns hub (CASPA campaignOverlay)
+  const [hubOpen, setHubOpen] = useState(false);
   // E4 Create & Assign: open on its own, or with the SPOCs ticked in Saved Templates
   const [createOpen, setCreateOpen] = useState<{ spocIds: string[]; category: string } | true | null>(null);
   // CASPA warms the SPOC Activity figures in the background when the dashboard opens, so the
@@ -1731,6 +1734,13 @@ export function CommandView() {
               📧 Mail Status
             </Button>
             <Button
+              size="sm"
+              onClick={() => setHubOpen(true)}
+              title="CASPA 📣 Campaigns: every campaign pane in one place — e-mail, WhatsApp, both, LinkedIn — following these filters"
+            >
+              📣 Campaigns
+            </Button>
+            <Button
               variant="outline"
               size="sm"
               onClick={() => setCreateOpen(true)}
@@ -1910,6 +1920,14 @@ export function CommandView() {
             setSavedTplOpen(false);
             setCreateOpen({ spocIds, category });
           }}
+        />
+      )}
+      {hubOpen && (
+        <CampaignHubDialog
+          params={facetParams}
+          mailStage={u.mailStage}
+          onStage={mailStage => setSlice({ mailStage })}
+          onClose={() => setHubOpen(false)}
         />
       )}
       {createOpen && (

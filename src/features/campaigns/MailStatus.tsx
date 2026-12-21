@@ -13,17 +13,11 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api/client';
 import { fmtNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { PaneShell } from './PaneShell';
 
 export const MAIL_STAGES = [
   { value: 'fresh', label: 'Never contacted' },
@@ -62,12 +56,15 @@ export function MailStatusDialog({
   active,
   onStage,
   onClose,
+  inline = false,
 }: {
   /** the workspace's list params (every filter) */
   params: object;
   active: string;
   onStage: (stage: string) => void;
   onClose: () => void;
+  /** inside the 📣 Campaigns hub instead of a dialog */
+  inline?: boolean;
 }) {
   const q = useQuery({
     queryKey: ['spocs', 'mail-status', params],
@@ -84,78 +81,80 @@ export function MailStatusDialog({
   ];
 
   return (
-    <Dialog open onOpenChange={o => !o && onClose()}>
-      <DialogContent className="sm:max-w-4xl">
-        <DialogHeader>
-          <DialogTitle>📧 Mail Status</DialogTitle>
-          <DialogDescription>
-            For the SPOCs behind the current filters that have an email. A stage chip shows those
-            SPOCs in the list; a coverage figure lists its clients.
-          </DialogDescription>
-        </DialogHeader>
-        {q.isError && <p className="text-sm text-destructive">Could not load.</p>}
+    <PaneShell
+      inline={inline}
+      onClose={onClose}
+      className="sm:max-w-4xl"
+      title={<>📧 Mail Status</>}
+      description={
+        <>
+          For the SPOCs behind the current filters that have an email. A stage chip shows those
+          SPOCs in the list; a coverage figure lists its clients.
+        </>
+      }
+    >
+      {q.isError && <p className="text-sm text-destructive">Could not load.</p>}
 
-        <section className="flex flex-col gap-2">
-          <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-            Coverage
-          </h3>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {cov.map(x => (
-              <button
-                key={x.label}
-                type="button"
-                disabled={!x.which}
-                onClick={() => x.which && setWhich(w => (w === x.which ? null : x.which!))}
-                data-active={!!x.which && which === x.which}
-                className={cn(
-                  'flex flex-col items-start rounded-md border px-3 py-2 text-left',
-                  x.which && 'hover:bg-muted/60',
-                  'data-[active=true]:border-primary data-[active=true]:bg-primary/5'
-                )}
-              >
-                <span className="text-xs text-muted-foreground">{x.label}</span>
-                <span className="text-xl font-semibold tabular">
-                  {q.isLoading ? '…' : fmtNumber(x.n ?? 0)}
-                </span>
-                {x.sub && <span className="text-[11px] text-muted-foreground">{x.sub}</span>}
-              </button>
-            ))}
-          </div>
-        </section>
+      <section className="flex flex-col gap-2">
+        <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+          Coverage
+        </h3>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {cov.map(x => (
+            <button
+              key={x.label}
+              type="button"
+              disabled={!x.which}
+              onClick={() => x.which && setWhich(w => (w === x.which ? null : x.which!))}
+              data-active={!!x.which && which === x.which}
+              className={cn(
+                'flex flex-col items-start rounded-md border px-3 py-2 text-left',
+                x.which && 'hover:bg-muted/60',
+                'data-[active=true]:border-primary data-[active=true]:bg-primary/5'
+              )}
+            >
+              <span className="text-xs text-muted-foreground">{x.label}</span>
+              <span className="text-xl font-semibold tabular">
+                {q.isLoading ? '…' : fmtNumber(x.n ?? 0)}
+              </span>
+              {x.sub && <span className="text-[11px] text-muted-foreground">{x.sub}</span>}
+            </button>
+          ))}
+        </div>
+      </section>
 
-        <section className="flex flex-col gap-2">
-          <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-            Mail Status — received
-          </h3>
-          <div className="flex flex-wrap gap-1.5">
-            {MAIL_STAGES.map(s => (
-              <button
-                key={s.value}
-                type="button"
-                onClick={() => onStage(active === s.value ? '' : s.value)}
-                data-active={active === s.value}
-                title={
-                  s.value === 'fresh'
-                    ? 'SPOCs never put in an email campaign'
-                    : `SPOCs who received ${s.label} (or a later mail)`
-                }
-                className={cn(
-                  'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium hover:bg-muted/60',
-                  'data-[active=true]:border-primary data-[active=true]:bg-primary data-[active=true]:text-primary-foreground'
-                )}
-              >
-                {s.label}
-                <span className="tabular opacity-70">
-                  {q.isLoading ? '…' : fmtNumber(q.data?.stages[s.value] ?? 0)}
-                </span>
-              </button>
-            ))}
-          </div>
-        </section>
+      <section className="flex flex-col gap-2">
+        <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+          Mail Status — received
+        </h3>
+        <div className="flex flex-wrap gap-1.5">
+          {MAIL_STAGES.map(s => (
+            <button
+              key={s.value}
+              type="button"
+              onClick={() => onStage(active === s.value ? '' : s.value)}
+              data-active={active === s.value}
+              title={
+                s.value === 'fresh'
+                  ? 'SPOCs never put in an email campaign'
+                  : `SPOCs who received ${s.label} (or a later mail)`
+              }
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium hover:bg-muted/60',
+                'data-[active=true]:border-primary data-[active=true]:bg-primary data-[active=true]:text-primary-foreground'
+              )}
+            >
+              {s.label}
+              <span className="tabular opacity-70">
+                {q.isLoading ? '…' : fmtNumber(q.data?.stages[s.value] ?? 0)}
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
 
-        {which && <CoverageClients params={params} which={which} />}
-      </DialogContent>
-    </Dialog>
+      {which && <CoverageClients params={params} which={which} />}
+    </PaneShell>
   );
 }
 

@@ -1368,6 +1368,14 @@ type ApprovalDecision = {
   restoreIds?: string[];
   restoreNote?: string;
 };
+/** E1 hub channel views (CASPA chan_list / li_list): the filtered SPOCs by channel, and by LinkedIn */
+export const campaignChannelsApi = {
+  channels: (params: Record<string, unknown>) =>
+    api.get<import('@/types/campaignAssign').ChannelList>('/spocs/channels', params),
+  linkedin: (params: Record<string, unknown>) =>
+    api.get<import('@/types/campaignAssign').LinkedinList>('/spocs/linkedin', params),
+};
+
 /** E4 Create & Assign Campaign: meta, per-SPOC checks, create; and the holiday list */
 export const campaignAssignApi = {
   meta: (params: { category: string; date?: string; templateType?: string }) =>

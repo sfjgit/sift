@@ -76,3 +76,42 @@ export interface SenderMailbox {
   legacyCaspaId: number | null;
   createdAt: string;
 }
+
+/** E1 hub: a SPOC row of the channel / LinkedIn views */
+export interface ChannelSpoc {
+  id: string;
+  firstName: string;
+  lastName: string | null;
+  designation: string | null;
+  email: string | null;
+  phone: string | null;
+  linkedinUrl: string | null;
+  callStatus: string | null;
+  client: { id: string; name: string; company: { category: { label: string } | null } | null };
+  notesList: {
+    content: string;
+    createdAt: string;
+    author?: { firstName: string; lastName: string | null };
+  }[];
+}
+export interface ChannelList {
+  counts: { both: number; email: number; wa: number; none: number };
+  chan: string;
+  page: number;
+  pageSize: number;
+  rows: (ChannelSpoc & {
+    callEvents: { status: string; prevStatus: string | null; occurredAt: string }[];
+    tasks: { title: string; dueAt: string | null; status: string }[];
+    mails: number;
+    lastMail: string | null;
+    waSent: number;
+    lastWa: string | null;
+  })[];
+}
+export interface LinkedinList {
+  counts: { has: number; none: number; activity: number };
+  li: string;
+  page: number;
+  pageSize: number;
+  rows: ChannelSpoc[];
+}

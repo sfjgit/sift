@@ -17,13 +17,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { CalendarX2, Eye, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/features/auth/AuthProvider';
@@ -40,6 +33,7 @@ import type {
 } from '@/types/campaignAssign';
 import { SenderMailboxesDialog } from './SenderMailboxes';
 import { STAGE_LABEL, TemplatePreviewDialog, type PreviewStage } from './TemplatePreview';
+import { PaneShell } from './PaneShell';
 
 const MAX_SEL = 50; // CASPA ccCapSel: one campaign takes at most 50 SPOCs
 const PAGES = 5; // rows loaded for the pane (100 a page) — Auto picks from these
@@ -238,12 +232,15 @@ export function CreateAssignDialog({
   params,
   preset,
   onClose,
+  inline = false,
 }: {
   /** the workspace's list params (every filter) */
   params: object;
   /** from 🗂 Saved Templates "Use selected for assigning": exactly these SPOCs, personalised */
   preset?: { spocIds: string[]; category: string };
   onClose: () => void;
+  /** inside the 📣 Campaigns hub instead of a dialog */
+  inline?: boolean;
 }) {
   const qc = useQueryClient();
   const { user } = useAuth();
@@ -419,473 +416,465 @@ export function CreateAssignDialog({
   }, [meta.data]);
 
   return (
-    <Dialog open onOpenChange={o => !o && onClose()}>
-      <DialogContent className="sm:max-w-[95vw]">
-        <DialogHeader>
-          <DialogTitle>➕ Create &amp; assign campaign</DialogTitle>
-          <DialogDescription>
-            Tick up to {MAX_SEL} SPOCs (or Auto 25 / 50), pick the date and the mails, and create.
-            The SPOCs are spread over your sender mailboxes ({meta.data?.limits.perSender ?? 50} a
-            day each, {meta.data?.limits.perCompany ?? 3} to one company), and the campaign goes for
-            approval before anything is sent.
-          </DialogDescription>
-        </DialogHeader>
-
-        {/* campaign settings */}
-        <div className="grid gap-2 text-xs sm:grid-cols-2 lg:grid-cols-4">
-          <label className="space-y-1">
-            <span className="font-medium">Campaign category</span>
-            <select
-              className="h-8 w-full rounded-md border bg-background px-2"
-              value={category}
-              onChange={e => setCategory(e.target.value as AssignCategory)}
-            >
-              <option value="CSR">CSR</option>
-              <option value="KaaS">KaaS</option>
-              <option value="TaaS">TaaS</option>
-            </select>
-          </label>
-          <label className="space-y-1">
-            <span className="font-medium">Contact stage</span>
-            <select
-              className="h-8 w-full rounded-md border bg-background px-2"
-              value={stage}
-              disabled={!!preset}
-              title={preset ? 'Showing the SPOCs ticked in Saved Templates' : undefined}
-              onChange={e => {
-                setStage(e.target.value);
-                setSel(new Set());
-                setNote('');
-              }}
-            >
-              {CONTACT_STAGES.map(([v, l]) => (
-                <option key={v} value={v}>
-                  {l}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="space-y-1">
-            <span className="font-medium">Campaign date</span>
-            <Input
-              type="date"
-              className="h-8"
-              min={meta.data?.today}
-              value={date}
-              onChange={e => setPickedDate(e.target.value)}
-            />
-            {dateWhy && (
-              <span className="block text-destructive">
-                {date} is {dateWhy} — pick a weekday that isn&apos;t a holiday
-              </span>
-            )}
-          </label>
-          <label className="space-y-1">
-            <span className="font-medium">Time (IST)</span>
-            <Input
-              type="time"
-              className="h-8"
-              value={time}
-              onChange={e => setTime(e.target.value)}
-            />
-            <span className="block text-muted-foreground">
-              {time
-                ? 'Moves past a slot already taken that day'
-                : `Auto: ${meta.data?.autoTime ?? '…'} (after the last ${category} campaign that day)`}
-            </span>
-          </label>
-        </div>
-
-        {/* content */}
-        <div className="space-y-2 rounded-md border p-2 text-xs">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="font-medium">Mails:</span>
-            {(
-              [
-                ['template', 'Stored template'],
-                ['personal', 'Each SPOC’s saved personalised mails'],
-                ['manual', 'Type them here'],
-              ] as [AssignMode, string][]
-            ).map(([v, l]) => (
-              <label key={v} className="inline-flex items-center gap-1">
-                <input
-                  type="radio"
-                  name="cc-mode"
-                  checked={mode === v}
-                  onChange={() => {
-                    setMode(v);
-                    setTemplateType(v === 'personal' ? 'personal' : 'generic');
-                  }}
-                />
-                {l}
-              </label>
-            ))}
-            <span className="ml-auto inline-flex items-center gap-2">
-              <span className="text-muted-foreground">Sender mailboxes for</span>
-              <select
-                className="h-7 rounded-md border bg-background px-1"
-                value={templateType}
-                onChange={e => setTemplateType(e.target.value as 'generic' | 'personal')}
-              >
-                <option value="generic">Generic</option>
-                <option value="personal">Personalised</option>
-              </select>
-              <label
-                className="inline-flex items-center gap-1"
-                title="Put SPOCs you mailed in the last 5 days in again (a different sender is used)"
-              >
-                <input
-                  type="checkbox"
-                  checked={resend}
-                  onChange={e => setResend(e.target.checked)}
-                />{' '}
-                Resend
-              </label>
-            </span>
-          </div>
-          {mode === 'template' && (
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                className="h-8 min-w-72 rounded-md border bg-background px-2"
-                value={templateId}
-                onChange={e => setTemplateId(e.target.value)}
-                aria-label="Template"
-              >
-                <option value="">— pick a template for {category} —</option>
-                {(meta.data?.templates ?? []).map(t => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                    {t.category ? ` · ${t.category}` : ''} · {t.stages} mail
-                    {t.stages === 1 ? '' : 's'}
-                  </option>
-                ))}
-              </select>
-              <Button size="sm" variant="outline" disabled={!templateId} onClick={showTemplate}>
-                <Eye /> Preview
-              </Button>
-              <span className="text-muted-foreground">
-                {'{{firstName}}'}, {'{{lastName}}'} and {'{{client}}'} are filled in per SPOC.
-              </span>
-            </div>
-          )}
-          {mode === 'personal' && (
-            <p className="text-muted-foreground">
-              Each SPOC gets the six mails saved for them under {category} (🗂 Saved Templates).
-              SPOCs without them are marked below and not taken.
-            </p>
-          )}
-          {mode === 'manual' && (
-            <div className="space-y-2">
-              {(['FRESH', ...FU] as string[]).map(st =>
-                st === 'FRESH' || manual[st] ? (
-                  <div key={st} className="grid gap-1 sm:grid-cols-[8rem_1fr]">
-                    <span className="pt-1 font-medium">
-                      {STAGE_LABEL[st]}
-                      {st !== 'FRESH' && (
-                        <button
-                          type="button"
-                          className="ml-1 text-muted-foreground hover:text-destructive"
-                          aria-label={`Remove ${STAGE_LABEL[st]}`}
-                          onClick={() =>
-                            setManual(m => {
-                              const n = { ...m };
-                              delete n[st];
-                              return n;
-                            })
-                          }
-                        >
-                          ✕
-                        </button>
-                      )}
-                    </span>
-                    <div className="space-y-1">
-                      <Input
-                        className="h-8"
-                        placeholder="Subject"
-                        value={manual[st]?.subject ?? ''}
-                        onChange={e =>
-                          setManual(m => ({
-                            ...m,
-                            [st]: { subject: e.target.value, body: m[st]?.body ?? '' },
-                          }))
-                        }
-                      />
-                      <Textarea
-                        rows={4}
-                        placeholder="Mail — {{firstName}}, {{client}} are filled in"
-                        value={manual[st]?.body ?? ''}
-                        onChange={e =>
-                          setManual(m => ({
-                            ...m,
-                            [st]: { subject: m[st]?.subject ?? '', body: e.target.value },
-                          }))
-                        }
-                      />
-                    </div>
-                  </div>
-                ) : null
-              )}
-              {FU.some(f => !manual[f]) && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    const next = FU.find(f => !manual[f])!;
-                    setManual(m => ({ ...m, [next]: { subject: '', body: '' } }));
-                  }}
-                >
-                  + Add {STAGE_LABEL[FU.find(f => !manual[f])!]}
-                </Button>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* ℹ Sender pool & schedule info (E5 — CASPA ccInfoBox: get_sender_pool_status + campaign_meta) */}
-        <div className="space-y-1.5 rounded-md border p-2 text-xs">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              className="font-medium"
-              onClick={() => setShowInfo(v => !v)}
-              aria-expanded={showInfo}
-            >
-              ℹ Sender pool &amp; schedule info {showInfo ? '▴ Hide' : '▾ Show'}
-            </button>
-            <span className={noSenders ? 'text-destructive' : 'text-muted-foreground'}>
-              {noSenders
-                ? `⚠ No sender mailbox allocated to you for CSR / ${category} / ${templateType === 'personal' ? 'Personalised' : 'Generic'}`
-                : meta.data
-                  ? `${fmtNumber(pool.left)} of ${fmtNumber(pool.capacity)} sends left on ${date} · ${pool.n} sender${pool.n === 1 ? '' : 's'}`
-                  : 'Checking sender pool…'}
-            </span>
-            {canHolidays && (
-              <Button
-                size="sm"
-                variant="ghost"
-                className="ml-auto h-7"
-                onClick={() => setShowBoxes(true)}
-              >
-                📮 Sender mailboxes
-              </Button>
-            )}
-          </div>
-          {(showInfo || noSenders) && (
-            <div className="space-y-1.5">
-              {noSenders ? (
-                <p className="text-destructive">
-                  Nothing can be assigned until an admin allocates you a mailbox for Business Unit
-                  CSR / Service Line {category} /{' '}
-                  {templateType === 'personal' ? 'Personalised' : 'Generic'} template.
-                </p>
-              ) : (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-muted-foreground">
-                    Sender pool for {date} ({meta.data?.limits.perSender ?? 50}/sender/day,{' '}
-                    {meta.data?.limits.perCompany ?? 3} to one company):
-                  </span>
-                  {(meta.data?.senders ?? []).map(s => (
-                    <span
-                      key={s.email}
-                      className={`rounded border px-1.5 py-0.5 ${s.room ? '' : 'border-destructive/40 text-destructive'}`}
-                      title={s.domain}
-                    >
-                      {s.email}: {s.room}/{meta.data?.limits.perSender ?? 50}
-                    </span>
-                  ))}
-                </div>
-              )}
-              <p className="text-muted-foreground">
-                Business unit CSR (Enterprise) · Service line {category} ·{' '}
-                {templateType === 'personal' ? 'Personalised' : 'Generic'} mailboxes ·{' '}
-                {fmtNumber(meta.data?.templates.length ?? 0)} templates for this line · a SPOC you
-                mailed in the last {meta.data?.limits.repeatGapDays ?? 5} days needs Resend, and two
-                campaign dates of one SPOC need two full working days between them
-              </p>
-              <p className="text-muted-foreground">
-                <CalendarX2 className="mr-1 inline size-3.5" />
-                Weekends and public holidays are blocked
-                {upcoming.length > 0 &&
-                  ` · Upcoming holidays: ${upcoming.map(h => `${h.date}${h.name ? ` ${h.name}` : ''}`).join(', ')}`}
-                {canHolidays && (
-                  <button
-                    type="button"
-                    className="ml-2 underline"
-                    onClick={() => setShowHol(v => !v)}
-                  >
-                    {showHol ? 'Hide holidays' : 'Manage holidays'}
-                  </button>
-                )}
-              </p>
-              {showHol && <HolidayEditor />}
-            </div>
-          )}
-        </div>
-
-        {/* pick */}
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => autoPick(25)}
-            disabled={!rows.length || check.isFetching}
-            title="Clients Giga to Small, highest designation first"
+    <PaneShell
+      inline={inline}
+      onClose={onClose}
+      className="sm:max-w-[95vw]"
+      title={<>➕ Create &amp; assign campaign</>}
+      description={
+        <>
+          Tick up to {MAX_SEL} SPOCs (or Auto 25 / 50), pick the date and the mails, and create. The
+          SPOCs are spread over your sender mailboxes ({meta.data?.limits.perSender ?? 50} a day
+          each, {meta.data?.limits.perCompany ?? 3} to one company), and the campaign goes for
+          approval before anything is sent.
+        </>
+      }
+    >
+      {/* campaign settings */}
+      <div className="grid gap-2 text-xs sm:grid-cols-2 lg:grid-cols-4">
+        <label className="space-y-1">
+          <span className="font-medium">Campaign category</span>
+          <select
+            className="h-8 w-full rounded-md border bg-background px-2"
+            value={category}
+            onChange={e => setCategory(e.target.value as AssignCategory)}
           >
-            Auto 25
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => autoPick(50)}
-            disabled={!rows.length || check.isFetching}
-            title="Clients Giga to Small, highest designation first"
-          >
-            Auto 50
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => {
+            <option value="CSR">CSR</option>
+            <option value="KaaS">KaaS</option>
+            <option value="TaaS">TaaS</option>
+          </select>
+        </label>
+        <label className="space-y-1">
+          <span className="font-medium">Contact stage</span>
+          <select
+            className="h-8 w-full rounded-md border bg-background px-2"
+            value={stage}
+            disabled={!!preset}
+            title={preset ? 'Showing the SPOCs ticked in Saved Templates' : undefined}
+            onChange={e => {
+              setStage(e.target.value);
               setSel(new Set());
               setNote('');
             }}
-            disabled={!sel.size}
           >
-            Clear
-          </Button>
-          <span className="text-muted-foreground">
-            <b className="text-foreground">{fmtNumber(chosen.length)}</b> selected (max {MAX_SEL})
-            {droppedBlocked > 0 &&
-              ` · ${droppedBlocked} ticked but blocked for this date — not taken`}
-            {note && ` · ${note}`}
+            {CONTACT_STAGES.map(([v, l]) => (
+              <option key={v} value={v}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="space-y-1">
+          <span className="font-medium">Campaign date</span>
+          <Input
+            type="date"
+            className="h-8"
+            min={meta.data?.today}
+            value={date}
+            onChange={e => setPickedDate(e.target.value)}
+          />
+          {dateWhy && (
+            <span className="block text-destructive">
+              {date} is {dateWhy} — pick a weekday that isn&apos;t a holiday
+            </span>
+          )}
+        </label>
+        <label className="space-y-1">
+          <span className="font-medium">Time (IST)</span>
+          <Input type="time" className="h-8" value={time} onChange={e => setTime(e.target.value)} />
+          <span className="block text-muted-foreground">
+            {time
+              ? 'Moves past a slot already taken that day'
+              : `Auto: ${meta.data?.autoTime ?? '…'} (after the last ${category} campaign that day)`}
           </span>
-          <span className="ml-auto text-muted-foreground">
-            {list.isLoading
-              ? 'Loading SPOCs…'
-              : `${fmtNumber(rows.length)}${list.data && list.data.total > rows.length ? ` of ${fmtNumber(list.data.total)}` : ''} SPOCs`}
-            {check.data && ` · ${fmtNumber(check.data.ok)} can go in`}
-            {check.isFetching && ' · checking…'}
+        </label>
+      </div>
+
+      {/* content */}
+      <div className="space-y-2 rounded-md border p-2 text-xs">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="font-medium">Mails:</span>
+          {(
+            [
+              ['template', 'Stored template'],
+              ['personal', 'Each SPOC’s saved personalised mails'],
+              ['manual', 'Type them here'],
+            ] as [AssignMode, string][]
+          ).map(([v, l]) => (
+            <label key={v} className="inline-flex items-center gap-1">
+              <input
+                type="radio"
+                name="cc-mode"
+                checked={mode === v}
+                onChange={() => {
+                  setMode(v);
+                  setTemplateType(v === 'personal' ? 'personal' : 'generic');
+                }}
+              />
+              {l}
+            </label>
+          ))}
+          <span className="ml-auto inline-flex items-center gap-2">
+            <span className="text-muted-foreground">Sender mailboxes for</span>
+            <select
+              className="h-7 rounded-md border bg-background px-1"
+              value={templateType}
+              onChange={e => setTemplateType(e.target.value as 'generic' | 'personal')}
+            >
+              <option value="generic">Generic</option>
+              <option value="personal">Personalised</option>
+            </select>
+            <label
+              className="inline-flex items-center gap-1"
+              title="Put SPOCs you mailed in the last 5 days in again (a different sender is used)"
+            >
+              <input type="checkbox" checked={resend} onChange={e => setResend(e.target.checked)} />{' '}
+              Resend
+            </label>
           </span>
         </div>
-
-        <div className="crm-box crm-scroll max-h-[40vh]">
-          <table className="crm-sheet">
-            <thead className="sticky top-0 z-10">
-              <tr>
-                <th className="w-8" />
-                <th className="w-8">#</th>
-                <th>SPOC</th>
-                <th>Designation</th>
-                <th>Client</th>
-                <th>Category</th>
-                <th className="text-right">CSR spend</th>
-                <th>Email</th>
-                <th>Sales status</th>
-                <th>Can it go in?</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(list.isLoading || list.isError || !rows.length) && (
-                <tr>
-                  <td colSpan={10} className="py-6 text-center text-muted-foreground">
-                    {list.isLoading
-                      ? 'Loading SPOCs…'
-                      : list.isError
-                        ? `Could not load SPOCs: ${toApiError(list.error).message}`
-                        : 'No SPOCs at this stage for these filters.'}
-                  </td>
-                </tr>
-              )}
-              {rows.map((r, i) => {
-                const why = blocks[r.id];
-                return (
-                  <tr key={r.id} className={why ? 'opacity-60' : undefined}>
-                    <td>
-                      <input
-                        type="checkbox"
-                        aria-label={`Select ${r.firstName}`}
-                        checked={sel.has(r.id)}
-                        disabled={!!why && !sel.has(r.id)}
-                        onChange={e => toggle(r.id, e.target.checked)}
-                      />
-                    </td>
-                    <td className="text-muted-foreground">{i + 1}</td>
-                    <td className="whitespace-nowrap">
-                      {[r.firstName, r.lastName].filter(Boolean).join(' ')}
-                    </td>
-                    <td>{r.designation}</td>
-                    <td>{r.client.name}</td>
-                    <td>{r.client.company?.category?.label}</td>
-                    <td className="text-right whitespace-nowrap">
-                      {crore(r.client.csr?.latestSpentRs)}
-                    </td>
-                    <td>{r.email}</td>
-                    <td>{r.salesStatus?.label}</td>
-                    <td className={why ? 'text-destructive' : 'text-muted-foreground'}>
-                      {why ?? (check.data ? '✓' : '')}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-
-        {result && (
-          <div
-            className={`space-y-1 rounded-md border p-2 text-xs ${result.campaign ? 'border-emerald-500/40 bg-emerald-500/5' : 'border-destructive/40 bg-destructive/5'}`}
-          >
-            {result.campaign ? (
-              <p>
-                ✅ <b>{result.campaign.name}</b> — {fmtNumber(result.assigned)} SPOCs on{' '}
-                {result.campaign.date} at {result.campaign.time} IST, waiting for approval.{' '}
-                <Link className="underline" href={`/campaigns/${result.campaign.id}`}>
-                  Open campaign
-                </Link>
-                {result.perSender && (
-                  <span className="text-muted-foreground">
-                    {' '}
-                    ·{' '}
-                    {Object.entries(result.perSender)
-                      .map(([e, n]) => `${e} ${n}`)
-                      .join(' · ')}
+        {mode === 'template' && (
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              className="h-8 min-w-72 rounded-md border bg-background px-2"
+              value={templateId}
+              onChange={e => setTemplateId(e.target.value)}
+              aria-label="Template"
+            >
+              <option value="">— pick a template for {category} —</option>
+              {(meta.data?.templates ?? []).map(t => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                  {t.category ? ` · ${t.category}` : ''} · {t.stages} mail
+                  {t.stages === 1 ? '' : 's'}
+                </option>
+              ))}
+            </select>
+            <Button size="sm" variant="outline" disabled={!templateId} onClick={showTemplate}>
+              <Eye /> Preview
+            </Button>
+            <span className="text-muted-foreground">
+              {'{{firstName}}'}, {'{{lastName}}'} and {'{{client}}'} are filled in per SPOC.
+            </span>
+          </div>
+        )}
+        {mode === 'personal' && (
+          <p className="text-muted-foreground">
+            Each SPOC gets the six mails saved for them under {category} (🗂 Saved Templates). SPOCs
+            without them are marked below and not taken.
+          </p>
+        )}
+        {mode === 'manual' && (
+          <div className="space-y-2">
+            {(['FRESH', ...FU] as string[]).map(st =>
+              st === 'FRESH' || manual[st] ? (
+                <div key={st} className="grid gap-1 sm:grid-cols-[8rem_1fr]">
+                  <span className="pt-1 font-medium">
+                    {STAGE_LABEL[st]}
+                    {st !== 'FRESH' && (
+                      <button
+                        type="button"
+                        className="ml-1 text-muted-foreground hover:text-destructive"
+                        aria-label={`Remove ${STAGE_LABEL[st]}`}
+                        onClick={() =>
+                          setManual(m => {
+                            const n = { ...m };
+                            delete n[st];
+                            return n;
+                          })
+                        }
+                      >
+                        ✕
+                      </button>
+                    )}
                   </span>
-                )}
-              </p>
-            ) : (
-              <p className="font-medium text-destructive">{result.message}</p>
+                  <div className="space-y-1">
+                    <Input
+                      className="h-8"
+                      placeholder="Subject"
+                      value={manual[st]?.subject ?? ''}
+                      onChange={e =>
+                        setManual(m => ({
+                          ...m,
+                          [st]: { subject: e.target.value, body: m[st]?.body ?? '' },
+                        }))
+                      }
+                    />
+                    <Textarea
+                      rows={4}
+                      placeholder="Mail — {{firstName}}, {{client}} are filled in"
+                      value={manual[st]?.body ?? ''}
+                      onChange={e =>
+                        setManual(m => ({
+                          ...m,
+                          [st]: { subject: m[st]?.subject ?? '', body: e.target.value },
+                        }))
+                      }
+                    />
+                  </div>
+                </div>
+              ) : null
             )}
-            {result.skipText.length > 0 && <p>Not assigned: {result.skipText.join(' · ')}</p>}
-            {result.reasons.length > 0 && (
-              <>
-                <p className="font-medium">Not taken:</p>
-                <Reasons reasons={result.reasons} />
-              </>
+            {FU.some(f => !manual[f]) && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  const next = FU.find(f => !manual[f])!;
+                  setManual(m => ({ ...m, [next]: { subject: '', body: '' } }));
+                }}
+              >
+                + Add {STAGE_LABEL[FU.find(f => !manual[f])!]}
+              </Button>
             )}
           </div>
         )}
+      </div>
 
-        <div className="flex items-center justify-end gap-2">
-          <Button variant="outline" onClick={onClose}>
-            Close
-          </Button>
-          <Button disabled={!canCreate} onClick={() => create.mutate()}>
-            {create.isPending
-              ? 'Creating…'
-              : `Create & assign ${chosen.length ? fmtNumber(chosen.length) : ''} SPOC${chosen.length === 1 ? '' : 's'}`}
-          </Button>
+      {/* ℹ Sender pool & schedule info (E5 — CASPA ccInfoBox: get_sender_pool_status + campaign_meta) */}
+      <div className="space-y-1.5 rounded-md border p-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            className="font-medium"
+            onClick={() => setShowInfo(v => !v)}
+            aria-expanded={showInfo}
+          >
+            ℹ Sender pool &amp; schedule info {showInfo ? '▴ Hide' : '▾ Show'}
+          </button>
+          <span className={noSenders ? 'text-destructive' : 'text-muted-foreground'}>
+            {noSenders
+              ? `⚠ No sender mailbox allocated to you for CSR / ${category} / ${templateType === 'personal' ? 'Personalised' : 'Generic'}`
+              : meta.data
+                ? `${fmtNumber(pool.left)} of ${fmtNumber(pool.capacity)} sends left on ${date} · ${pool.n} sender${pool.n === 1 ? '' : 's'}`
+                : 'Checking sender pool…'}
+          </span>
+          {canHolidays && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="ml-auto h-7"
+              onClick={() => setShowBoxes(true)}
+            >
+              📮 Sender mailboxes
+            </Button>
+          )}
         </div>
-
-        {showBoxes && <SenderMailboxesDialog onClose={() => setShowBoxes(false)} />}
-        {preview && (
-          <TemplatePreviewDialog
-            title={preview.title}
-            stages={preview.stages}
-            loading={!preview.stages.length && preview.title === 'Loading…'}
-            onClose={() => setPreview(null)}
-          />
+        {(showInfo || noSenders) && (
+          <div className="space-y-1.5">
+            {noSenders ? (
+              <p className="text-destructive">
+                Nothing can be assigned until an admin allocates you a mailbox for Business Unit CSR
+                / Service Line {category} /{' '}
+                {templateType === 'personal' ? 'Personalised' : 'Generic'} template.
+              </p>
+            ) : (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-muted-foreground">
+                  Sender pool for {date} ({meta.data?.limits.perSender ?? 50}/sender/day,{' '}
+                  {meta.data?.limits.perCompany ?? 3} to one company):
+                </span>
+                {(meta.data?.senders ?? []).map(s => (
+                  <span
+                    key={s.email}
+                    className={`rounded border px-1.5 py-0.5 ${s.room ? '' : 'border-destructive/40 text-destructive'}`}
+                    title={s.domain}
+                  >
+                    {s.email}: {s.room}/{meta.data?.limits.perSender ?? 50}
+                  </span>
+                ))}
+              </div>
+            )}
+            <p className="text-muted-foreground">
+              Business unit CSR (Enterprise) · Service line {category} ·{' '}
+              {templateType === 'personal' ? 'Personalised' : 'Generic'} mailboxes ·{' '}
+              {fmtNumber(meta.data?.templates.length ?? 0)} templates for this line · a SPOC you
+              mailed in the last {meta.data?.limits.repeatGapDays ?? 5} days needs Resend, and two
+              campaign dates of one SPOC need two full working days between them
+            </p>
+            <p className="text-muted-foreground">
+              <CalendarX2 className="mr-1 inline size-3.5" />
+              Weekends and public holidays are blocked
+              {upcoming.length > 0 &&
+                ` · Upcoming holidays: ${upcoming.map(h => `${h.date}${h.name ? ` ${h.name}` : ''}`).join(', ')}`}
+              {canHolidays && (
+                <button
+                  type="button"
+                  className="ml-2 underline"
+                  onClick={() => setShowHol(v => !v)}
+                >
+                  {showHol ? 'Hide holidays' : 'Manage holidays'}
+                </button>
+              )}
+            </p>
+            {showHol && <HolidayEditor />}
+          </div>
         )}
-      </DialogContent>
-    </Dialog>
+      </div>
+
+      {/* pick */}
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => autoPick(25)}
+          disabled={!rows.length || check.isFetching}
+          title="Clients Giga to Small, highest designation first"
+        >
+          Auto 25
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => autoPick(50)}
+          disabled={!rows.length || check.isFetching}
+          title="Clients Giga to Small, highest designation first"
+        >
+          Auto 50
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => {
+            setSel(new Set());
+            setNote('');
+          }}
+          disabled={!sel.size}
+        >
+          Clear
+        </Button>
+        <span className="text-muted-foreground">
+          <b className="text-foreground">{fmtNumber(chosen.length)}</b> selected (max {MAX_SEL})
+          {droppedBlocked > 0 &&
+            ` · ${droppedBlocked} ticked but blocked for this date — not taken`}
+          {note && ` · ${note}`}
+        </span>
+        <span className="ml-auto text-muted-foreground">
+          {list.isLoading
+            ? 'Loading SPOCs…'
+            : `${fmtNumber(rows.length)}${list.data && list.data.total > rows.length ? ` of ${fmtNumber(list.data.total)}` : ''} SPOCs`}
+          {check.data && ` · ${fmtNumber(check.data.ok)} can go in`}
+          {check.isFetching && ' · checking…'}
+        </span>
+      </div>
+
+      <div className="crm-box crm-scroll max-h-[40vh]">
+        <table className="crm-sheet">
+          <thead className="sticky top-0 z-10">
+            <tr>
+              <th className="w-8" />
+              <th className="w-8">#</th>
+              <th>SPOC</th>
+              <th>Designation</th>
+              <th>Client</th>
+              <th>Category</th>
+              <th className="text-right">CSR spend</th>
+              <th>Email</th>
+              <th>Sales status</th>
+              <th>Can it go in?</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(list.isLoading || list.isError || !rows.length) && (
+              <tr>
+                <td colSpan={10} className="py-6 text-center text-muted-foreground">
+                  {list.isLoading
+                    ? 'Loading SPOCs…'
+                    : list.isError
+                      ? `Could not load SPOCs: ${toApiError(list.error).message}`
+                      : 'No SPOCs at this stage for these filters.'}
+                </td>
+              </tr>
+            )}
+            {rows.map((r, i) => {
+              const why = blocks[r.id];
+              return (
+                <tr key={r.id} className={why ? 'opacity-60' : undefined}>
+                  <td>
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${r.firstName}`}
+                      checked={sel.has(r.id)}
+                      disabled={!!why && !sel.has(r.id)}
+                      onChange={e => toggle(r.id, e.target.checked)}
+                    />
+                  </td>
+                  <td className="text-muted-foreground">{i + 1}</td>
+                  <td className="whitespace-nowrap">
+                    {[r.firstName, r.lastName].filter(Boolean).join(' ')}
+                  </td>
+                  <td>{r.designation}</td>
+                  <td>{r.client.name}</td>
+                  <td>{r.client.company?.category?.label}</td>
+                  <td className="text-right whitespace-nowrap">
+                    {crore(r.client.csr?.latestSpentRs)}
+                  </td>
+                  <td>{r.email}</td>
+                  <td>{r.salesStatus?.label}</td>
+                  <td className={why ? 'text-destructive' : 'text-muted-foreground'}>
+                    {why ?? (check.data ? '✓' : '')}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      {result && (
+        <div
+          className={`space-y-1 rounded-md border p-2 text-xs ${result.campaign ? 'border-emerald-500/40 bg-emerald-500/5' : 'border-destructive/40 bg-destructive/5'}`}
+        >
+          {result.campaign ? (
+            <p>
+              ✅ <b>{result.campaign.name}</b> — {fmtNumber(result.assigned)} SPOCs on{' '}
+              {result.campaign.date} at {result.campaign.time} IST, waiting for approval.{' '}
+              <Link className="underline" href={`/campaigns/${result.campaign.id}`}>
+                Open campaign
+              </Link>
+              {result.perSender && (
+                <span className="text-muted-foreground">
+                  {' '}
+                  ·{' '}
+                  {Object.entries(result.perSender)
+                    .map(([e, n]) => `${e} ${n}`)
+                    .join(' · ')}
+                </span>
+              )}
+            </p>
+          ) : (
+            <p className="font-medium text-destructive">{result.message}</p>
+          )}
+          {result.skipText.length > 0 && <p>Not assigned: {result.skipText.join(' · ')}</p>}
+          {result.reasons.length > 0 && (
+            <>
+              <p className="font-medium">Not taken:</p>
+              <Reasons reasons={result.reasons} />
+            </>
+          )}
+        </div>
+      )}
+
+      <div className="flex items-center justify-end gap-2">
+        <Button variant="outline" onClick={onClose}>
+          Close
+        </Button>
+        <Button disabled={!canCreate} onClick={() => create.mutate()}>
+          {create.isPending
+            ? 'Creating…'
+            : `Create & assign ${chosen.length ? fmtNumber(chosen.length) : ''} SPOC${chosen.length === 1 ? '' : 's'}`}
+        </Button>
+      </div>
+
+      {showBoxes && <SenderMailboxesDialog onClose={() => setShowBoxes(false)} />}
+      {preview && (
+        <TemplatePreviewDialog
+          title={preview.title}
+          stages={preview.stages}
+          loading={!preview.stages.length && preview.title === 'Loading…'}
+          onClose={() => setPreview(null)}
+        />
+      )}
+    </PaneShell>
   );
 }

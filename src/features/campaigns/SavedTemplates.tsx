@@ -14,17 +14,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Download, FileText, RefreshCw, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api/client';
 import { fmtNumber } from '@/lib/format';
 import { STAGE_LABEL, TemplatePreviewDialog, type PreviewStage } from './TemplatePreview';
+import { PaneShell } from './PaneShell';
 
 interface SavedRow {
   id: string;
@@ -123,11 +117,14 @@ function SavedTemplateView({ id, onClose }: { id: string; onClose: () => void })
 export function SavedTemplatesDialog({
   params,
   onClose,
+  inline = false,
   onUse,
 }: {
   /** the workspace's list params (every filter) */
   params: object;
   onClose: () => void;
+  /** inside the 📣 Campaigns hub instead of a dialog */
+  inline?: boolean;
   /** CASPA "Use selected for assigning": open Create & Assign with these SPOCs (personalised, one category) */
   onUse?: (spocIds: string[], category: string) => void;
 }) {
@@ -268,311 +265,307 @@ export function SavedTemplatesDialog({
     });
 
   return (
-    <Dialog open onOpenChange={o => !o && onClose()}>
-      <DialogContent className="sm:max-w-[95vw]">
-        <DialogHeader>
-          <DialogTitle>🗂 Saved templates</DialogTitle>
-          <DialogDescription>
-            Personalised mails already written for a SPOC are kept and reused instead of being
-            written again —{' '}
-            {q.data
-              ? `${fmtNumber(q.data.total)} SPOC${q.data.total === 1 ? '' : 's'} already paid for${spent ? ` (~$${spent.toFixed(2)} of Claude time banked)` : ''}`
-              : 'loading…'}
-            . {q.data?.canSeeAll ? 'Everyone’s templates.' : 'Templates you wrote.'} Greyed rows
-            were already used in a campaign.
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="flex flex-col gap-0.5 text-[11px] text-muted-foreground">
-            Saved from
-            <Input
-              type="date"
-              className="h-8 w-36"
-              value={from}
-              onChange={e => (setFrom(e.target.value), setPage(1))}
-            />
-          </label>
-          <label className="flex flex-col gap-0.5 text-[11px] text-muted-foreground">
-            to
-            <Input
-              type="date"
-              className="h-8 w-36"
-              value={to}
-              onChange={e => (setTo(e.target.value), setPage(1))}
-            />
-          </label>
-          {(from || to) && (
-            <Button size="sm" variant="ghost" onClick={() => (setFrom(''), setTo(''), setPage(1))}>
-              Clear dates
-            </Button>
-          )}
-          <select
-            className={SELECT}
-            value={client}
-            onChange={e => (setClient(e.target.value), setPage(1))}
-            aria-label="Client"
-          >
-            <option value="">All clients</option>
-            {clients.map(c => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
+    <PaneShell
+      inline={inline}
+      onClose={onClose}
+      className="sm:max-w-[95vw]"
+      title={<>🗂 Saved templates</>}
+      description={
+        <>
+          Personalised mails already written for a SPOC are kept and reused instead of being written
+          again —{' '}
+          {q.data
+            ? `${fmtNumber(q.data.total)} SPOC${q.data.total === 1 ? '' : 's'} already paid for${spent ? ` (~$${spent.toFixed(2)} of Claude time banked)` : ''}`
+            : 'loading…'}
+          . {q.data?.canSeeAll ? 'Everyone’s templates.' : 'Templates you wrote.'} Greyed rows were
+          already used in a campaign.
+        </>
+      }
+    >
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="flex flex-col gap-0.5 text-[11px] text-muted-foreground">
+          Saved from
           <Input
-            value={find}
-            onChange={e => (setFind(e.target.value), setPage(1))}
-            placeholder="SPOC, client, email, subject, angle…"
-            className="h-8 w-60"
+            type="date"
+            className="h-8 w-36"
+            value={from}
+            onChange={e => (setFrom(e.target.value), setPage(1))}
           />
-          <label className="flex items-center gap-1 text-xs text-muted-foreground">
-            <input
-              type="checkbox"
-              checked={useFilters}
-              onChange={e => (setUseFilters(e.target.checked), setSel(new Set()), setPage(1))}
-            />
-            Workspace filters
-          </label>
+        </label>
+        <label className="flex flex-col gap-0.5 text-[11px] text-muted-foreground">
+          to
+          <Input
+            type="date"
+            className="h-8 w-36"
+            value={to}
+            onChange={e => (setTo(e.target.value), setPage(1))}
+          />
+        </label>
+        {(from || to) && (
+          <Button size="sm" variant="ghost" onClick={() => (setFrom(''), setTo(''), setPage(1))}>
+            Clear dates
+          </Button>
+        )}
+        <select
+          className={SELECT}
+          value={client}
+          onChange={e => (setClient(e.target.value), setPage(1))}
+          aria-label="Client"
+        >
+          <option value="">All clients</option>
+          {clients.map(c => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
+        <Input
+          value={find}
+          onChange={e => (setFind(e.target.value), setPage(1))}
+          placeholder="SPOC, client, email, subject, angle…"
+          className="h-8 w-60"
+        />
+        <label className="flex items-center gap-1 text-xs text-muted-foreground">
+          <input
+            type="checkbox"
+            checked={useFilters}
+            onChange={e => (setUseFilters(e.target.checked), setSel(new Set()), setPage(1))}
+          />
+          Workspace filters
+        </label>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => (setSel(new Set()), refresh())}
+          title="Reload"
+        >
+          <RefreshCw /> Refresh
+        </Button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs text-muted-foreground">
+          {fmtNumber(rows.length)} saved template{rows.length === 1 ? '' : 's'}
+          {rows.length !== all.length ? ` of ${fmtNumber(all.length)}` : ''} · {fmtNumber(sel.size)}{' '}
+          selected
+          {q.data && q.data.total > all.length
+            ? ` · newest ${fmtNumber(all.length)} of ${fmtNumber(q.data.total)} loaded — narrow the dates`
+            : ''}
+        </span>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
           <Button
             size="sm"
-            variant="outline"
-            onClick={() => (setSel(new Set()), refresh())}
-            title="Reload"
+            disabled={!onUse || !sel.size}
+            title="Create & Assign a campaign from the ticked SPOCs, with their saved personalised mails"
+            onClick={() => {
+              const picked = all.filter(r => sel.has(r.id));
+              const cats = [...new Set(picked.map(r => r.category))];
+              if (cats.length > 1) {
+                toast.error(`Tick templates of one category only (you have ${cats.join(', ')})`);
+                return;
+              }
+              onUse?.([...new Set(picked.map(r => r.spocId))], cats[0] ?? 'CSR');
+            }}
           >
-            <RefreshCw /> Refresh
+            ✓ Use selected for assigning
           </Button>
+          <Button size="sm" variant="outline" onClick={deleteSelected} disabled={busy || !sel.size}>
+            <Trash2 /> Delete selected
+          </Button>
+          <Button size="sm" variant="outline" onClick={clearMine} disabled={busy}>
+            Delete all mine
+          </Button>
+          {q.data?.isAdmin && (
+            <>
+              <Button size="sm" variant="outline" onClick={backup} disabled={busy}>
+                <Download /> Backup
+              </Button>
+              <Input
+                type="date"
+                className="h-8 w-36"
+                value={purgeDay}
+                onChange={e => setPurgeDay(e.target.value)}
+                title="Delete old: templates last saved before this day"
+              />
+              <Button size="sm" variant="outline" onClick={purge} disabled={busy || !purgeDay}>
+                <Trash2 /> Delete old
+              </Button>
+            </>
+          )}
         </div>
+      </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-muted-foreground">
-            {fmtNumber(rows.length)} saved template{rows.length === 1 ? '' : 's'}
-            {rows.length !== all.length ? ` of ${fmtNumber(all.length)}` : ''} ·{' '}
-            {fmtNumber(sel.size)} selected
-            {q.data && q.data.total > all.length
-              ? ` · newest ${fmtNumber(all.length)} of ${fmtNumber(q.data.total)} loaded — narrow the dates`
-              : ''}
-          </span>
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              disabled={!onUse || !sel.size}
-              title="Create & Assign a campaign from the ticked SPOCs, with their saved personalised mails"
-              onClick={() => {
-                const picked = all.filter(r => sel.has(r.id));
-                const cats = [...new Set(picked.map(r => r.category))];
-                if (cats.length > 1) {
-                  toast.error(`Tick templates of one category only (you have ${cats.join(', ')})`);
-                  return;
-                }
-                onUse?.([...new Set(picked.map(r => r.spocId))], cats[0] ?? 'CSR');
-              }}
-            >
-              ✓ Use selected for assigning
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={deleteSelected}
-              disabled={busy || !sel.size}
-            >
-              <Trash2 /> Delete selected
-            </Button>
-            <Button size="sm" variant="outline" onClick={clearMine} disabled={busy}>
-              Delete all mine
-            </Button>
-            {q.data?.isAdmin && (
-              <>
-                <Button size="sm" variant="outline" onClick={backup} disabled={busy}>
-                  <Download /> Backup
-                </Button>
-                <Input
-                  type="date"
-                  className="h-8 w-36"
-                  value={purgeDay}
-                  onChange={e => setPurgeDay(e.target.value)}
-                  title="Delete old: templates last saved before this day"
+      <div className="crm-box crm-scroll max-h-[58vh]">
+        <table className="crm-sheet">
+          <thead className="sticky top-0 z-10">
+            <tr>
+              <th className="w-8">
+                <input
+                  type="checkbox"
+                  title="Select every row on this page"
+                  checked={pickable.length > 0 && onPage === pickable.length}
+                  ref={el => {
+                    if (el) el.indeterminate = onPage > 0 && onPage < pickable.length;
+                  }}
+                  onChange={e =>
+                    setSel(s => {
+                      const n = new Set(s);
+                      for (const id of pickable) {
+                        if (e.target.checked) n.add(id);
+                        else n.delete(id);
+                      }
+                      return n;
+                    })
+                  }
                 />
-                <Button size="sm" variant="outline" onClick={purge} disabled={busy || !purgeDay}>
-                  <Trash2 /> Delete old
-                </Button>
-              </>
-            )}
-          </div>
-        </div>
-
-        <div className="crm-box crm-scroll max-h-[58vh]">
-          <table className="crm-sheet">
-            <thead className="sticky top-0 z-10">
+              </th>
+              <th className="w-8">#</th>
+              <th>SPOC</th>
+              <th>Designation</th>
+              <th>SPOC By</th>
+              <th>Client</th>
+              <th>Industry</th>
+              <th>Email</th>
+              <th>Mobile 1</th>
+              <th>Mobile 2</th>
+              <th>First subject</th>
+              <th>Category</th>
+              <th className="text-right">Stages</th>
+              <th>Model</th>
+              <th>Flags</th>
+              <th>Saved</th>
+              <th>By</th>
+              <th className="text-right">Cost</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {(q.isLoading || q.isError || !rows.length) && (
               <tr>
-                <th className="w-8">
+                <td colSpan={19} className="py-6 text-center text-muted-foreground">
+                  {q.isLoading
+                    ? 'Loading saved templates…'
+                    : q.isError
+                      ? `Could not load saved templates: ${(q.error as Error)?.message ?? ''}`
+                      : 'No saved templates — personalised mails written for a SPOC appear here.'}
+                </td>
+              </tr>
+            )}
+            {pageRows.map((r, i) => (
+              <tr
+                key={r.id}
+                className={r.assigned ? 'bg-muted/60 opacity-50' : undefined}
+                title={
+                  r.assigned
+                    ? `Already assigned in campaign ${r.assigned.name} — cannot be used again`
+                    : undefined
+                }
+              >
+                <td>
                   <input
                     type="checkbox"
-                    title="Select every row on this page"
-                    checked={pickable.length > 0 && onPage === pickable.length}
-                    ref={el => {
-                      if (el) el.indeterminate = onPage > 0 && onPage < pickable.length;
-                    }}
-                    onChange={e =>
-                      setSel(s => {
-                        const n = new Set(s);
-                        for (const id of pickable) {
-                          if (e.target.checked) n.add(id);
-                          else n.delete(id);
-                        }
-                        return n;
-                      })
-                    }
+                    disabled={!!r.assigned}
+                    checked={sel.has(r.id)}
+                    onChange={e => toggle(r.id, e.target.checked)}
                   />
-                </th>
-                <th className="w-8">#</th>
-                <th>SPOC</th>
-                <th>Designation</th>
-                <th>SPOC By</th>
-                <th>Client</th>
-                <th>Industry</th>
-                <th>Email</th>
-                <th>Mobile 1</th>
-                <th>Mobile 2</th>
-                <th>First subject</th>
-                <th>Category</th>
-                <th className="text-right">Stages</th>
-                <th>Model</th>
-                <th>Flags</th>
-                <th>Saved</th>
-                <th>By</th>
-                <th className="text-right">Cost</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {(q.isLoading || q.isError || !rows.length) && (
-                <tr>
-                  <td colSpan={19} className="py-6 text-center text-muted-foreground">
-                    {q.isLoading
-                      ? 'Loading saved templates…'
-                      : q.isError
-                        ? `Could not load saved templates: ${(q.error as Error)?.message ?? ''}`
-                        : 'No saved templates — personalised mails written for a SPOC appear here.'}
-                  </td>
-                </tr>
-              )}
-              {pageRows.map((r, i) => (
-                <tr
-                  key={r.id}
-                  className={r.assigned ? 'bg-muted/60 opacity-50' : undefined}
-                  title={
-                    r.assigned
-                      ? `Already assigned in campaign ${r.assigned.name} — cannot be used again`
-                      : undefined
-                  }
+                </td>
+                <td className="text-muted-foreground">{(cur - 1) * size + i + 1}</td>
+                <td className="whitespace-nowrap">
+                  {r.spocName ?? '—'}
+                  {r.assigned && (
+                    <span className="ml-1 text-[11px] text-muted-foreground">(assigned)</span>
+                  )}
+                </td>
+                <td className="max-w-48 truncate" title={r.designation ?? ''}>
+                  {r.designation ?? '—'}
+                </td>
+                <td className="whitespace-nowrap">{r.spocBy ?? '—'}</td>
+                <td className="max-w-56 truncate" title={r.clientName}>
+                  {r.clientName}
+                </td>
+                <td className="max-w-40 truncate">{r.industry ?? '—'}</td>
+                <td>{r.email ?? '—'}</td>
+                <td className="whitespace-nowrap">{r.mobile1 ?? '—'}</td>
+                <td className="whitespace-nowrap">{r.mobile2 ?? '—'}</td>
+                <td
+                  className="max-w-72 truncate"
+                  title={r.angle ? `Angle: ${r.angle}` : (r.firstSubject ?? '')}
                 >
-                  <td>
-                    <input
-                      type="checkbox"
-                      disabled={!!r.assigned}
-                      checked={sel.has(r.id)}
-                      onChange={e => toggle(r.id, e.target.checked)}
-                    />
-                  </td>
-                  <td className="text-muted-foreground">{(cur - 1) * size + i + 1}</td>
-                  <td className="whitespace-nowrap">
-                    {r.spocName ?? '—'}
-                    {r.assigned && (
-                      <span className="ml-1 text-[11px] text-muted-foreground">(assigned)</span>
-                    )}
-                  </td>
-                  <td className="max-w-48 truncate" title={r.designation ?? ''}>
-                    {r.designation ?? '—'}
-                  </td>
-                  <td className="whitespace-nowrap">{r.spocBy ?? '—'}</td>
-                  <td className="max-w-56 truncate" title={r.clientName}>
-                    {r.clientName}
-                  </td>
-                  <td className="max-w-40 truncate">{r.industry ?? '—'}</td>
-                  <td>{r.email ?? '—'}</td>
-                  <td className="whitespace-nowrap">{r.mobile1 ?? '—'}</td>
-                  <td className="whitespace-nowrap">{r.mobile2 ?? '—'}</td>
-                  <td
-                    className="max-w-72 truncate"
-                    title={r.angle ? `Angle: ${r.angle}` : (r.firstSubject ?? '')}
-                  >
-                    {r.firstSubject ?? '—'}
-                  </td>
-                  <td>
-                    {r.category}
-                    {r.auto && (
-                      <span
-                        className="ml-1 text-[11px] text-muted-foreground"
-                        title="Written by Auto-Campaign"
-                      >
-                        ⚡
-                      </span>
-                    )}
-                  </td>
-                  <td className="text-right tabular">{r.stageCount}</td>
-                  <td className="whitespace-nowrap">{r.model ?? '—'}</td>
-                  <td>
-                    {r.flags.length ? (
-                      <span className="text-amber-600" title={r.flags.join('\n')}>
-                        ⚠ {r.flags.length}
-                      </span>
-                    ) : (
-                      '—'
-                    )}
-                  </td>
-                  <td className="whitespace-nowrap">{ist(r.updatedAt)}</td>
-                  <td className="whitespace-nowrap">{r.createdBy ?? '—'}</td>
-                  <td className="text-right tabular">
-                    {r.costUsd ? `$${r.costUsd.toFixed(3)}` : '—'}
-                  </td>
-                  <td>
-                    <button
-                      type="button"
-                      onClick={() => setView(r.id)}
-                      title="View the saved mails"
-                      className="inline-flex text-muted-foreground hover:text-primary"
+                  {r.firstSubject ?? '—'}
+                </td>
+                <td>
+                  {r.category}
+                  {r.auto && (
+                    <span
+                      className="ml-1 text-[11px] text-muted-foreground"
+                      title="Written by Auto-Campaign"
                     >
-                      <FileText className="size-3.5" />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <select
-            className={SELECT}
-            value={size}
-            onChange={e => (setSize(Number(e.target.value)), setPage(1))}
-            aria-label="Rows per page"
-          >
-            {PAGE_SIZES.map(n => (
-              <option key={n} value={n}>
-                {n} / page
-              </option>
+                      ⚡
+                    </span>
+                  )}
+                </td>
+                <td className="text-right tabular">{r.stageCount}</td>
+                <td className="whitespace-nowrap">{r.model ?? '—'}</td>
+                <td>
+                  {r.flags.length ? (
+                    <span className="text-amber-600" title={r.flags.join('\n')}>
+                      ⚠ {r.flags.length}
+                    </span>
+                  ) : (
+                    '—'
+                  )}
+                </td>
+                <td className="whitespace-nowrap">{ist(r.updatedAt)}</td>
+                <td className="whitespace-nowrap">{r.createdBy ?? '—'}</td>
+                <td className="text-right tabular">
+                  {r.costUsd ? `$${r.costUsd.toFixed(3)}` : '—'}
+                </td>
+                <td>
+                  <button
+                    type="button"
+                    onClick={() => setView(r.id)}
+                    title="View the saved mails"
+                    className="inline-flex text-muted-foreground hover:text-primary"
+                  >
+                    <FileText className="size-3.5" />
+                  </button>
+                </td>
+              </tr>
             ))}
-          </select>
-          <Button size="sm" variant="outline" disabled={cur <= 1} onClick={() => setPage(cur - 1)}>
-            ‹ Prev
-          </Button>
-          <span>
-            Page {cur} of {pages}
-          </span>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={cur >= pages}
-            onClick={() => setPage(cur + 1)}
-          >
-            Next ›
-          </Button>
-        </div>
+          </tbody>
+        </table>
+      </div>
 
-        {view && <SavedTemplateView id={view} onClose={() => setView(null)} />}
-      </DialogContent>
-    </Dialog>
+      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <select
+          className={SELECT}
+          value={size}
+          onChange={e => (setSize(Number(e.target.value)), setPage(1))}
+          aria-label="Rows per page"
+        >
+          {PAGE_SIZES.map(n => (
+            <option key={n} value={n}>
+              {n} / page
+            </option>
+          ))}
+        </select>
+        <Button size="sm" variant="outline" disabled={cur <= 1} onClick={() => setPage(cur - 1)}>
+          ‹ Prev
+        </Button>
+        <span>
+          Page {cur} of {pages}
+        </span>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={cur >= pages}
+          onClick={() => setPage(cur + 1)}
+        >
+          Next ›
+        </Button>
+      </div>
+
+      {view && <SavedTemplateView id={view} onClose={() => setView(null)} />}
+    </PaneShell>
   );
 }

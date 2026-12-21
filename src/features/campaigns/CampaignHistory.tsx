@@ -12,17 +12,11 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api/client';
 import { fmtNumber } from '@/lib/format';
 import { CampaignDetailDialog } from './CampaignDetail';
+import { PaneShell } from './PaneShell';
 
 interface HistoryRow {
   id: string;
@@ -60,7 +54,14 @@ const csvCell = (v: unknown) => {
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
-export function CampaignHistoryDialog({ onClose }: { onClose: () => void }) {
+export function CampaignHistoryDialog({
+  onClose,
+  inline = false,
+}: {
+  onClose: () => void;
+  /** inside the 📣 Campaigns hub instead of a dialog */
+  inline?: boolean;
+}) {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [find, setFind] = useState('');
@@ -98,115 +99,117 @@ export function CampaignHistoryDialog({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Dialog open onOpenChange={o => !o && onClose()}>
-      <DialogContent className="sm:max-w-6xl">
-        <DialogHeader>
-          <DialogTitle>📜 Campaign History</DialogTitle>
-          <DialogDescription>
-            Email campaigns, newest first, counted over the SPOCs you can see. Click a campaign for
-            its clients and SPOCs with their mail status.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="flex flex-col gap-0.5 text-[11px] text-muted-foreground">
-            From
-            <Input
-              type="date"
-              className="h-8 w-36"
-              value={from}
-              onChange={e => setFrom(e.target.value)}
-            />
-          </label>
-          <label className="flex flex-col gap-0.5 text-[11px] text-muted-foreground">
-            To
-            <Input
-              type="date"
-              className="h-8 w-36"
-              value={to}
-              onChange={e => setTo(e.target.value)}
-            />
-          </label>
+    <PaneShell
+      inline={inline}
+      onClose={onClose}
+      className="sm:max-w-6xl"
+      title={<>📜 Campaign History</>}
+      description={
+        <>
+          Email campaigns, newest first, counted over the SPOCs you can see. Click a campaign for
+          its clients and SPOCs with their mail status.
+        </>
+      }
+    >
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="flex flex-col gap-0.5 text-[11px] text-muted-foreground">
+          From
           <Input
-            value={find}
-            onChange={e => setFind(e.target.value)}
-            placeholder="Campaign, category, template, creator…"
-            className="h-8 w-64"
+            type="date"
+            className="h-8 w-36"
+            value={from}
+            onChange={e => setFrom(e.target.value)}
           />
-          <span className="text-xs text-muted-foreground">
-            {fmtNumber(rows.length)} campaigns · {fmtNumber(total('spocs'))} SPOCs ·{' '}
-            {fmtNumber(total('sent'))} mailed · {fmtNumber(total('pending'))} pending
-          </span>
-          <Button
-            size="sm"
-            variant="outline"
-            className="ml-auto"
-            onClick={download}
-            disabled={!rows.length}
-          >
-            <Download /> CSV
-          </Button>
-        </div>
-        <div className="crm-box crm-scroll max-h-[60vh]">
-          <table className="crm-sheet">
-            <thead className="sticky top-0 z-10">
-              <tr>
-                <th className="w-8">#</th>
-                {COLS.map(c => (
-                  <th key={c.key} className={c.num ? 'text-right' : undefined}>
-                    {c.label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {(q.isLoading || q.isError || !rows.length) && (
-                <tr>
-                  <td colSpan={COLS.length + 1} className="py-6 text-center text-muted-foreground">
-                    {q.isLoading ? 'Loading…' : q.isError ? 'Could not load.' : 'No campaigns'}
-                  </td>
-                </tr>
-              )}
-              {rows.slice(0, limit).map((r, i) => (
-                <tr key={r.id}>
-                  <td className="text-muted-foreground">{i + 1}</td>
-                  <td className="max-w-72 truncate" title={r.name}>
-                    <button
-                      type="button"
-                      className="text-primary hover:underline"
-                      onClick={() => setOpen(r.id)}
-                    >
-                      {r.name}
-                    </button>
-                  </td>
-                  <td className="whitespace-nowrap">{r.date ?? '—'}</td>
-                  <td className="whitespace-nowrap">{r.time?.slice(0, 5) ?? '—'}</td>
-                  <td>{r.category ?? '—'}</td>
-                  <td className="max-w-48 truncate" title={r.template ?? ''}>
-                    {r.template ?? '—'}
-                  </td>
-                  <td>{r.type ?? '—'}</td>
-                  <td className="whitespace-nowrap">{r.createdBy}</td>
-                  <td className="text-right tabular">{fmtNumber(r.clients)}</td>
-                  <td className="text-right tabular">{fmtNumber(r.spocs)}</td>
-                  <td
-                    className="text-right tabular"
-                    title={`${fmtNumber(r.mails)} mails in all stages`}
-                  >
-                    {fmtNumber(r.sent)}
-                  </td>
-                  <td className="text-right tabular">{fmtNumber(r.pending)}</td>
-                </tr>
+        </label>
+        <label className="flex flex-col gap-0.5 text-[11px] text-muted-foreground">
+          To
+          <Input
+            type="date"
+            className="h-8 w-36"
+            value={to}
+            onChange={e => setTo(e.target.value)}
+          />
+        </label>
+        <Input
+          value={find}
+          onChange={e => setFind(e.target.value)}
+          placeholder="Campaign, category, template, creator…"
+          className="h-8 w-64"
+        />
+        <span className="text-xs text-muted-foreground">
+          {fmtNumber(rows.length)} campaigns · {fmtNumber(total('spocs'))} SPOCs ·{' '}
+          {fmtNumber(total('sent'))} mailed · {fmtNumber(total('pending'))} pending
+        </span>
+        <Button
+          size="sm"
+          variant="outline"
+          className="ml-auto"
+          onClick={download}
+          disabled={!rows.length}
+        >
+          <Download /> CSV
+        </Button>
+      </div>
+      <div className="crm-box crm-scroll max-h-[60vh]">
+        <table className="crm-sheet">
+          <thead className="sticky top-0 z-10">
+            <tr>
+              <th className="w-8">#</th>
+              {COLS.map(c => (
+                <th key={c.key} className={c.num ? 'text-right' : undefined}>
+                  {c.label}
+                </th>
               ))}
-            </tbody>
-          </table>
-        </div>
-        {rows.length > limit && (
-          <Button size="sm" variant="outline" onClick={() => setLimit(l => l + 200)}>
-            Show more ({fmtNumber(rows.length - limit)} left)
-          </Button>
-        )}
-        {open && <CampaignDetailDialog campaignId={open} onClose={() => setOpen(null)} />}
-      </DialogContent>
-    </Dialog>
+            </tr>
+          </thead>
+          <tbody>
+            {(q.isLoading || q.isError || !rows.length) && (
+              <tr>
+                <td colSpan={COLS.length + 1} className="py-6 text-center text-muted-foreground">
+                  {q.isLoading ? 'Loading…' : q.isError ? 'Could not load.' : 'No campaigns'}
+                </td>
+              </tr>
+            )}
+            {rows.slice(0, limit).map((r, i) => (
+              <tr key={r.id}>
+                <td className="text-muted-foreground">{i + 1}</td>
+                <td className="max-w-72 truncate" title={r.name}>
+                  <button
+                    type="button"
+                    className="text-primary hover:underline"
+                    onClick={() => setOpen(r.id)}
+                  >
+                    {r.name}
+                  </button>
+                </td>
+                <td className="whitespace-nowrap">{r.date ?? '—'}</td>
+                <td className="whitespace-nowrap">{r.time?.slice(0, 5) ?? '—'}</td>
+                <td>{r.category ?? '—'}</td>
+                <td className="max-w-48 truncate" title={r.template ?? ''}>
+                  {r.template ?? '—'}
+                </td>
+                <td>{r.type ?? '—'}</td>
+                <td className="whitespace-nowrap">{r.createdBy}</td>
+                <td className="text-right tabular">{fmtNumber(r.clients)}</td>
+                <td className="text-right tabular">{fmtNumber(r.spocs)}</td>
+                <td
+                  className="text-right tabular"
+                  title={`${fmtNumber(r.mails)} mails in all stages`}
+                >
+                  {fmtNumber(r.sent)}
+                </td>
+                <td className="text-right tabular">{fmtNumber(r.pending)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {rows.length > limit && (
+        <Button size="sm" variant="outline" onClick={() => setLimit(l => l + 200)}>
+          Show more ({fmtNumber(rows.length - limit)} left)
+        </Button>
+      )}
+      {open && <CampaignDetailDialog campaignId={open} onClose={() => setOpen(null)} />}
+    </PaneShell>
   );
 }

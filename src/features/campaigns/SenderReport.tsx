@@ -13,13 +13,6 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api/client';
 import { spocsApi } from '@/lib/api/endpoints';
@@ -27,6 +20,7 @@ import { useLookups } from '@/hooks/queries';
 import { fmtNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { MailContentButton } from './TemplatePreview';
+import { PaneShell } from './PaneShell';
 
 const METRICS = [
   { key: 'total', label: 'Mails' },
@@ -95,10 +89,13 @@ function dateRange(mode: DateMode, day: string, month: string, from: string, to:
 export function SenderReportDialog({
   params,
   onClose,
+  inline = false,
 }: {
   /** the workspace's list params (every filter) */
   params: object;
   onClose: () => void;
+  /** inside the 📣 Campaigns hub instead of a dialog */
+  inline?: boolean;
 }) {
   const [group, setGroup] = useState<'domain' | 'email'>('domain');
   const [mode, setMode] = useState<DateMode>('all');
@@ -171,196 +168,197 @@ export function SenderReportDialog({
     );
 
   return (
-    <Dialog open onOpenChange={o => !o && onClose()}>
-      <DialogContent className="sm:max-w-6xl">
-        <DialogHeader>
-          <DialogTitle>📤 Sender Report</DialogTitle>
-          <DialogDescription>
-            Mails sent to the SPOCs in your current filters, by the address they were sent from. One
-            mail = one SPOC in one campaign, at its latest status. Click any number for the mails
-            behind it.
-          </DialogDescription>
-        </DialogHeader>
-        {drill ? (
-          <SenderMails
-            query={{ ...query, key: drill.key, metric: drill.metric }}
-            title={`${drill.key || 'All senders'} · ${METRICS.find(m => m.key === drill.metric)?.label}`}
-            onBack={() => setDrill(null)}
-          />
-        ) : (
-          <>
-            <div className="flex flex-wrap items-end gap-2 text-xs">
-              <div className="flex overflow-hidden rounded-md border">
-                {(['domain', 'email'] as const).map(g => (
-                  <button
-                    key={g}
-                    type="button"
-                    onClick={() => setGroup(g)}
-                    className={cn(
-                      'px-2.5 py-1.5',
-                      group === g ? 'bg-primary text-primary-foreground' : 'bg-card'
-                    )}
-                  >
-                    By {g}
-                  </button>
-                ))}
-              </div>
-              <select
-                value={mode}
-                onChange={e => setMode(e.target.value as DateMode)}
-                className={SELECT}
-              >
-                <option value="all">Any time</option>
-                <option value="day">On a day</option>
-                <option value="month">In a month</option>
-                <option value="range">Date range</option>
-              </select>
-              {mode === 'day' && (
+    <PaneShell
+      inline={inline}
+      onClose={onClose}
+      className="sm:max-w-6xl"
+      title={<>📤 Sender Report</>}
+      description={
+        <>
+          Mails sent to the SPOCs in your current filters, by the address they were sent from. One
+          mail = one SPOC in one campaign, at its latest status. Click any number for the mails
+          behind it.
+        </>
+      }
+    >
+      {drill ? (
+        <SenderMails
+          query={{ ...query, key: drill.key, metric: drill.metric }}
+          title={`${drill.key || 'All senders'} · ${METRICS.find(m => m.key === drill.metric)?.label}`}
+          onBack={() => setDrill(null)}
+        />
+      ) : (
+        <>
+          <div className="flex flex-wrap items-end gap-2 text-xs">
+            <div className="flex overflow-hidden rounded-md border">
+              {(['domain', 'email'] as const).map(g => (
+                <button
+                  key={g}
+                  type="button"
+                  onClick={() => setGroup(g)}
+                  className={cn(
+                    'px-2.5 py-1.5',
+                    group === g ? 'bg-primary text-primary-foreground' : 'bg-card'
+                  )}
+                >
+                  By {g}
+                </button>
+              ))}
+            </div>
+            <select
+              value={mode}
+              onChange={e => setMode(e.target.value as DateMode)}
+              className={SELECT}
+            >
+              <option value="all">Any time</option>
+              <option value="day">On a day</option>
+              <option value="month">In a month</option>
+              <option value="range">Date range</option>
+            </select>
+            {mode === 'day' && (
+              <Input
+                type="date"
+                className="h-8 w-36"
+                value={day}
+                onChange={e => setDay(e.target.value)}
+              />
+            )}
+            {mode === 'month' && (
+              <Input
+                type="month"
+                className="h-8 w-36"
+                value={month}
+                onChange={e => setMonth(e.target.value)}
+              />
+            )}
+            {mode === 'range' && (
+              <>
                 <Input
                   type="date"
                   className="h-8 w-36"
-                  value={day}
-                  onChange={e => setDay(e.target.value)}
+                  value={from}
+                  onChange={e => setFrom(e.target.value)}
                 />
-              )}
-              {mode === 'month' && (
+                <span className="self-center">to</span>
                 <Input
-                  type="month"
+                  type="date"
                   className="h-8 w-36"
-                  value={month}
-                  onChange={e => setMonth(e.target.value)}
+                  value={to}
+                  onChange={e => setTo(e.target.value)}
                 />
-              )}
-              {mode === 'range' && (
-                <>
-                  <Input
-                    type="date"
-                    className="h-8 w-36"
-                    value={from}
-                    onChange={e => setFrom(e.target.value)}
-                  />
-                  <span className="self-center">to</span>
-                  <Input
-                    type="date"
-                    className="h-8 w-36"
-                    value={to}
-                    onChange={e => setTo(e.target.value)}
-                  />
-                </>
-              )}
-              <select
-                value={srCat}
-                onChange={e => setSrCat(e.target.value)}
-                className={cn(SELECT, 'max-w-48')}
-              >
-                <option value="">All client categories</option>
-                {(cats.data ?? []).map(o => (
+              </>
+            )}
+            <select
+              value={srCat}
+              onChange={e => setSrCat(e.target.value)}
+              className={cn(SELECT, 'max-w-48')}
+            >
+              <option value="">All client categories</option>
+              {(cats.data ?? []).map(o => (
+                <option key={o.value} value={o.value}>
+                  {catName(o.value)} ({fmtNumber(o.count)})
+                </option>
+              ))}
+            </select>
+            <select
+              value={srDes}
+              onChange={e => setSrDes(e.target.value)}
+              className={cn(SELECT, 'max-w-56')}
+            >
+              <option value="">All designations</option>
+              {(desigs.data ?? [])
+                .filter(o => !o.value.startsWith('__'))
+                .map(o => (
                   <option key={o.value} value={o.value}>
-                    {catName(o.value)} ({fmtNumber(o.count)})
+                    {o.label} ({fmtNumber(o.count)})
                   </option>
                 ))}
-              </select>
-              <select
-                value={srDes}
-                onChange={e => setSrDes(e.target.value)}
-                className={cn(SELECT, 'max-w-56')}
-              >
-                <option value="">All designations</option>
-                {(desigs.data ?? [])
-                  .filter(o => !o.value.startsWith('__'))
-                  .map(o => (
-                    <option key={o.value} value={o.value}>
-                      {o.label} ({fmtNumber(o.count)})
-                    </option>
-                  ))}
-              </select>
-              <Button
-                size="sm"
-                variant="outline"
-                className="ml-auto"
-                onClick={download}
-                disabled={!rows.length}
-              >
-                <Download /> CSV
-              </Button>
+            </select>
+            <Button
+              size="sm"
+              variant="outline"
+              className="ml-auto"
+              onClick={download}
+              disabled={!rows.length}
+            >
+              <Download /> CSV
+            </Button>
+          </div>
+          {q.data && (
+            <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
+              <span>
+                <b className="text-foreground tabular">{fmtNumber(q.data.campaignsTotal)}</b>{' '}
+                campaigns
+              </span>
+              <span>
+                <b className="text-foreground tabular">{fmtNumber(q.data.clientsTotal)}</b> clients
+              </span>
+              <span>
+                <b className="text-foreground tabular">{fmtNumber(q.data.spocsTotal)}</b> SPOCs
+              </span>
+              <span>
+                <b className="text-foreground tabular">{fmtNumber(rows.length)}</b> senders
+              </span>
             </div>
-            {q.data && (
-              <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
-                <span>
-                  <b className="text-foreground tabular">{fmtNumber(q.data.campaignsTotal)}</b>{' '}
-                  campaigns
-                </span>
-                <span>
-                  <b className="text-foreground tabular">{fmtNumber(q.data.clientsTotal)}</b>{' '}
-                  clients
-                </span>
-                <span>
-                  <b className="text-foreground tabular">{fmtNumber(q.data.spocsTotal)}</b> SPOCs
-                </span>
-                <span>
-                  <b className="text-foreground tabular">{fmtNumber(rows.length)}</b> senders
-                </span>
-              </div>
-            )}
-            <div className="crm-box crm-scroll max-h-[58vh]">
-              <table className="crm-sheet">
-                <thead className="sticky top-0 z-10">
+          )}
+          <div className="crm-box crm-scroll max-h-[58vh]">
+            <table className="crm-sheet">
+              <thead className="sticky top-0 z-10">
+                <tr>
+                  <th>{keyLabel}</th>
+                  <th className="text-right">Campaigns</th>
+                  {METRICS.map(m => (
+                    <th key={m.key} className="text-right">
+                      {m.label}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {(q.isLoading || q.isError || !rows.length) && (
                   <tr>
-                    <th>{keyLabel}</th>
-                    <th className="text-right">Campaigns</th>
+                    <td
+                      colSpan={METRICS.length + 2}
+                      className="py-6 text-center text-muted-foreground"
+                    >
+                      {q.isLoading
+                        ? 'Loading…'
+                        : q.isError
+                          ? 'Could not load.'
+                          : 'No mails with a sender'}
+                    </td>
+                  </tr>
+                )}
+                {rows.map(r => (
+                  <tr key={r.k}>
+                    <td className="font-medium">{r.k}</td>
+                    <td className="text-right tabular">{fmtNumber(r.campaigns)}</td>
                     {METRICS.map(m => (
-                      <th key={m.key} className="text-right">
-                        {m.label}
-                      </th>
+                      <td key={m.key} className="text-right">
+                        {cell(r.k, m.key, r[m.key], r.total)}
+                      </td>
                     ))}
                   </tr>
-                </thead>
-                <tbody>
-                  {(q.isLoading || q.isError || !rows.length) && (
-                    <tr>
-                      <td
-                        colSpan={METRICS.length + 2}
-                        className="py-6 text-center text-muted-foreground"
-                      >
-                        {q.isLoading
-                          ? 'Loading…'
-                          : q.isError
-                            ? 'Could not load.'
-                            : 'No mails with a sender'}
+                ))}
+              </tbody>
+              {rows.length > 1 && (
+                <tfoot>
+                  <tr className="font-semibold">
+                    <td>Total</td>
+                    <td className="text-right tabular">—</td>
+                    {METRICS.map(m => (
+                      <td key={m.key} className="text-right">
+                        {cell('', m.key, sum(m.key), sum('total'))}
                       </td>
-                    </tr>
-                  )}
-                  {rows.map(r => (
-                    <tr key={r.k}>
-                      <td className="font-medium">{r.k}</td>
-                      <td className="text-right tabular">{fmtNumber(r.campaigns)}</td>
-                      {METRICS.map(m => (
-                        <td key={m.key} className="text-right">
-                          {cell(r.k, m.key, r[m.key], r.total)}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-                {rows.length > 1 && (
-                  <tfoot>
-                    <tr className="font-semibold">
-                      <td>Total</td>
-                      <td className="text-right tabular">—</td>
-                      {METRICS.map(m => (
-                        <td key={m.key} className="text-right">
-                          {cell('', m.key, sum(m.key), sum('total'))}
-                        </td>
-                      ))}
-                    </tr>
-                  </tfoot>
-                )}
-              </table>
-            </div>
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
+                    ))}
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+          </div>
+        </>
+      )}
+    </PaneShell>
   );
 }
 
