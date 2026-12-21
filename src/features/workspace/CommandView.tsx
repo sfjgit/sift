@@ -199,6 +199,7 @@ const WS_DEFAULTS = {
   has: [] as string[],
   anyGap: false,
   dupEmail: false,
+  dupMobile: false,
   worked: '',
   wa: '',
   // CASPA's Programs (clients) chips: skilling:has / skilling:no / placement:has / placement:no
@@ -278,11 +279,12 @@ interface Chips {
   has: GapKey[];
   anyGap: boolean;
   dupEmail: boolean;
+  dupMobile: boolean;
 }
-const NO_CHIPS: Chips = { missing: [], has: [], anyGap: false, dupEmail: false };
+const NO_CHIPS: Chips = { missing: [], has: [], anyGap: false, dupEmail: false, dupMobile: false };
 
 const chipsActive = (c: Chips) =>
-  c.missing.length > 0 || c.has.length > 0 || c.anyGap || c.dupEmail;
+  c.missing.length > 0 || c.has.length > 0 || c.anyGap || c.dupEmail || c.dupMobile;
 
 function toggleGap(c: Chips, side: 'missing' | 'has', key: GapKey): Chips {
   const other = side === 'missing' ? 'has' : 'missing';
@@ -702,8 +704,9 @@ export function CommandView() {
       has: u.has as GapKey[],
       anyGap: u.anyGap,
       dupEmail: u.dupEmail,
+      dupMobile: u.dupMobile,
     }),
-    [u.missing, u.has, u.anyGap, u.dupEmail]
+    [u.missing, u.has, u.anyGap, u.dupEmail, u.dupMobile]
   );
 
   // Page 7 of a slice you just changed means nothing, so every filter change goes back to page 1.
@@ -727,7 +730,13 @@ export function CommandView() {
   };
   const setChips = (next: Chips | ((c: Chips) => Chips)) => {
     const c = typeof next === 'function' ? next(chips) : next;
-    setSlice({ missing: c.missing, has: c.has, anyGap: c.anyGap, dupEmail: c.dupEmail });
+    setSlice({
+      missing: c.missing,
+      has: c.has,
+      anyGap: c.anyGap,
+      dupEmail: c.dupEmail,
+      dupMobile: c.dupMobile,
+    });
   };
 
   // the box types locally and the URL catches up, so a keystroke is not a history write
@@ -825,6 +834,7 @@ export function CommandView() {
       missing: chips.anyGap ? 'any' : chips.missing.length ? chips.missing.join(',') : undefined,
       has: chips.has.length ? chips.has.join(',') : undefined,
       duplicateEmail: chips.dupEmail ? 'true' : undefined,
+      duplicateMobile: chips.dupMobile ? 'true' : undefined,
       worked: worked || undefined,
       wa: wa || undefined,
       prog: prog.length ? prog.join(',') : undefined,
@@ -1392,7 +1402,12 @@ export function CommandView() {
                 loading={summary.isLoading}
                 active={chips.anyGap}
                 onClick={() =>
-                  setChips(c => ({ ...NO_CHIPS, dupEmail: c.dupEmail, anyGap: !c.anyGap }))
+                  setChips(c => ({
+                    ...NO_CHIPS,
+                    dupEmail: c.dupEmail,
+                    dupMobile: c.dupMobile,
+                    anyGap: !c.anyGap,
+                  }))
                 }
                 tone="danger"
               />
@@ -1521,6 +1536,15 @@ export function CommandView() {
                 tone="warning"
                 title={`${fmtNumber(d?.spocs.duplicateRows ?? 0)} SPOC rows share ${fmtNumber(d?.spocs.duplicateEmails ?? 0)} addresses`}
               />
+              <Chip
+                label="Repeated mobile"
+                count={d?.spocs.duplicateMobiles}
+                loading={summary.isLoading}
+                active={chips.dupMobile}
+                onClick={() => setChips(c => ({ ...c, dupMobile: !c.dupMobile }))}
+                tone="warning"
+                title={`${fmtNumber(d?.spocs.duplicateMobileRows ?? 0)} SPOC rows share ${fmtNumber(d?.spocs.duplicateMobiles ?? 0)} mobile numbers`}
+              />
 
               {(chipsActive(chips) || worked || wa || prog.length > 0) && (
                 <Button
@@ -1532,6 +1556,7 @@ export function CommandView() {
                       has: [],
                       anyGap: false,
                       dupEmail: false,
+                      dupMobile: false,
                       worked: '',
                       wa: '',
                       prog: [],
@@ -1600,6 +1625,17 @@ export function CommandView() {
               sub={`${fmtNumber(d?.spocs.duplicateEmails ?? 0)} repeated`}
               subHref={hrefWith({ view: 'spocs', dupEmail: true, page: 1 })}
               subTitle="Open the SPOCs whose email repeats"
+            />
+            {/* SL3 — CASPA's Unique mobiles card (getMobileStats): last 10 digits after cleaning */}
+            <Figure
+              label="Unique mobiles"
+              value={d?.spocs.uniqueMobiles}
+              loading={summary.isLoading}
+              tone="info"
+              href={hrefWith({ view: 'spocs', has: ['phone'], page: 1 })}
+              sub={`${fmtNumber(d?.spocs.duplicateMobiles ?? 0)} repeated · ${fmtNumber(d?.spocs.blankMobiles ?? 0)} blank`}
+              subHref={hrefWith({ view: 'spocs', dupMobile: true, page: 1 })}
+              subTitle={`Open the ${fmtNumber(d?.spocs.duplicateMobileRows ?? 0)} SPOC rows on a repeated number`}
             />
             <Figure
               label="Categories"

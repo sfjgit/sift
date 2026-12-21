@@ -266,6 +266,11 @@ export interface Coverage {
     duplicateEmails: number;
     /** SPOC rows sharing those addresses */
     duplicateRows: number;
+    /** SL3 — distinct mobile numbers (last 10 digits), repeated ones, the rows on them, blanks */
+    uniqueMobiles?: number;
+    duplicateMobiles?: number;
+    duplicateMobileRows?: number;
+    blankMobiles?: number;
     perClient: number;
     clientsCovered: number;
   };
