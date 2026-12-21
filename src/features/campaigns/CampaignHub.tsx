@@ -28,12 +28,13 @@ import { MailStatusDialog } from './MailStatus';
 import { MyClaudeKeyDialog } from './MyClaudeKey';
 import { PtplQueuePane } from './PersonalMails';
 import { AutoCampaignPane } from './AutoCampaign';
+import { PostCampaignPane } from './PostCampaign';
 import { SavedTemplatesDialog } from './SavedTemplates';
 import { SenderReportDialog } from './SenderReport';
 import { WhatsAppPane, type WaTab } from './WhatsAppTabs';
 
 type Channel = 'email' | 'wa' | 'both' | 'li';
-type Tab = 'status' | 'create' | 'templates' | 'queue' | 'auto' | 'sender' | 'history';
+type Tab = 'status' | 'create' | 'templates' | 'queue' | 'auto' | 'sender' | 'postcamp' | 'history';
 const CHANNELS: [Channel, string][] = [
   ['email', '✉️ Email'],
   ['wa', '💬 WhatsApp'],
@@ -66,6 +67,11 @@ const EMAIL_TABS: [Tab, string, string][] = [
     'sender',
     'Sender Report',
     'Mails by sender domain / email — delivered, opened, clicked, bounced',
+  ],
+  [
+    'postcamp',
+    '📈 Post Campaign',
+    'Pre / post campaign analysis: who was targeted, what happened, which audience responds; WhatsApp beside it',
   ],
   [
     'history',
@@ -250,6 +256,7 @@ export function CampaignHubDialog({
           {chan === 'email' && tab === 'sender' && (
             <SenderReportDialog inline params={hubParams} onClose={close} />
           )}
+          {chan === 'email' && tab === 'postcamp' && <PostCampaignPane />}
           {chan === 'email' && tab === 'history' && (
             <CampaignHistoryDialog inline onClose={close} />
           )}
