@@ -4,16 +4,18 @@
 // CASPA's "🔔 N things waiting for you" (combined dashboard, polled every 2 min): how many of MY
 // replies can be answered now, MY call-priority SPOCs not called yet, MY overdue tasks. Each line
 // opens its screen. Hidden when nothing is waiting.
+// G11: + WhatsApp campaigns waiting for MY approval (CASPA wa_camp_approval&act=count — the e-mail-born ones are
+// left out, as CASPA), opening the hub's 💬 WhatsApp → ✅ Approvals.
 
 'use client';
 
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { BellRing, CalendarClock, CheckCheck, MessagesSquare, PhoneCall, TriangleAlert } from 'lucide-react';
+import { BellRing, CalendarClock, CheckCheck, MessageCircle, MessagesSquare, PhoneCall, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { usePermissions } from '@/features/auth/usePermissions';
-import { campaignApprovalsApi, repliesApi } from '@/lib/api/endpoints';
+import { campaignApprovalsApi, repliesApi, waCampaignsApi } from '@/lib/api/endpoints';
 
 export function WaitingAlert() {
   const { can } = usePermissions();
@@ -30,6 +32,13 @@ export function WaitingAlert() {
     refetchInterval: 120_000,
     enabled: can('spocs.read'),
   });
+  // same key as WaApprovals.useWaApprCount, so the tab badge and this line share one request
+  const wa = useQuery({
+    queryKey: ['wa-campaigns', 'count'],
+    queryFn: waCampaignsApi.count,
+    refetchInterval: 120_000,
+    enabled: can('spocs.read'),
+  });
   const urgent = useQuery({
     queryKey: ['campaign-approvals-count', 'urgent'],
     queryFn: () => campaignApprovalsApi.urgent(),
@@ -38,11 +47,13 @@ export function WaitingAlert() {
   });
   const d = q.data;
   const approvals = ap.data?.mine ?? 0;
-  const total = (d ? d.replies + d.calls + d.overdueTasks : 0) + approvals;
+  const waApprovals = wa.data?.mine ?? 0;
+  const total = (d ? d.replies + d.calls + d.overdueTasks : 0) + approvals + waApprovals;
   const u = urgent.data;
   if (!total) return null;
   const lines = [
     { n: approvals, href: '/campaign-approvals', icon: CheckCheck, text: (n: number) => `${n} e-mail campaign${n === 1 ? '' : 's'} waiting for your approval` },
+    { n: waApprovals, href: '/workspace?hub=wa-approvals', icon: MessageCircle, text: (n: number) => `${n} WhatsApp campaign${n === 1 ? '' : 's'} waiting for your approval` },
     { n: d?.replies ?? 0, href: '/replies?status=answerable', icon: MessagesSquare, text: (n: number) => `${n} repl${n === 1 ? 'y' : 'ies'} to answer` },
     { n: d?.calls ?? 0, href: '/call-priority', icon: PhoneCall, text: (n: number) => `${n} SPOC${n === 1 ? '' : 's'} to call from yesterday’s campaigns` },
     { n: d?.overdueTasks ?? 0, href: '/workspace', icon: CalendarClock, text: (n: number) => `${n} overdue task${n === 1 ? '' : 's'}` },

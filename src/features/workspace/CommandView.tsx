@@ -22,7 +22,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
@@ -888,8 +888,18 @@ export function CommandView() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [senderOpen, setSenderOpen] = useState(false);
   const [savedTplOpen, setSavedTplOpen] = useState(false);
-  // E1 📣 Campaigns hub (CASPA campaignOverlay)
-  const [hubOpen, setHubOpen] = useState(false);
+  // E1 📣 Campaigns hub (CASPA campaignOverlay). ?hub=wa-approvals (the 🔔 waiting popup) opens it on 💬 WhatsApp → ✅ Approvals
+  const hubReq = useSearchParams().get('hub');
+  const [hubOpen, setHubOpen] = useState(hubReq === 'wa-approvals');
+  const [hubWa, setHubWa] = useState<'approvals' | undefined>(hubReq === 'wa-approvals' ? 'approvals' : undefined);
+  const [hubReqSeen, setHubReqSeen] = useState(hubReq);
+  if (hubReq !== hubReqSeen) {
+    setHubReqSeen(hubReq);
+    if (hubReq === 'wa-approvals') {
+      setHubWa('approvals');
+      setHubOpen(true);
+    }
+  }
   // E4 Create & Assign: open on its own, or with the SPOCs ticked in Saved Templates
   const [createOpen, setCreateOpen] = useState<{ spocIds: string[]; category: string } | true | null>(null);
   // CASPA warms the SPOC Activity figures in the background when the dashboard opens, so the
@@ -1927,7 +1937,12 @@ export function CommandView() {
           params={facetParams}
           mailStage={u.mailStage}
           onStage={mailStage => setSlice({ mailStage })}
-          onClose={() => setHubOpen(false)}
+          initialWa={hubWa}
+          onClose={() => {
+            setHubOpen(false);
+            setHubWa(undefined);
+            if (hubReq) router.replace('/workspace', { scroll: false });
+          }}
         />
       )}
       {createOpen && (

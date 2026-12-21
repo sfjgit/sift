@@ -12,6 +12,7 @@
 
 'use client';
 
+import { Suspense } from 'react';
 import Link from 'next/link';
 import { format } from 'date-fns';
 import { Building2, Sparkles, UserPlus } from 'lucide-react';
@@ -64,8 +65,11 @@ export default function WorkspacePage() {
         }
       />
 
+      {/* CommandView reads ?hub= (useSearchParams): Next needs a Suspense boundary for that */}
       {canWork ? (
-        <CommandView />
+        <Suspense fallback={null}>
+          <CommandView />
+        </Suspense>
       ) : (
         <EmptyState
           icon={Sparkles}

@@ -26,7 +26,7 @@ import { WaReportPane } from './WaReport';
 import { WaTemplatesPane } from './WaTemplates';
 import { WaStatusPane, type WaStage } from './WhatsAppHub';
 
-type WaTab =
+export type WaTab =
   | 'status'
   | 'meet'
   | 'create'
@@ -70,8 +70,14 @@ const WA_TABS: [WaTab, string, string][] = [
   ],
 ];
 
-export function WhatsAppPane({ params }: { params: Record<string, unknown> }) {
-  const [tab, setTab] = useState<WaTab>('status');
+export function WhatsAppPane({
+  params,
+  initialTab,
+}: {
+  params: Record<string, unknown>;
+  initialTab?: WaTab;
+}) {
+  const [tab, setTab] = useState<WaTab>(initialTab ?? 'status');
   const [hist, setHist] = useState(false);
   const [repMsg, setRepMsg] = useState('');
   const count = useWaApprCount();

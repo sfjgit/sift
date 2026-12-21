@@ -30,7 +30,7 @@ import { PtplQueuePane } from './PersonalMails';
 import { AutoCampaignPane } from './AutoCampaign';
 import { SavedTemplatesDialog } from './SavedTemplates';
 import { SenderReportDialog } from './SenderReport';
-import { WhatsAppPane } from './WhatsAppTabs';
+import { WhatsAppPane, type WaTab } from './WhatsAppTabs';
 
 type Channel = 'email' | 'wa' | 'both' | 'li';
 type Tab = 'status' | 'create' | 'templates' | 'queue' | 'auto' | 'sender' | 'history';
@@ -88,6 +88,7 @@ export function CampaignHubDialog({
   mailStage,
   onStage,
   onClose,
+  initialWa,
 }: {
   /** the workspace's list params (every filter) */
   params: Record<string, unknown>;
@@ -96,8 +97,10 @@ export function CampaignHubDialog({
   /** a Mail Status chip: show that stage in the roster */
   onStage: (stage: string | undefined) => void;
   onClose: () => void;
+  /** open on 💬 WhatsApp at this tab (the 🔔 waiting popup's "WhatsApp campaigns waiting for your approval") */
+  initialWa?: WaTab;
 }) {
-  const [chan, setChan] = useState<Channel>('email');
+  const [chan, setChan] = useState<Channel>(initialWa ? 'wa' : 'email');
   const [tab, setTab] = useState<Tab>('status');
   const [seg, setSeg] = useState<string>(String(params.segment ?? ''));
   const [keyOpen, setKeyOpen] = useState(false);
@@ -253,7 +256,7 @@ export function CampaignHubDialog({
 
           {chan === 'wa' && (
             <div className="p-2">
-              <WhatsAppPane params={hubParams} />
+              <WhatsAppPane params={hubParams} initialTab={initialWa} />
             </div>
           )}
           {chan === 'both' && <ChannelPane params={hubParams} />}
