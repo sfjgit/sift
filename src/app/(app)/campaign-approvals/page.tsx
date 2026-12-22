@@ -28,6 +28,7 @@ import {
 import { PageTitle } from '@/components/common/PageHeader';
 import { UserPicker } from '@/components/pickers/pickers';
 import { RequirePermission } from '@/features/auth/RequirePermission';
+import { usePermissions } from '@/features/auth/usePermissions';
 import { MailContentDialog } from '@/features/campaigns/TemplatePreview';
 import { campaignApprovalsApi } from '@/lib/api/endpoints';
 import { useUrlState } from '@/lib/nav/url-state';
@@ -53,6 +54,7 @@ const ST_CHIP: Record<string, string> = {
   skipped: 'bg-slate-100 text-slate-500',
   waiting: 'bg-slate-50 text-slate-400',
   restored: 'bg-violet-50 text-violet-700',
+  emergency: 'bg-rose-600 text-white',
 };
 const ist = (s: string | null) =>
   s
@@ -96,6 +98,23 @@ function ApprovalCard({ r, seg, onDone }: { r: ApprovalRow; seg: string; onDone:
   const [busy, setBusy] = useState(false);
   const [mail, setMail] = useState<string | null>(null);
   const [open, setOpen] = useState(r.myTurn);
+  // BG19 — CASPA's emergency approval: super admins only, with a comment naming who did not act
+  const { isSuperAdmin } = usePermissions();
+  const [emg, setEmg] = useState(false);
+  const [emgNote, setEmgNote] = useState('');
+  const emergency = async () => {
+    setBusy(true);
+    try {
+      await campaignApprovalsApi.emergency(r.id, { note: emgNote });
+      toast.success('Emergency approval done — every waiting SPOC is approved');
+      setEmg(false);
+      onDone();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Failed');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const list = seg ? r.recipients.filter(x => x.segments.includes(seg)) : r.recipients;
   const unticked = tickable.filter(id => !ticked.has(id)).length;
@@ -198,6 +217,47 @@ function ApprovalCard({ r, seg, onDone }: { r: ApprovalRow; seg: string; onDone:
               </div>
             ))}
           </div>
+          {isSuperAdmin && r.status === 'pending' && !r.imported && (
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-rose-200 bg-rose-50/60 px-2 py-1.5 text-xs">
+              {!emg ? (
+                <>
+                  <span className="text-rose-800">
+                    Stuck? A super admin can approve every waiting SPOC at this level and the levels
+                    after it.
+                  </span>
+                  <Button
+                    size="xs"
+                    variant="destructive"
+                    className="ml-auto"
+                    onClick={() => setEmg(true)}
+                  >
+                    🚨 Emergency approve
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Input
+                    autoFocus
+                    className="h-7 min-w-[260px] flex-1 text-xs"
+                    placeholder="Who did not approve, and why it cannot wait (required)"
+                    value={emgNote}
+                    onChange={e => setEmgNote(e.target.value)}
+                  />
+                  <Button
+                    size="xs"
+                    variant="destructive"
+                    disabled={busy || emgNote.trim().length < 5}
+                    onClick={() => void emergency()}
+                  >
+                    Approve all waiting
+                  </Button>
+                  <Button size="xs" variant="ghost" onClick={() => setEmg(false)}>
+                    Cancel
+                  </Button>
+                </>
+              )}
+            </div>
+          )}
           {r.comments.length > 0 && (
             <ul className="space-y-0.5 rounded-lg bg-muted/40 px-2 py-1.5 text-xs">
               {r.comments.map((c, i) => (

@@ -1473,6 +1473,9 @@ export const campaignApprovalsApi = {
     api.post<unknown>(`/campaign-approvals/${id}/reject`, body),
   restore: (id: string, body: ApprovalDecision) =>
     api.post<unknown>(`/campaign-approvals/${id}/restore`, body),
+  // BG19 — super admin: approve every waiting SPOC at this level and after it
+  emergency: (id: string, body: { note: string }) =>
+    api.post<unknown>(`/campaign-approvals/${id}/emergency`, body),
   rules: () =>
     api.get<import('@/types/campaignApprovals').ApprovalRules>('/campaign-approvals/rules'),
   saveRules: (body: Omit<import('@/types/campaignApprovals').ApprovalRules, 'names'>) =>
