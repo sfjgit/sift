@@ -439,3 +439,27 @@ export interface CoverageTrends {
   /** clients per CSR-spend band (ordered small→large) */
   financialBands: { bucket: string; value: number }[];
 }
+
+/** SL1 — GET /dashboard/coverage/spoc-summary (CASPA's 🎯 SPOC Summary) */
+export interface SpocSummaryStats {
+  total: number;
+  clients: number;
+  hasEmail: number;
+  noEmail: number;
+  hasMobile: number;
+  noMobile: number;
+  hasLinkedin: number;
+  noLinkedin: number;
+}
+export interface SpocSummaryGroup extends SpocSummaryStats {
+  /** the raw designation text, or the role pick-list id ('' = not set) */
+  value: string;
+  label: string;
+}
+export interface SpocSummary {
+  groupBy: 'designation' | 'role';
+  groupCount: number;
+  truncated: boolean;
+  groups: SpocSummaryGroup[];
+  totals: SpocSummaryStats;
+}

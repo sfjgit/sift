@@ -140,6 +140,7 @@ import {
 } from '@/lib/nav/context';
 import { BulkBar } from './BulkBar';
 import { InlineCell } from './InlineEdit';
+import { SpocSummaryDialog } from './SpocSummaryDialog';
 
 type Owner = 'me' | 'team' | 'all';
 /**
@@ -803,6 +804,7 @@ export function CommandView() {
     [owner, buId, slId, search, seg]
   );
 
+  const [spocSummaryOpen, setSpocSummaryOpen] = useState(false);
   const summary = useQuery({
     queryKey: ['coverage', 'summary', summaryParams],
     queryFn: () => coverageApi.summary(summaryParams),
@@ -1525,6 +1527,14 @@ export function CommandView() {
               >
                 🎯 Coverage list
               </Button>
+              <Button
+                variant="ghost"
+                size="xs"
+                onClick={() => setSpocSummaryOpen(true)}
+                title="CASPA SPOC Summary: SPOCs per designation or role, with email / mobile / LinkedIn gaps, with download"
+              >
+                📊 SPOC Summary
+              </Button>
 
               <span className="mx-1 h-4 w-px bg-border" aria-hidden />
               <Chip
@@ -2049,6 +2059,12 @@ export function CommandView() {
           onClose={() => setMailStatusOpen(false)}
         />
       )}
+      <SpocSummaryDialog
+        open={spocSummaryOpen}
+        onOpenChange={setSpocSummaryOpen}
+        params={summaryParams}
+        hrefWith={hrefWith}
+      />
       {assignedRep && (
         <AssignedReportDialog
           params={(() => {

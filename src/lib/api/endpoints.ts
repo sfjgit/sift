@@ -38,6 +38,7 @@ import type {
   CoverageField,
   CoverageGroupBy,
   CoverageReportRow,
+  SpocSummary,
   KeyAccountClient,
   KeyAccountSpoc,
   KeyAccountAnalytics,
@@ -607,8 +608,7 @@ export const whatsappApi = {
 /** CASPA WhatsApp Pre-Campaigns (?api=wa_camp_approval): scheduled WhatsApp campaigns + 2-level approval */
 export const waCampaignsApi = {
   info: () => api.get<import('@/types/whatsapp').WaCampInfo>('/wa-campaigns/info'),
-  usage: () =>
-    api.get<Record<string, { n: number; last: string | null }>>('/wa-campaigns/usage'),
+  usage: () => api.get<Record<string, { n: number; last: string | null }>>('/wa-campaigns/usage'),
   create: (body: { spocIds: string[]; programmeId: string; scheduledAt: string }) =>
     api.post<import('@/types/whatsapp').WaCampCreated>('/wa-campaigns', body),
   count: () => api.get<{ mine: number }>('/wa-campaigns/count'),
@@ -710,6 +710,9 @@ export const coverageApi = {
     api.get<CoverageBar[]>('/dashboard/coverage/by', { ...params, field }),
   report: (groupBy: CoverageGroupBy, params?: ListParams) =>
     api.get<CoverageReportRow[]>('/dashboard/coverage/report', { ...params, groupBy }),
+  // SL1 — CASPA's 🎯 SPOC Summary
+  spocSummary: (groupBy: 'designation' | 'role', params?: ListParams) =>
+    api.get<SpocSummary>('/dashboard/coverage/spoc-summary', { ...params, groupBy }),
 };
 
 // ── meetings ─────────────────────────────────────────────────────────────────
@@ -1359,7 +1362,10 @@ export const supportApi = {
 /** CASPA 📋 SPOC Activity dashboard (spoc_activity_dashboard.php) */
 export const spocActivityApi = {
   get: (params: Record<string, unknown>) =>
-    api.get<import('@/types/spocActivityDashboard').SpocActivityDashboard>('/spoc-activity', params),
+    api.get<import('@/types/spocActivityDashboard').SpocActivityDashboard>(
+      '/spoc-activity',
+      params
+    ),
   clients: (params: Record<string, unknown>) =>
     api.get<{ items: import('@/types/spocActivityDashboard').SadClient[]; capped: boolean }>(
       '/spoc-activity/clients',
@@ -1406,24 +1412,37 @@ export const campaignAssignApi = {
   meta: (params: { category: string; date?: string; templateType?: string }) =>
     api.get<import('@/types/campaignAssign').AssignMeta>('/campaign-assign/meta', params),
   template: (id: string) =>
-    api.get<{ id: string; name: string; messages: { stage: string; subject: string | null; body: string }[] }>(
-      `/campaign-assign/template/${id}`
-    ),
-  check: (body: { spocIds: string[]; date: string; category: string; resend?: boolean; mode?: string }) =>
-    api.post<import('@/types/campaignAssign').AssignCheck>('/campaign-assign/check', body),
+    api.get<{
+      id: string;
+      name: string;
+      messages: { stage: string; subject: string | null; body: string }[];
+    }>(`/campaign-assign/template/${id}`),
+  check: (body: {
+    spocIds: string[];
+    date: string;
+    category: string;
+    resend?: boolean;
+    mode?: string;
+  }) => api.post<import('@/types/campaignAssign').AssignCheck>('/campaign-assign/check', body),
   create: (body: import('@/types/campaignAssign').AssignBody) =>
     api.post<import('@/types/campaignAssign').AssignResult>('/campaign-assign', body),
-  holidays: () => api.get<{ id: string; date: string; name: string | null }[]>('/campaign-assign/holidays'),
+  holidays: () =>
+    api.get<{ id: string; date: string; name: string | null }[]>('/campaign-assign/holidays'),
   /** S4.2 — a Word / PDF file with the whole campaign → the six stages (CASPA parse_campaign_attachment) */
   parseFile: (file: File) => {
     const form = new FormData();
     form.append('file', file);
-    return api.upload<import('@/types/campaignAssign').ParsedCampaignFile>('/campaign-assign/parse-file', form);
+    return api.upload<import('@/types/campaignAssign').ParsedCampaignFile>(
+      '/campaign-assign/parse-file',
+      form
+    );
   },
-  addHoliday: (body: { date: string; name?: string }) => api.post<unknown>('/campaign-assign/holidays', body),
+  addHoliday: (body: { date: string; name?: string }) =>
+    api.post<unknown>('/campaign-assign/holidays', body),
   deleteHoliday: (id: string) => api.delete<unknown>(`/campaign-assign/holidays/${id}`),
   /** E5: sender mailboxes (admins) */
-  mailboxes: () => api.get<import('@/types/campaignAssign').SenderMailbox[]>('/campaign-assign/mailboxes'),
+  mailboxes: () =>
+    api.get<import('@/types/campaignAssign').SenderMailbox[]>('/campaign-assign/mailboxes'),
   addMailbox: (body: Partial<import('@/types/campaignAssign').SenderMailbox> & { email: string }) =>
     api.post<{ id: string }>('/campaign-assign/mailboxes', body),
   updateMailbox: (id: string, body: Partial<import('@/types/campaignAssign').SenderMailbox>) =>
@@ -1435,17 +1454,27 @@ export const campaignApprovalsApi = {
     api.get<import('@/types/campaignApprovals').ApprovalList>('/campaign-approvals', params),
   count: () => api.get<{ mine: number }>('/campaign-approvals/count'),
   urgent: () =>
-    api.get<{ n: number; hours: number; camps: { id: string; name: string; sendAt: string; level: number }[] }>(
-      '/campaign-approvals/urgent'
-    ),
+    api.get<{
+      n: number;
+      hours: number;
+      camps: { id: string; name: string; sendAt: string; level: number }[];
+    }>('/campaign-approvals/urgent'),
   ofCampaign: (id: string) =>
-    api.get<import('@/types/campaignApprovals').ApprovalSummary | null>(`/campaign-approvals/by-campaign/${id}`),
+    api.get<import('@/types/campaignApprovals').ApprovalSummary | null>(
+      `/campaign-approvals/by-campaign/${id}`
+    ),
   submit: (campaignId: string) =>
-    api.post<import('@/types/campaignApprovals').ApprovalSummary>('/campaign-approvals/submit', { campaignId }),
-  approve: (id: string, body: ApprovalDecision) => api.post<unknown>(`/campaign-approvals/${id}/approve`, body),
-  reject: (id: string, body: ApprovalDecision) => api.post<unknown>(`/campaign-approvals/${id}/reject`, body),
-  restore: (id: string, body: ApprovalDecision) => api.post<unknown>(`/campaign-approvals/${id}/restore`, body),
-  rules: () => api.get<import('@/types/campaignApprovals').ApprovalRules>('/campaign-approvals/rules'),
+    api.post<import('@/types/campaignApprovals').ApprovalSummary>('/campaign-approvals/submit', {
+      campaignId,
+    }),
+  approve: (id: string, body: ApprovalDecision) =>
+    api.post<unknown>(`/campaign-approvals/${id}/approve`, body),
+  reject: (id: string, body: ApprovalDecision) =>
+    api.post<unknown>(`/campaign-approvals/${id}/reject`, body),
+  restore: (id: string, body: ApprovalDecision) =>
+    api.post<unknown>(`/campaign-approvals/${id}/restore`, body),
+  rules: () =>
+    api.get<import('@/types/campaignApprovals').ApprovalRules>('/campaign-approvals/rules'),
   saveRules: (body: Omit<import('@/types/campaignApprovals').ApprovalRules, 'names'>) =>
     api.put<unknown>('/campaign-approvals/rules', body),
 };
