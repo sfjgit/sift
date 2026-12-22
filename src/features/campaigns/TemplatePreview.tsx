@@ -9,7 +9,9 @@
 'use client';
 
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
 import { FileText } from 'lucide-react';
 import {
   Dialog,
@@ -99,6 +101,7 @@ export function TemplatePreviewDialog({
   loading,
   error,
   onClose,
+  footer,
 }: {
   title: string;
   meta?: string;
@@ -106,6 +109,7 @@ export function TemplatePreviewDialog({
   loading?: boolean;
   error?: string | null;
   onClose: () => void;
+  footer?: React.ReactNode;
 }) {
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
@@ -123,6 +127,7 @@ export function TemplatePreviewDialog({
         ) : (
           <TemplateStages stages={stages} />
         )}
+        {footer}
       </DialogContent>
     </Dialog>
   );
@@ -135,6 +140,13 @@ interface CampaignContent {
   templateType: string | null;
   source: 'spoc' | 'campaign' | 'template' | '';
   stages: PreviewStage[];
+  /** BG21: this SPOC's own fresh mail — reviewed before it goes */
+  review?: {
+    status: string | null;
+    by: string | null;
+    at: string | null;
+    canReview: boolean;
+  } | null;
 }
 const SOURCE: Record<string, string> = {
   spoc: 'as it went to this SPOC',
@@ -160,6 +172,65 @@ export function MailContentDialog({
       }),
   });
   const d = q.data;
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  // BG21 — CASPA campaign_template_review: approve this SPOC's fresh mail, or reject it (cleared; it is not sent)
+  const review = async (action: 'approve' | 'reject') => {
+    if (!spocId) return;
+    setBusy(true);
+    try {
+      await api.post(`/campaigns/${campaignId}/fresh-review`, { spocId, action });
+      toast.success(
+        action === 'approve' ? 'Fresh mail approved' : 'Fresh mail rejected — it will not be sent'
+      );
+      await qc.invalidateQueries({ queryKey: ['campaign-content', campaignId, spocId] });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const rv = d?.review;
+  const footer = rv ? (
+    <div className="flex flex-wrap items-center gap-2 border-t pt-2 text-xs">
+      <span className="font-medium">Fresh mail review:</span>
+      <span
+        className={
+          rv.status === 'approved'
+            ? 'text-emerald-700'
+            : rv.status === 'rejected'
+              ? 'text-red-700'
+              : 'text-muted-foreground'
+        }
+      >
+        {rv.status === 'approved'
+          ? 'approved'
+          : rv.status === 'rejected'
+            ? 'rejected — cleared, not sent'
+            : 'not reviewed yet'}
+        {rv.by ? ` · ${rv.by}` : ''}
+        {rv.at ? ` · ${new Date(rv.at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}` : ''}
+      </span>
+      {rv.canReview && rv.status !== 'rejected' && (
+        <span className="ml-auto flex gap-1.5">
+          {rv.status !== 'approved' && (
+            <Button size="xs" disabled={busy} onClick={() => void review('approve')}>
+              Approve fresh mail
+            </Button>
+          )}
+          <Button
+            size="xs"
+            variant="destructive"
+            disabled={busy}
+            onClick={() => void review('reject')}
+          >
+            Reject (clears it)
+          </Button>
+        </span>
+      )}
+      {!rv.canReview && <span className="ml-auto text-muted-foreground">already sent</span>}
+    </div>
+  ) : null;
   const meta = d
     ? [
         d.campaign.name,
@@ -182,6 +253,7 @@ export function MailContentDialog({
       loading={q.isLoading}
       error={q.isError ? (q.error as Error)?.message || 'error' : null}
       onClose={onClose}
+      footer={footer}
     />
   );
 }
