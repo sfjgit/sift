@@ -22,6 +22,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { CALL_STATUS_LABEL, type CallStatus } from '@/types/callPriority';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -129,12 +130,7 @@ import { CampaignHubDialog } from '@/features/campaigns/CampaignHub';
 import { CampaignHistoryDialog } from '@/features/campaigns/CampaignHistory';
 import { SenderReportDialog } from '@/features/campaigns/SenderReport';
 import { SavedTemplatesDialog } from '@/features/campaigns/SavedTemplates';
-import {
-  WhatsAppBar,
-  WhatsAppFilterRow,
-  waFilterOn,
-  type WaFilterValue,
-} from './WhatsAppFilter';
+import { WhatsAppBar, WhatsAppFilterRow, waFilterOn, type WaFilterValue } from './WhatsAppFilter';
 import {
   type BasketRow,
   dropSelection,
@@ -906,7 +902,9 @@ export function CommandView() {
   // E1 📣 Campaigns hub (CASPA campaignOverlay). ?hub=wa-approvals (the 🔔 waiting popup) opens it on 💬 WhatsApp → ✅ Approvals
   const hubReq = useSearchParams().get('hub');
   const [hubOpen, setHubOpen] = useState(hubReq === 'wa-approvals');
-  const [hubWa, setHubWa] = useState<'approvals' | undefined>(hubReq === 'wa-approvals' ? 'approvals' : undefined);
+  const [hubWa, setHubWa] = useState<'approvals' | undefined>(
+    hubReq === 'wa-approvals' ? 'approvals' : undefined
+  );
   const [hubReqSeen, setHubReqSeen] = useState(hubReq);
   if (hubReq !== hubReqSeen) {
     setHubReqSeen(hubReq);
@@ -916,7 +914,9 @@ export function CommandView() {
     }
   }
   // E4 Create & Assign: open on its own, or with the SPOCs ticked in Saved Templates
-  const [createOpen, setCreateOpen] = useState<{ spocIds: string[]; category: string } | true | null>(null);
+  const [createOpen, setCreateOpen] = useState<
+    { spocIds: string[]; category: string } | true | null
+  >(null);
   // CASPA warms the SPOC Activity figures in the background when the dashboard opens, so the
   // 📋 SPOC Activity page then loads from its 15-minute cache
   useEffect(() => {
@@ -1585,7 +1585,7 @@ export function CommandView() {
           )}
 
           {/* ── headline cards (every number opens those records), then CASPA's breakdown cards ── */}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8">
             <Figure
               label="Total clients"
               value={d?.clients.total}
@@ -1637,6 +1637,27 @@ export function CommandView() {
               subHref={hrefWith({ view: 'spocs', dupMobile: true, page: 1 })}
               subTitle={`Open the ${fmtNumber(d?.spocs.duplicateMobileRows ?? 0)} SPOC rows on a repeated number`}
             />
+            {/* SL2 — CASPA's assignment + call-status cards (getAssignEmpStats / getCallStatusStats) */}
+            <Figure
+              label="Assigned clients"
+              value={d?.assignment?.clientsAssigned}
+              loading={summary.isLoading}
+              tone="success"
+              href="/assignments"
+              sub={`${fmtNumber(d?.assignment?.clientsUnassigned ?? 0)} unassigned · ${fmtNumber(d?.assignment?.spocsAssigned ?? 0)} SPOCs on them`}
+            />
+            <Figure
+              label="Call status set"
+              value={d?.callStatus?.withStatus}
+              loading={summary.isLoading}
+              tone="info"
+              href={hrefWith({
+                view: 'spocs',
+                callStatus: Object.keys(CALL_STATUS_LABEL),
+                page: 1,
+              })}
+              sub={`${fmtNumber(d?.callStatus?.noStatus ?? 0)} SPOCs not called yet`}
+            />
             <Figure
               label="Categories"
               value={d?.categoriesRepresented}
@@ -1645,6 +1666,22 @@ export function CommandView() {
               href="/dashboard"
             />
           </div>
+          {!!d?.breakdowns.byCallStatus?.length && (
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="text-muted-foreground">Call outcomes:</span>
+              {d.breakdowns.byCallStatus.map(b => (
+                <Link
+                  key={b.key}
+                  href={hrefWith({ view: 'spocs', callStatus: [b.key], page: 1 })}
+                  className="rounded-full border px-2 py-0.5 hover:bg-muted"
+                  title={`${fmtNumber(b.clients)} clients`}
+                >
+                  {CALL_STATUS_LABEL[b.key as CallStatus] ?? b.key}{' '}
+                  <span className="font-semibold tabular">{fmtNumber(b.spocs)}</span>
+                </Link>
+              ))}
+            </div>
+          )}
           <div className="grid items-start gap-2 lg:grid-cols-2">
             <SwitchBreakdown
               field={brkA}
@@ -1816,13 +1853,19 @@ export function CommandView() {
               📤 Sender Report
             </Button>
             <Button variant="outline" size="sm" asChild>
-              <Link href="/campaign-approvals" title="CASPA Campaign Approvals: e-mail campaigns waiting for your approval">
+              <Link
+                href="/campaign-approvals"
+                title="CASPA Campaign Approvals: e-mail campaigns waiting for your approval"
+              >
                 ✅ Campaign Approvals
               </Link>
             </Button>
             {(isSuperAdmin || user?.caspaUserType === 8) && (
               <Button variant="outline" size="sm" asChild>
-                <Link href="/sales-review" title="CASPA SPOC Sales Review: sales person × sales status, meetings, proposals">
+                <Link
+                  href="/sales-review"
+                  title="CASPA SPOC Sales Review: sales person × sales status, meetings, proposals"
+                >
                   📈 Sales Report
                 </Link>
               </Button>
@@ -1962,7 +2005,9 @@ export function CommandView() {
         />
       )}
       {historyOpen && <CampaignHistoryDialog onClose={() => setHistoryOpen(false)} />}
-      {senderOpen && <SenderReportDialog params={facetParams} onClose={() => setSenderOpen(false)} />}
+      {senderOpen && (
+        <SenderReportDialog params={facetParams} onClose={() => setSenderOpen(false)} />
+      )}
       {savedTplOpen && (
         <SavedTemplatesDialog
           params={facetParams}

@@ -307,7 +307,19 @@ export interface Coverage {
   funnel: { preMql: number; mql: number; sql: number; callPriority: number };
   categoriesRepresented: number;
   /** the two mini charts beside the cards, same slice as every figure above */
-  breakdowns: { byCategory: CoverageBreakdown[]; byState: CoverageBreakdown[] };
+  breakdowns: {
+    byCategory: CoverageBreakdown[];
+    byState: CoverageBreakdown[];
+    byCallStatus?: CoverageBreakdown[];
+  };
+  /** SL2 — CASPA's assignment + call-status cards, same slice */
+  assignment?: {
+    clientsAssigned: number;
+    clientsUnassigned: number;
+    spocsAssigned: number;
+    spocsUnassigned: number;
+  };
+  callStatus?: { withStatus: number; noStatus: number };
   byBusinessUnit: { id: string; label: string; code: string | null; spocs: number }[];
   byServiceLine: { id: string; label: string; code: string | null; spocs: number }[];
 }
