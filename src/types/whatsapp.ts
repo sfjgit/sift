@@ -108,6 +108,9 @@ export interface WaApproval {
     clientId: string;
     client: string;
     category: string;
+    /** SL5 — the SPOC's business unit (B2B/B2G/B2I) and service line (KAAS/TAAS/CSR/OEM) */
+    bu?: string;
+    sl?: string;
     name: string;
     designation: string;
     mobile: string;

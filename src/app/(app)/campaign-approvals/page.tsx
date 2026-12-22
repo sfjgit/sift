@@ -240,6 +240,7 @@ function ApprovalCard({ r, seg, onDone }: { r: ApprovalRow; seg: string; onDone:
                   <th>Email</th>
                   <th>Client</th>
                   <th>Client category</th>
+                  <th title="Business unit · service line">BU · SL</th>
                   <th>Assigned Sales</th>
                   <th>Level 2</th>
                   <th>Status</th>
@@ -279,6 +280,9 @@ function ApprovalCard({ r, seg, onDone }: { r: ApprovalRow; seg: string; onDone:
                         </Link>
                       </td>
                       <td>{x.clientCategory || '—'}</td>
+                      <td className="whitespace-nowrap text-[11px]">
+                        {[x.bu, x.sl].filter(Boolean).join(' · ') || '—'}
+                      </td>
                       <td>{x.assignedSales || '—'}</td>
                       <td className="text-xs">
                         {x.l2By ||
@@ -333,7 +337,7 @@ function ApprovalCard({ r, seg, onDone }: { r: ApprovalRow; seg: string; onDone:
                 })}
                 {!list.length && (
                   <tr>
-                    <td colSpan={12} className="py-6 text-center text-muted-foreground">
+                    <td colSpan={13} className="py-6 text-center text-muted-foreground">
                       No SPOCs in this tab.
                     </td>
                   </tr>

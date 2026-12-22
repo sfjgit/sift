@@ -164,6 +164,7 @@ export function WaApprovalsPane() {
               <th title="Tick to approve - un-ticked are rejected">✔</th>
               <th>Client</th>
               <th>Client Category</th>
+              <th title="Business unit · service line">BU · SL</th>
               <th>SPOC</th>
               <th>Designation</th>
               <th>Mobile</th>
@@ -177,7 +178,7 @@ export function WaApprovalsPane() {
           <tbody>
             {(list.isLoading || !rows.length) && (
               <tr>
-                <td colSpan={16} className="py-6 text-center text-muted-foreground">
+                <td colSpan={17} className="py-6 text-center text-muted-foreground">
                   {list.isLoading
                     ? 'Loading…'
                     : view === 'mine'
@@ -254,13 +255,16 @@ export function WaApprovalsPane() {
                         </Link>
                       </td>
                       <td>{x.category || '-'}</td>
+                      <td className="whitespace-nowrap text-[11px]">
+                        {[x.bu, x.sl].filter(Boolean).join(' · ') || '-'}
+                      </td>
                       <td>{x.name || '-'}</td>
                       <td>{x.designation || '-'}</td>
                       <td className="whitespace-nowrap font-mono">{x.mobile}</td>
                       <td className="text-[10px] text-muted-foreground">{x.status}</td>
                     </>
                   ) : (
-                    <td colSpan={7} className="text-muted-foreground">
+                    <td colSpan={8} className="text-muted-foreground">
                       — no recipients —
                     </td>
                   )}

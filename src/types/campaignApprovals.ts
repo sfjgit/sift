@@ -25,6 +25,9 @@ export interface ApprovalRecipient {
   clientId: string;
   client: string;
   clientCategory: string;
+  /** SL5 — the SPOC's business unit and service line */
+  bu?: string;
+  sl?: string;
   assignedSales: string;
   approvalStatus: string;
   sendStatus: string | null;
@@ -65,7 +68,14 @@ export interface ApprovalRow {
 }
 export interface ApprovalList {
   rows: ApprovalRow[];
-  me: { id: string; name: string; isL4: boolean; isL34: boolean; admin: boolean; segments: boolean };
+  me: {
+    id: string;
+    name: string;
+    isL4: boolean;
+    isL34: boolean;
+    admin: boolean;
+    segments: boolean;
+  };
   pendingDates: { date: string; n: number }[];
 }
 export interface ApprovalSummary {
