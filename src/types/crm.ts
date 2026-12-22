@@ -575,6 +575,8 @@ export interface Spoc {
       latestSpentRs: string | null;
       csrEligible: boolean | null;
     } | null;
+    /** SL14 — the latest year with an annual revenue figure (CASPA annual_revenue) */
+    corporateFinancials?: { fy: string; revenueRs: string | null }[];
   };
   handler: Person;
   addedBy: Person;

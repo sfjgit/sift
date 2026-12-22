@@ -254,6 +254,15 @@ export const ALL_COLUMNS: SpocColumn[] = [
         : dash,
   },
   {
+    // SL14 — CASPA's Annual Revenue (KaaS / TaaS pages, ₹ Cr next to IT Expenses)
+    key: 'revenue', label: 'Annual revenue', group: 'Client',
+    className: 'tabular whitespace-nowrap',
+    cell: s => {
+      const f = s.client.corporateFinancials?.[0];
+      return f?.revenueRs ? <span title={`FY ${f.fy}`}>{crore(f.revenueRs)}</span> : dash;
+    },
+  },
+  {
     key: 'csrSpent', label: 'CSR spent', group: 'Client',
     className: 'tabular whitespace-nowrap',
     cell: s =>
