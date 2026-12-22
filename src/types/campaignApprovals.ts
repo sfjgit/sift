@@ -44,6 +44,8 @@ export interface ApprovalRow {
   name: string;
   title: string;
   serviceLine: string;
+  /** BG16: 'B2G' = follows the B2G chain; null = the service-line chain */
+  businessUnit?: string | null;
   category: string | null;
   createdBy: string;
   createdById: string;
@@ -92,8 +94,24 @@ export interface ApprovalSummary {
   l4Status: string;
   imported?: boolean;
 }
+/** BG16 / BG17 / BG18 — a business unit with its own chain (CASPA's $B2G_APPR_* lists) */
+export interface ApprovalBuRule {
+  businessUnit: 'B2G';
+  /** level 1: { creatorUserId: peerUserId } */
+  peers: Record<string, string>;
+  l2UserId: string | null;
+  l3UserId: string | null;
+  l4UserId: string | null;
+  /** only these start the BU's campaigns; empty = anyone */
+  creatorIds: string[];
+  /** an approver idle this long is passed over (never the last level); 0 = never */
+  escalateMinutes: number;
+}
+
 export interface ApprovalRules {
   chains: { creatorId: string | null; l1UserId: string | null; l4UserId: string }[];
   lines: { serviceLine: 'CSR' | 'KaaS' | 'TaaS'; l3UserId: string | null; salesLevel: boolean }[];
+  /** omitted on save = left as they are */
+  buRules?: ApprovalBuRule[];
   names: Record<string, string>;
 }

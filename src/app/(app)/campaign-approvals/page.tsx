@@ -34,9 +34,9 @@ import { campaignApprovalsApi } from '@/lib/api/endpoints';
 import { useUrlState } from '@/lib/nav/url-state';
 import { fmtNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import type { ApprovalRow, ApprovalRules } from '@/types/campaignApprovals';
+import type { ApprovalBuRule, ApprovalRow, ApprovalRules } from '@/types/campaignApprovals';
 
-const DEFAULTS = { view: 'mine', status: 'pending', from: '', to: '', sl: '', seg: '' };
+const DEFAULTS = { view: 'mine', status: 'pending', from: '', to: '', sl: '', bu: '', seg: '' };
 const SEGS = [
   ['', 'All'],
   ['it', 'IT'],
@@ -55,6 +55,7 @@ const ST_CHIP: Record<string, string> = {
   waiting: 'bg-slate-50 text-slate-400',
   restored: 'bg-violet-50 text-violet-700',
   emergency: 'bg-rose-600 text-white',
+  passed: 'bg-orange-100 text-orange-800',
 };
 const ist = (s: string | null) =>
   s
@@ -162,6 +163,14 @@ function ApprovalCard({ r, seg, onDone }: { r: ApprovalRow; seg: string; onDone:
         <span className="rounded bg-cyan-50 px-1.5 text-[11px] font-semibold text-cyan-800">
           {r.serviceLine}
         </span>
+        {r.businessUnit && (
+          <span
+            className="rounded bg-indigo-50 px-1.5 text-[11px] font-semibold text-indigo-800"
+            title="Follows the B2G approval chain"
+          >
+            {r.businessUnit} chain
+          </span>
+        )}
         <Chip s={r.status}>
           {r.status === 'pending' ? `Pending · level ${r.stage || '—'}` : r.status}
         </Chip>
@@ -470,12 +479,170 @@ function ApprovalCard({ r, seg, onDone }: { r: ApprovalRow; seg: string; onDone:
   );
 }
 
+/** BG16 / BG17 / BG18 — CASPA's B2G lists: its own 4 levels, who may create, pass over after N minutes */
+function BuRuleEditor({
+  rule,
+  names,
+  onChange,
+}: {
+  rule: ApprovalBuRule | null;
+  names: Record<string, string>;
+  onChange: (r: ApprovalBuRule | null) => void;
+}) {
+  const blank: ApprovalBuRule = {
+    businessUnit: 'B2G',
+    peers: {},
+    l2UserId: null,
+    l3UserId: null,
+    l4UserId: null,
+    creatorIds: [],
+    escalateMinutes: 30,
+  };
+  const upd = (patch: Partial<ApprovalBuRule>) => onChange({ ...(rule ?? blank), ...patch });
+  const peers = Object.entries(rule?.peers ?? {});
+  const level = (label: string, key: 'l2UserId' | 'l3UserId' | 'l4UserId', hint: string) => (
+    <label className="space-y-0.5 text-xs">
+      <span className="font-medium">{label}</span>
+      <UserPicker
+        value={rule?.[key] ?? null}
+        clearable
+        placeholder={hint}
+        selectedLabel={rule?.[key] ? names[rule[key]] : undefined}
+        onChange={v => upd({ [key]: v })}
+      />
+    </label>
+  );
+  return (
+    <div className="space-y-2 rounded-lg border border-indigo-200 p-3">
+      <label className="flex items-center gap-2 text-sm font-semibold">
+        <input
+          type="checkbox"
+          checked={!!rule}
+          onChange={e => onChange(e.target.checked ? blank : null)}
+        />
+        B2G campaigns have their own chain
+      </label>
+      <p className="text-xs text-muted-foreground">
+        A campaign whose SPOCs are all B2G follows this instead: level 1 the creator&apos;s peer,
+        level 2 a fixed manager (no sales-person level), level 3 sales head, level 4 final.
+      </p>
+      {rule && (
+        <>
+          <div className="grid gap-2 sm:grid-cols-3">
+            {level('Level 2 — manager', 'l2UserId', 'none (skipped)')}
+            {level('Level 3 — sales head', 'l3UserId', 'none (skipped)')}
+            {level('Level 4 — final', 'l4UserId', 'the creator’s level 4')}
+          </div>
+          <div className="space-y-1 text-xs">
+            <div className="font-medium">Level 1 — each creator&apos;s peer</div>
+            {peers.map(([creator, peer], i) => (
+              <div key={i} className="flex items-center gap-2">
+                <UserPicker
+                  value={creator}
+                  selectedLabel={names[creator]}
+                  onChange={v => {
+                    if (!v) return;
+                    const next = Object.fromEntries(
+                      peers.map(([c, p], j) => (j === i ? [v, p] : [c, p]))
+                    );
+                    upd({ peers: next });
+                  }}
+                />
+                <span>→</span>
+                <UserPicker
+                  value={peer}
+                  selectedLabel={names[peer]}
+                  onChange={v => v && upd({ peers: { ...rule.peers, [creator]: v } })}
+                />
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  onClick={() =>
+                    upd({ peers: Object.fromEntries(peers.filter((_, j) => j !== i)) })
+                  }
+                >
+                  ✕
+                </Button>
+              </div>
+            ))}
+            <AddPair onAdd={(c, p) => upd({ peers: { ...rule.peers, [c]: p } })} />
+          </div>
+          <div className="space-y-1 text-xs">
+            <div className="font-medium">
+              Who may start B2G campaigns{' '}
+              <span className="font-normal text-muted-foreground">(nobody listed = anyone)</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {rule.creatorIds.map(id => (
+                <span key={id} className="rounded-full border px-2 py-0.5">
+                  {names[id] ?? id.slice(0, 8)}{' '}
+                  <button
+                    type="button"
+                    className="text-muted-foreground"
+                    onClick={() => upd({ creatorIds: rule.creatorIds.filter(x => x !== id) })}
+                  >
+                    ✕
+                  </button>
+                </span>
+              ))}
+              <div className="min-w-48">
+                <UserPicker
+                  value={null}
+                  placeholder="add a creator…"
+                  onChange={v =>
+                    v &&
+                    !rule.creatorIds.includes(v) &&
+                    upd({ creatorIds: [...rule.creatorIds, v] })
+                  }
+                />
+              </div>
+            </div>
+          </div>
+          <label className="flex items-center gap-2 text-xs">
+            Pass an approver over after
+            <Input
+              type="number"
+              min={0}
+              className="h-7 w-20 text-xs"
+              value={rule.escalateMinutes}
+              onChange={e => upd({ escalateMinutes: Math.max(0, Number(e.target.value) || 0) })}
+            />
+            minutes idle (0 = never; the last level is never passed over)
+          </label>
+        </>
+      )}
+    </div>
+  );
+}
+
+function AddPair({ onAdd }: { onAdd: (creator: string, peer: string) => void }) {
+  const [c, setC] = useState<string | null>(null);
+  return (
+    <div className="flex items-center gap-2">
+      <UserPicker value={c} placeholder="creator…" onChange={v => setC(v)} />
+      <span>→</span>
+      <UserPicker
+        value={null}
+        placeholder="their peer (level 1)…"
+        onChange={v => {
+          if (c && v) {
+            onAdd(c, v);
+            setC(null);
+          }
+        }}
+      />
+    </div>
+  );
+}
+
 function RulesDialog({ onClose }: { onClose: () => void }) {
   const q = useQuery({
     queryKey: ['campaign-approvals', 'rules'],
     queryFn: () => campaignApprovalsApi.rules(),
   });
   const [draft, setDraft] = useState<Omit<ApprovalRules, 'names'> | null>(null);
+  const [bu, setBu] = useState<ApprovalBuRule | null | undefined>(undefined);
+  const buNow = bu === undefined ? (q.data?.buRules?.[0] ?? null) : bu;
   const d = draft ?? (q.data ? { chains: q.data.chains, lines: q.data.lines } : null);
   const names = q.data?.names ?? {};
   const lines = (['CSR', 'KaaS', 'TaaS'] as const).map(
@@ -490,7 +657,11 @@ function RulesDialog({ onClose }: { onClose: () => void }) {
   const save = async () => {
     if (!d) return;
     try {
-      await campaignApprovalsApi.saveRules({ chains: d.chains, lines });
+      await campaignApprovalsApi.saveRules({
+        chains: d.chains,
+        lines,
+        buRules: buNow ? [buNow] : [],
+      });
       toast.success('Saved — applies to campaigns submitted from now on');
       onClose();
     } catch (e) {
@@ -499,7 +670,7 @@ function RulesDialog({ onClose }: { onClose: () => void }) {
   };
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
-      <DialogContent className="sm:max-w-3xl">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>Who approves</DialogTitle>
           <DialogDescription>
@@ -634,6 +805,7 @@ function RulesDialog({ onClose }: { onClose: () => void }) {
                 </tbody>
               </table>
             </div>
+            <BuRuleEditor rule={buNow} names={names} onChange={setBu} />
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={onClose}>
                 Cancel
@@ -770,6 +942,10 @@ function CampaignApprovalsPage() {
             <option value="TaaS">TaaS</option>
           </select>
         )}
+        <select className={SELECT} value={f.bu} onChange={e => set({ bu: e.target.value })}>
+          <option value="">All business units</option>
+          <option value="B2G">B2G only</option>
+        </select>
         <Button size="sm" variant="outline" onClick={() => set({ from: '', to: '' })}>
           All dates
         </Button>
