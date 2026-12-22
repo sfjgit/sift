@@ -102,6 +102,21 @@ function ApprovalCard({ r, seg, onDone }: { r: ApprovalRow; seg: string; onDone:
   // BG19 — CASPA's emergency approval: super admins only, with a comment naming who did not act
   const { isSuperAdmin } = usePermissions();
   const [emg, setEmg] = useState(false);
+  // BG20 — approved after its send time: a new weekday time for the mail still waiting
+  const [slotDate, setSlotDate] = useState(r.slot?.suggested?.date ?? '');
+  const [slotTime, setSlotTime] = useState(r.slot?.suggested?.time ?? '');
+  const reslot = async () => {
+    setBusy(true);
+    try {
+      await campaignApprovalsApi.reslot(r.id, { date: slotDate, time: slotTime });
+      toast.success(`New send time: ${slotDate} ${slotTime}`);
+      onDone();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Failed');
+    } finally {
+      setBusy(false);
+    }
+  };
   const [emgNote, setEmgNote] = useState('');
   const emergency = async () => {
     setBusy(true);
@@ -226,6 +241,38 @@ function ApprovalCard({ r, seg, onDone }: { r: ApprovalRow; seg: string; onDone:
               </div>
             ))}
           </div>
+          {r.slot?.passed && (
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-2 py-1.5 text-xs">
+              <span className="text-amber-900">
+                ⏰ Approved after its send time ({ist(r.slot.at)}) — the mail has not gone.
+                {r.slot.suggested &&
+                  ` Next slot: ${r.slot.suggested.date} ${r.slot.suggested.time}.`}
+              </span>
+              {r.canReslot && (
+                <span className="ml-auto flex items-center gap-1.5">
+                  <Input
+                    type="date"
+                    className="h-7 w-36 text-xs"
+                    value={slotDate}
+                    onChange={e => setSlotDate(e.target.value)}
+                  />
+                  <Input
+                    type="time"
+                    className="h-7 w-24 text-xs"
+                    value={slotTime}
+                    onChange={e => setSlotTime(e.target.value)}
+                  />
+                  <Button
+                    size="xs"
+                    disabled={busy || !slotDate || !slotTime}
+                    onClick={() => void reslot()}
+                  >
+                    Set new time
+                  </Button>
+                </span>
+              )}
+            </div>
+          )}
           {isSuperAdmin && r.status === 'pending' && !r.imported && (
             <div className="flex flex-wrap items-center gap-2 rounded-lg border border-rose-200 bg-rose-50/60 px-2 py-1.5 text-xs">
               {!emg ? (

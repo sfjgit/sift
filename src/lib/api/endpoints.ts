@@ -1476,6 +1476,9 @@ export const campaignApprovalsApi = {
   // BG19 — super admin: approve every waiting SPOC at this level and after it
   emergency: (id: string, body: { note: string }) =>
     api.post<unknown>(`/campaign-approvals/${id}/emergency`, body),
+  // BG20 — approved after its send time: a new weekday date + time (IST)
+  reslot: (id: string, body: { date: string; time: string }) =>
+    api.post<unknown>(`/campaign-approvals/${id}/reslot`, body),
   rules: () =>
     api.get<import('@/types/campaignApprovals').ApprovalRules>('/campaign-approvals/rules'),
   saveRules: (body: Omit<import('@/types/campaignApprovals').ApprovalRules, 'names'>) =>

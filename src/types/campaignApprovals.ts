@@ -44,6 +44,13 @@ export interface ApprovalRow {
   name: string;
   title: string;
   serviceLine: string;
+  /** BG20: approved after its send time with mail still waiting → the next weekday slot */
+  slot?: {
+    passed: boolean;
+    at: string | null;
+    suggested: { date: string; time: string } | null;
+  } | null;
+  canReslot?: boolean;
   /** BG16: 'B2G' = follows the B2G chain; null = the service-line chain */
   businessUnit?: string | null;
   category: string | null;
