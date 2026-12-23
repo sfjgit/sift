@@ -781,15 +781,15 @@ export function CommandView() {
   const ownProbe = useQuery({
     queryKey: ['coverage', 'summary', { owner: 'me' }],
     queryFn: () => coverageApi.summary({ owner: 'me' }),
-    enabled: canClients && ownerPick === null,
+    enabled: canClients && ownerPick === null && !isSuperAdmin,
   });
   const ownsNothing =
     ownProbe.isSuccess &&
     (ownProbe.data.clients.total ?? 0) === 0 &&
     (ownProbe.data.spocs.total ?? 0) === 0;
 
-  /** a choice always wins; otherwise the probe decides where to start */
-  const owner: Owner = ownerPick ?? (ownsNothing ? 'all' : 'me');
+  /** a choice always wins; a super admin starts on Everyone; otherwise the probe decides */
+  const owner: Owner = ownerPick ?? (isSuperAdmin || ownsNothing ? 'all' : 'me');
 
   // cards + the funnel counts behind the pills — same owner / BU / SL slice
   const summaryParams = useMemo(
@@ -1105,7 +1105,8 @@ export function CommandView() {
   return (
     // the whole slice scrolls (the stats above can be tall); the table takes its natural
     // height and its header sticks to the top of this scroll area
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
+    // overflow-x-hidden: a wide table must scroll inside its own box, never drag the cards with it
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-x-hidden overflow-y-auto">
       {/* ── toolbar: records view · who · unit · line · search ── */}
       <div className="flex flex-wrap items-center gap-2">
         <Segmented
@@ -1793,7 +1794,7 @@ export function CommandView() {
               : `${fmtNumber(total)} clients · ${fmtNumber(clientList.data?.totals.spocs ?? 0)} SPOCs in this slice, grouped by client · click a header to sort`
         }
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             {view === 'spocs' && <ColumnChooser value={colKeys} onChange={setCols} />}
             {view === 'spocs' && can('spocs.export') && (
               <Button
@@ -1952,10 +1953,16 @@ export function CommandView() {
           </div>
         }
         className={cn(
-          'flex flex-col',
+          'flex min-w-0 flex-col',
           tableFull && 'fixed inset-0 z-50 m-0 min-h-0 flex-1 rounded-none bg-background p-3'
         )}
-        bodyClassName={tableFull ? 'min-h-0 flex-1 overflow-auto p-0' : 'p-0'}
+        // the sheet scrolls in its own box both ways (header sticks, columns slide under it);
+        // the page around it stays put
+        bodyClassName={
+          tableFull
+            ? 'min-h-0 flex-1 overflow-auto p-0'
+            : 'max-h-[calc(100svh-9rem)] overflow-auto p-0'
+        }
       >
         {list.isLoading ? (
           <div className="space-y-2 p-3">

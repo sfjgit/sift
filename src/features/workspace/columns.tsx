@@ -214,6 +214,11 @@ export const ALL_COLUMNS: SpocColumn[] = [
     className: 'tabular', cell: s => muted(s.pincode),
     edit: { fields: ['pincode'], width: 'w-[6rem]' },
   },
+  {
+    // CASPA "Distance (km)" — from our nearest office
+    key: 'distance', label: 'Distance (km)', group: 'Contact',
+    className: 'tabular text-right', cell: s => muted(s.distanceKm != null ? String(Number(s.distanceKm)) : null),
+  },
 
   // ── the client behind them ──
   {
@@ -271,10 +276,26 @@ export const ALL_COLUMNS: SpocColumn[] = [
         : dash,
   },
   { key: 'csrFy', label: 'CSR FY', group: 'Client', cell: s => muted(s.client.csr?.latestFy ?? null) },
+  // CASPA's other client columns (tbl_csr), as CASPA wrote them
+  { key: 'csrCategory', label: 'CSR category', group: 'Client', className: 'whitespace-nowrap', cell: s => muted(s.client.csr?.caspaCsrCategory ?? null) },
+  { key: 'authorisedCategory', label: 'Authorised category', group: 'Client', className: 'whitespace-nowrap', cell: s => muted(s.client.csr?.authorisedCategory ?? null) },
+  { key: 'itExpenses', label: 'IT expenses', group: 'Client', className: 'whitespace-nowrap', cell: s => muted(s.client.csr?.itExpenses ?? null) },
+  { key: 'csrEligible', label: 'CSR eligible', group: 'Client', cell: s => yesNo(s.client.csr?.csrEligible) },
+  { key: 'clientState', label: 'Client state', group: 'Client', cell: s => muted(s.client.locations?.[0]?.state ?? null) },
+  { key: 'clientPincode', label: 'Client pincode', group: 'Client', className: 'tabular', cell: s => muted(s.client.locations?.[0]?.pincode ?? null) },
+  {
+    key: 'skilling', label: 'Skilling programs', group: 'Client', className: 'tabular text-right',
+    cell: s => (s.programs?.skilling ? <span title="Skilling programmes on file (client page → CSR)">{s.programs.skilling}</span> : dash),
+  },
+  {
+    key: 'placement', label: 'Placement execution', group: 'Client', className: 'tabular text-right',
+    cell: s => (s.programs?.placement ? <span title="Placement execution entries on file (client page → CSR)">{s.programs.placement}</span> : dash),
+  },
 
   // ── where it stands commercially ──
   {
     key: 'lead', label: 'Lead', group: 'Sales', sort: 'leadStage',
+    className: 'whitespace-nowrap',
     cell: s => <LeadBadge stage={s.leadStage} callPriority={s.callPriority} />,
   },
   {
@@ -309,6 +330,32 @@ export const ALL_COLUMNS: SpocColumn[] = [
         <MessageLogCell spocId={s.id} spocName={fullName(s)} count={s._count?.campaignRecipients ?? 0} />
       </span>
     ),
+  },
+  {
+    // CASPA "Email History": campaign mails sent, ✓ once one was delivered
+    key: 'emailHistory', label: 'Email history', group: 'Sales', className: 'tabular whitespace-nowrap',
+    cell: s => {
+      const r = s.reach;
+      if (!r?.mails) return dash;
+      return <span title={r.mailReplied ? 'Replied' : r.mailDelivered ? 'Delivered' : 'Sent, not confirmed delivered'}>✉️ {r.mails}{r.mailReplied ? ' ↩' : r.mailDelivered ? ' ✓' : ''}</span>;
+    },
+  },
+  {
+    // CASPA "WhatsApp" (sent / not sent) + "WhatsApp Msgs"
+    key: 'whatsapp', label: 'WhatsApp', group: 'Sales', className: 'tabular whitespace-nowrap',
+    cell: s => {
+      const r = s.reach;
+      if (!r?.wa) return <span className="text-[12px] text-muted-foreground">Not sent</span>;
+      return <span title={r.waReplied ? 'Replied' : r.waSent ? 'Sent' : 'Failed'}>💬 {r.wa}{r.waReplied ? ' ↩' : r.waSent ? ' ✓' : ' ✗'}</span>;
+    },
+  },
+  {
+    key: 'clientCampaigns', label: 'Client campaigns', group: 'Sales', className: 'tabular text-right',
+    cell: s => (s.campaignsRun?.client ? <span title="Campaigns that reached anyone at this client">{s.campaignsRun.client}</span> : dash),
+  },
+  {
+    key: 'spocCampaigns', label: 'SPOC campaigns', group: 'Sales', className: 'tabular text-right',
+    cell: s => (s.campaignsRun?.spoc ? <span title="Campaigns that reached this SPOC">{s.campaignsRun.spoc}</span> : dash),
   },
   {
     // CASPA "Assigned Sales": who the CLIENT is assigned to now (SPOC by is the SPOC's owner)
@@ -397,7 +444,10 @@ export const COLUMN_BY_KEY = new Map(ALL_COLUMNS.map(c => [c.key, c]));
 
 /** what the roster opens with — CASPA's default spread, in its order */
 export const DEFAULT_COLUMNS = [
-  'name', 'client', 'designation', 'state', 'email', 'phone', 'linkedin', 'assignedSales', 'callStatus', 'comments', 'lead',
+  'name', 'client', 'designation', 'email', 'phone', 'linkedin', 'state', 'pincode', 'distance',
+  'category', 'csrCategory', 'csrSpent', 'industry', 'clientState',
+  'assignedSales', 'callStatus', 'comments', 'lead',
+  'emailHistory', 'whatsapp', 'clientCampaigns', 'spocCampaigns', 'skilling', 'placement',
 ];
 
 export const COLUMN_GROUPS: SpocColumn['group'][] = [
