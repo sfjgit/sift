@@ -6,8 +6,9 @@
 // readable only as a column and a count; there was nowhere to see the accounts themselves, or
 // what they are worth, or which of them nobody has booked anything with.
 //
-// The money is a roll-up of each account's meetings. It only became possible on 10 Dec 2026,
-// when meeting revenue stopped being free text — before that there was nothing to add up.
+// Rebuilt 18 Dec 2026 to match CASPA's dashboard_key_account.php — a filter bar, a funnel
+// (Clients → SPOCs → Meetings → Proposals → Closed) and five tabs, each with its own charts,
+// over the clients/people tables that were already here. Backend: /key-accounts/analytics.
 
 'use client';
 
@@ -18,30 +19,42 @@ import {
   Building2,
   CalendarClock,
   ContactRound,
+  FileText,
+  Handshake,
   IndianRupee,
+  PanelTopClose,
+  PanelTopOpen,
   Search,
   Star,
   TriangleAlert,
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Segmented } from '@/components/ui/segmented';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Pill } from '@/components/common/badges';
 import { PageTitle } from '@/components/common/PageHeader';
 import { StatCard } from '@/components/common/StatCard';
 import { EmptyState } from '@/components/common/states';
 import { UserAvatar } from '@/components/common/UserAvatar';
 import { Combobox } from '@/components/pickers/Combobox';
+import { DonutChart, HBarChart, TrendChart } from '@/components/charts/Charts';
 import { RequirePermission } from '@/features/auth/RequirePermission';
-import { keyAccountKeys, useKeyAccountStats } from '@/features/meetings/queries';
+import {
+  keyAccountKeys,
+  useKeyAccountAnalytics,
+  useKeyAccountStats,
+} from '@/features/meetings/queries';
 import { useMasters } from '@/hooks/queries';
 import { useDebounce } from 'use-debounce';
 import { keyAccountsApi } from '@/lib/api/endpoints';
-import { fmtDate, fmtInr, fullName } from '@/lib/format';
-import type { KeyAccountClient, KeyAccountSpoc } from '@/types/meetings';
+import { fmtDate, fmtInr, fmtNumber, fullName } from '@/lib/format';
+import type { KaDatum, KeyAccountClient, KeyAccountSpoc } from '@/types/meetings';
 
 type Of = 'clients' | 'spocs';
 type Owner = 'me' | 'team' | 'all';
+type Window = 'all' | 'month' | 'quarter' | '30d';
 
 const OWNERS: { value: Owner; label: string }[] = [
   { value: 'me', label: 'Mine' },
@@ -49,12 +62,99 @@ const OWNERS: { value: Owner; label: string }[] = [
   { value: 'all', label: 'Everyone' },
 ];
 
+const WINDOWS: { value: Window; label: string }[] = [
+  { value: 'all', label: 'All time' },
+  { value: 'month', label: 'This month' },
+  { value: 'quarter', label: 'This quarter' },
+  { value: '30d', label: 'Last 30 days' },
+];
+
+// CASPA's Material palette, in its order — one colour per slice.
+const MAT = ['#1976D2', '#388E3C', '#F57C00', '#7B1FA2', '#D32F2F', '#009688', '#607D8B'];
+
+const windowRange = (w: Window): { from?: string; to?: string } => {
+  if (w === 'all') return {};
+  const to = new Date();
+  const from = new Date();
+  if (w === 'month') from.setDate(1);
+  else if (w === '30d') from.setDate(from.getDate() - 30);
+  else if (w === 'quarter') from.setMonth(Math.floor(from.getMonth() / 3) * 3, 1);
+  from.setHours(0, 0, 0, 0);
+  return { from: from.toISOString(), to: to.toISOString() };
+};
+
 const soon = (iso: string | null) =>
   iso ? formatDistanceToNowStrict(new Date(iso), { addSuffix: true }) : null;
 
+// a KaDatum list → the donut's {key,label,value,color} with Material colours
+const donut = (rows: KaDatum[]) =>
+  rows.map((r, i) => ({ key: r.label, label: r.label, value: r.value, color: MAT[i % MAT.length] }));
+// a KaDatum list → the bar's CategoryDatum rows (single series "value")
+const bars = (rows: KaDatum[]) => rows.map(r => ({ key: r.label, label: r.label, value: r.value }));
+
+function ChartCard({
+  title,
+  children,
+  empty,
+}: {
+  title: string;
+  children: React.ReactNode;
+  empty?: boolean;
+}) {
+  return (
+    <div className="crm-box p-3">
+      <h4 className="mb-2 text-xs font-medium text-muted-foreground">{title}</h4>
+      {empty ? (
+        <p className="py-10 text-center text-xs text-muted-foreground">No data in this window</p>
+      ) : (
+        children
+      )}
+    </div>
+  );
+}
+
+/** CASPA's funnel strip: Clients → SPOCs → Meetings → Proposals → Closed. */
+function Funnel({
+  f,
+  loading,
+}: {
+  f?: { clients: number; spocs: number; meetings: number; proposals: number; closed: number };
+  loading: boolean;
+}) {
+  const steps: { label: string; value: number; icon: typeof Building2; color: string }[] = [
+    { label: 'Clients', value: f?.clients ?? 0, icon: Building2, color: MAT[0] },
+    { label: 'SPOCs', value: f?.spocs ?? 0, icon: ContactRound, color: MAT[5] },
+    { label: 'Meetings', value: f?.meetings ?? 0, icon: CalendarClock, color: MAT[2] },
+    { label: 'Proposals', value: f?.proposals ?? 0, icon: FileText, color: MAT[3] },
+    { label: 'Closed', value: f?.closed ?? 0, icon: Handshake, color: MAT[1] },
+  ];
+  return (
+    <div className="crm-box flex flex-wrap items-stretch gap-1.5 p-2">
+      {steps.map((s, i) => (
+        <div key={s.label} className="flex flex-1 items-center gap-1.5">
+          <div
+            className="flex flex-1 flex-col rounded-md px-3 py-2"
+            style={{ background: `${s.color}14`, borderLeft: `3px solid ${s.color}` }}
+          >
+            <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+              <s.icon className="size-3.5" style={{ color: s.color }} />
+              {s.label}
+            </span>
+            <span className="text-xl font-semibold tabular" style={{ color: s.color }}>
+              {loading ? '—' : fmtNumber(s.value)}
+            </span>
+          </div>
+          {i < steps.length - 1 && <span className="text-muted-foreground/50">→</span>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function ClientRows({ rows }: { rows: KeyAccountClient[] }) {
   return (
-    <div className="crm-box overflow-x-auto">
+    <div className="crm-box">
+      <div className="crm-scroll">
       <table className="crm-sheet">
         <caption className="sr-only">
           Key account clients, with who holds each one and what it has produced
@@ -145,13 +245,15 @@ function ClientRows({ rows }: { rows: KeyAccountClient[] }) {
           ))}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }
 
 function SpocRows({ rows }: { rows: KeyAccountSpoc[] }) {
   return (
-    <div className="crm-box overflow-x-auto">
+    <div className="crm-box">
+      <div className="crm-scroll">
       <table className="crm-sheet">
         <caption className="sr-only">Key contacts, with who holds each one</caption>
         <thead>
@@ -202,18 +304,23 @@ function SpocRows({ rows }: { rows: KeyAccountSpoc[] }) {
           ))}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }
 
 function KeyAccountsPage() {
   const [of, setOf] = useState<Of>('clients');
+  const [focus, setFocus] = useState(false); // hide everything above the tables
   const [owner, setOwner] = useState<Owner>('all');
+  const [win, setWin] = useState<Window>('all');
   const [buId, setBuId] = useState<string | null>(null);
   const [text, setText] = useState('');
   const [search] = useDebounce(text, 250);
 
   const bus = useMasters('business-units').data ?? [];
+  const range = useMemo(() => windowRange(win), [win]);
+
   const params = useMemo(
     () => ({
       owner,
@@ -232,23 +339,47 @@ function KeyAccountsPage() {
     queryFn: () =>
       of === 'clients' ? keyAccountsApi.clients(params) : keyAccountsApi.spocs(params),
   });
-  const stats = useKeyAccountStats(
-    useMemo(() => ({ owner, businessUnitId: buId || undefined }), [owner, buId])
+
+  const scope = useMemo(
+    () => ({ owner, businessUnitId: buId || undefined, ...range }),
+    [owner, buId, range]
   );
+  const stats = useKeyAccountStats(scope);
+  const analytics = useKeyAccountAnalytics(scope);
   const s = stats.data;
+  const a = analytics.data;
   const rows = query.data ?? [];
 
   return (
     <div className="space-y-3">
+      {!focus && (
+      <>
       <div>
         <PageTitle hint="The clients and people someone has put their name against — and what they are worth.">
-          Key accounts
+          ⭐ Key account dashboard
         </PageTitle>
         <p className="mt-1 text-xs text-muted-foreground">
           Star a client or a SPOC on its own page to add it here.
         </p>
       </div>
 
+      {/* Filter bar — one row of filters drives the cards, the funnel and every chart. */}
+      <div className="flex flex-wrap items-center gap-2">
+        <Segmented value={win} onChange={setWin} options={WINDOWS} />
+        <Segmented value={owner} onChange={setOwner} options={OWNERS} />
+        <Combobox
+          value={buId}
+          onChange={setBuId}
+          options={bus.filter(b => b.isActive).map(b => ({ value: b.id, label: b.name }))}
+          placeholder="All business units"
+          clearable
+          className="w-44"
+        />
+      </div>
+
+      {/* The manager's five numbers (14 Dec review): "cards should show only numbers such as
+          total clients, total spots, key account spots, meetings held and proposals shared."
+          Every card is a link — "clicking a number means the user wanted to see the data directly". */}
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
         <StatCard
           compact
@@ -256,19 +387,57 @@ function KeyAccountsPage() {
           value={s?.clients}
           icon={Building2}
           loading={stats.isLoading}
+          onClick={() => setOf('clients')}
+          className="cursor-pointer"
         />
         <StatCard
           compact
-          label="Key people"
-          value={s?.spocs}
+          label="Total SPOCs"
+          value={s?.totalSpocs}
+          hint="under these clients"
           icon={ContactRound}
+          loading={stats.isLoading}
+          onClick={() => setOf('spocs')}
+          className="cursor-pointer"
+        />
+        <StatCard
+          compact
+          label="Key SPOCs"
+          value={s?.spocs}
+          hint="personally starred"
+          icon={Star}
           accent="info"
           loading={stats.isLoading}
+          onClick={() => setOf('spocs')}
+          className="cursor-pointer"
         />
+        <StatCard
+          compact
+          label="Meetings held"
+          value={s?.meetingsHeld}
+          icon={CalendarClock}
+          accent="success"
+          loading={stats.isLoading}
+          href="/meetings"
+        />
+        <StatCard
+          compact
+          label="Proposals shared"
+          value={s?.proposalsShared}
+          icon={IndianRupee}
+          accent="violet"
+          loading={stats.isLoading}
+          href="/meetings"
+        />
+      </div>
+
+      {/* the money and the gap — a manager glances at these, they are not the headline numbers */}
+      <div className="grid gap-2 sm:grid-cols-3">
         <StatCard
           compact
           label="Revenue booked"
           value={s ? fmtInr(s.revenueRs) : undefined}
+          hint="added up from meetings"
           icon={IndianRupee}
           accent="success"
           loading={stats.isLoading}
@@ -277,6 +446,7 @@ function KeyAccountsPage() {
           compact
           label="Proposals out"
           value={s ? fmtInr(s.proposalRs) : undefined}
+          hint="still on the table"
           icon={IndianRupee}
           accent="violet"
           loading={stats.isLoading}
@@ -289,10 +459,99 @@ function KeyAccountsPage() {
           icon={TriangleAlert}
           accent="warning"
           loading={stats.isLoading}
+          onClick={() => setOf('clients')}
+          className="cursor-pointer"
         />
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      {/* Funnel — the CASPA spine of the page */}
+      <Funnel f={a?.funnel} loading={analytics.isLoading} />
+
+      {/* Five tabs, each with its own two charts (CASPA's tab layout) */}
+      <Tabs defaultValue="clients">
+        <TabsList className="flex-wrap">
+          <TabsTrigger value="clients">
+            <Building2 /> Clients
+          </TabsTrigger>
+          <TabsTrigger value="spocs">
+            <ContactRound /> SPOCs
+          </TabsTrigger>
+          <TabsTrigger value="meetings">
+            <CalendarClock /> Meetings
+          </TabsTrigger>
+          <TabsTrigger value="proposals">
+            <FileText /> Proposals
+          </TabsTrigger>
+          <TabsTrigger value="kaspocs">
+            <Star /> Key account SPOCs
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="clients" className="grid gap-2 md:grid-cols-2">
+          <ChartCard title="Clients by category" empty={!a?.clients.byCategory.length}>
+            <HBarChart
+              data={bars(a?.clients.byCategory ?? [])}
+              series={[{ key: 'value', label: 'Clients', color: MAT[0] }]}
+            />
+          </ChartCard>
+          <ChartCard title="Profile updated" empty={!a?.clients.updated.length}>
+            <DonutChart data={donut(a?.clients.updated ?? [])} centerLabel="clients" />
+          </ChartCard>
+        </TabsContent>
+
+        <TabsContent value="spocs" className="grid gap-2 md:grid-cols-2">
+          <ChartCard title="SPOCs by category" empty={!a?.spocs.byCategory.length}>
+            <HBarChart
+              data={bars(a?.spocs.byCategory ?? [])}
+              series={[{ key: 'value', label: 'SPOCs', color: MAT[5] }]}
+            />
+          </ChartCard>
+          <ChartCard title="Contact coverage" empty={!a?.spocs.coverage.length}>
+            <DonutChart data={donut(a?.spocs.coverage ?? [])} centerLabel="SPOCs" />
+          </ChartCard>
+        </TabsContent>
+
+        <TabsContent value="meetings" className="grid gap-2 md:grid-cols-2">
+          <ChartCard title="Meetings over time" empty={!a?.meetings.overTime.length}>
+            <TrendChart
+              data={(a?.meetings.overTime ?? []).map(r => ({ bucket: r.label, value: r.value }))}
+              series={[{ key: 'value', label: 'Meetings', color: MAT[2] }]}
+              variant="line"
+            />
+          </ChartCard>
+          <ChartCard title="Meeting outcomes" empty={!a?.meetings.outcomes.length}>
+            <DonutChart data={donut(a?.meetings.outcomes ?? [])} centerLabel="meetings" />
+          </ChartCard>
+        </TabsContent>
+
+        <TabsContent value="proposals" className="grid gap-2 md:grid-cols-2">
+          <ChartCard title="Proposals by status" empty={!a?.proposals.byStatus.length}>
+            <DonutChart data={donut(a?.proposals.byStatus ?? [])} centerLabel="proposals" />
+          </ChartCard>
+          <ChartCard title="Proposal value (₹)" empty={!a?.proposals.value.length}>
+            <HBarChart
+              data={bars(a?.proposals.value ?? [])}
+              series={[{ key: 'value', label: 'Value', color: MAT[3] }]}
+            />
+          </ChartCard>
+        </TabsContent>
+
+        <TabsContent value="kaspocs" className="grid gap-2 md:grid-cols-2">
+          <ChartCard title="Sales ownership" empty={!a?.kaSpocs.ownership.length}>
+            <DonutChart data={donut(a?.kaSpocs.ownership ?? [])} centerLabel="key SPOCs" />
+          </ChartCard>
+          <div className="crm-box flex items-center justify-center p-3 text-center text-xs text-muted-foreground">
+            Key account SPOCs are the people you have personally starred. Open any SPOC to change
+            who owns them in the sales team.
+          </div>
+        </TabsContent>
+      </Tabs>
+      </>
+      )}
+
+      {/* The tables, kept below — switch Clients ⇄ People, search, filtered by the same bar.
+          The focus button folds everything above away so the table owns the view. */}
+      <div className="flex flex-wrap items-center gap-2 pt-1">
         <Segmented
           value={of}
           onChange={setOf}
@@ -301,7 +560,6 @@ function KeyAccountsPage() {
             { value: 'spocs', label: 'People', icon: ContactRound },
           ]}
         />
-        <Segmented value={owner} onChange={setOwner} options={OWNERS} />
         <div className="relative min-w-48 flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -311,14 +569,15 @@ function KeyAccountsPage() {
             className="h-9 pl-8"
           />
         </div>
-        <Combobox
-          value={buId}
-          onChange={setBuId}
-          options={bus.filter(b => b.isActive).map(b => ({ value: b.id, label: b.name }))}
-          placeholder="All business units"
-          clearable
-          className="w-44"
-        />
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setFocus(f => !f)}
+          title={focus ? 'Show the cards, funnel and charts again' : 'Hide everything above — give the table the whole view'}
+        >
+          {focus ? <PanelTopOpen /> : <PanelTopClose />}
+          {focus ? 'Show dashboard' : 'Focus table'}
+        </Button>
       </div>
 
       {query.isLoading ? (

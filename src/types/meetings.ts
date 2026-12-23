@@ -227,8 +227,16 @@ export interface KeyAccountSpoc {
 }
 
 export interface KeyAccountStats {
+  /** key-account clients in scope — the MOM's "total clients" card */
   clients: number;
+  /** SPOCs personally starred as key contacts — "key account spots" */
   spocs: number;
+  /** every SPOC under those clients, starred or not — "total spots" */
+  totalSpocs: number;
+  /** meetings marked done against these accounts — "meetings held" */
+  meetingsHeld: number;
+  /** proposals ever sent from these accounts — "proposals shared" */
+  proposalsShared: number;
   revenueRs: number;
   proposalRs: number;
   meetingsOpen: number;
@@ -241,6 +249,15 @@ export interface KeyAccountStats {
 // Reach and gaps, not money: how much of the book we can actually contact. The same shape
 // serves every slice — which business unit or service line is a filter on the request.
 
+/** one bar in the "SPOCs by …" charts */
+export interface CoverageBreakdown {
+  /** what the drill-down filters on: a category id, or the state's own name */
+  key: string;
+  label: string;
+  spocs: number;
+  clients: number;
+}
+
 export interface Coverage {
   clients: { total: number; withSpoc: number; withoutSpoc: number };
   spocs: {
@@ -249,6 +266,11 @@ export interface Coverage {
     duplicateEmails: number;
     /** SPOC rows sharing those addresses */
     duplicateRows: number;
+    /** SL3 — distinct mobile numbers (last 10 digits), repeated ones, the rows on them, blanks */
+    uniqueMobiles?: number;
+    duplicateMobiles?: number;
+    duplicateMobileRows?: number;
+    blankMobiles?: number;
     perClient: number;
     clientsCovered: number;
   };
@@ -261,16 +283,43 @@ export interface Coverage {
     noLinkedin: number;
     emailAndMobile: number;
     anyGap: number;
+    /** a campaign message has actually gone out to them */
+    waSent: number;
+    waNotSent: number;
   };
   csr: {
     totalSpentRs: string;
     clientsWithFigure: number;
     topSpenders: { id: string; name: string; fy: string | null; spentRs: string }[];
   };
-  programs: { withPrograms: number; withoutPrograms: number };
-  /** our definition: a client with a task, call or meeting on it — confirm with the team */
-  worked: { clients: number; notWorked: number };
+  programs: {
+    withPrograms: number;
+    withoutPrograms: number;
+    /** name-matched: the Schedule VII sector links did not survive the CASPA migration */
+    withSkilling: number;
+    withoutSkilling: number;
+    withPlacement: number;
+    withoutPlacement: number;
+  };
+  /** touched by a task, note, logged call or recorded activity */
+  worked: { clients: number; notWorked: number; spocs: number; spocsNotWorked: number };
+  /** CASPA's lead marks for this slice — scoped by the owner / BU / service-line filters */
+  funnel: { preMql: number; mql: number; sql: number; callPriority: number };
   categoriesRepresented: number;
+  /** the two mini charts beside the cards, same slice as every figure above */
+  breakdowns: {
+    byCategory: CoverageBreakdown[];
+    byState: CoverageBreakdown[];
+    byCallStatus?: CoverageBreakdown[];
+  };
+  /** SL2 — CASPA's assignment + call-status cards, same slice */
+  assignment?: {
+    clientsAssigned: number;
+    clientsUnassigned: number;
+    spocsAssigned: number;
+    spocsUnassigned: number;
+  };
+  callStatus?: { withStatus: number; noStatus: number };
   byBusinessUnit: { id: string; label: string; code: string | null; spocs: number }[];
   byServiceLine: { id: string; label: string; code: string | null; spocs: number }[];
 }
@@ -364,4 +413,53 @@ export interface AssignmentHistoryRow {
   next: string;
   by: Person | null;
   note: string | null;
+}
+
+/** one labelled value for a key-account chart (CASPA's mkBar/mkDonut rows) */
+export interface KaDatum {
+  label: string;
+  value: number;
+}
+
+/** CASPA dashboard_key_account, as data: the funnel and every tab's breakdowns */
+export interface KeyAccountAnalytics {
+  funnel: { clients: number; spocs: number; meetings: number; proposals: number; closed: number };
+  clients: { byCategory: KaDatum[]; updated: KaDatum[] };
+  spocs: { byCategory: KaDatum[]; coverage: KaDatum[] };
+  meetings: { outcomes: KaDatum[]; overTime: KaDatum[] };
+  proposals: { byStatus: KaDatum[]; value: KaDatum[] };
+  kaSpocs: { ownership: KaDatum[] };
+}
+
+/** workspace charts row — time series we actually hold (tenant-wide) */
+export interface CoverageTrends {
+  messagesByDay: { bucket: string; value: number }[];
+  meetingsByMonth: { bucket: string; value: number }[];
+  spocsByMonth: { bucket: string; value: number }[];
+  /** clients per CSR-spend band (ordered small→large) */
+  financialBands: { bucket: string; value: number }[];
+}
+
+/** SL1 — GET /dashboard/coverage/spoc-summary (CASPA's 🎯 SPOC Summary) */
+export interface SpocSummaryStats {
+  total: number;
+  clients: number;
+  hasEmail: number;
+  noEmail: number;
+  hasMobile: number;
+  noMobile: number;
+  hasLinkedin: number;
+  noLinkedin: number;
+}
+export interface SpocSummaryGroup extends SpocSummaryStats {
+  /** the raw designation text, or the role pick-list id ('' = not set) */
+  value: string;
+  label: string;
+}
+export interface SpocSummary {
+  groupBy: 'designation' | 'role';
+  groupCount: number;
+  truncated: boolean;
+  groups: SpocSummaryGroup[];
+  totals: SpocSummaryStats;
 }

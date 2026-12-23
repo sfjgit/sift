@@ -168,7 +168,8 @@ export interface ClientListItem {
   /** spocs = the ones this user may see; branches = active offices other than the head office */
   _count: { spocs: number; branches: number };
   /** people who work this client (set by super admin / clients.assign) */
-  assignments: { assignedAt: string; user: Person }[];
+  /** role: SALES = CASPA "Assigned Sales"; DEVELOPER = CASPA assign_to (finds the SPOCs) */
+  assignments: { assignedAt: string; user: Person; role?: 'SALES' | 'DEVELOPER' }[];
   approvedAt: string | null;
   approvedBy: Person | null;
   /** list rows: one per technology area (detail has the full rows) */
@@ -558,7 +559,25 @@ export interface Spoc {
   notes: string | null;
   createdAt: string;
   updatedAt: string;
-  client: NamedRef;
+  /** the roster carries a few client-level columns so the grid can show them without a second call */
+  client: NamedRef & {
+    company?: {
+      industry: LookupRef | null;
+      category: LookupRef | null;
+      employeeSize: LookupRef | null;
+      groupName: string | null;
+      isListed: boolean | null;
+      yearOfIncorporation: number | null;
+      subCategory: string | null;
+    } | null;
+    csr?: {
+      latestFy: string | null;
+      latestSpentRs: string | null;
+      csrEligible: boolean | null;
+    } | null;
+    /** SL14 — the latest year with an annual revenue figure (CASPA annual_revenue) */
+    corporateFinancials?: { fy: string; revenueRs: string | null }[];
+  };
   handler: Person;
   addedBy: Person;
   businessUnit: NamedRef;
@@ -584,6 +603,19 @@ export interface Spoc {
   keyAccountUser: Person | null;
   /** lead qualification: NONE → MQL → SQL, and the "call today" flag */
   leadStage: LeadStage;
+  /** latest call outcome (CASPA call_status) */
+  callStatus?: import('./callPriority').CallStatus | null;
+  callStatusAt?: string | null;
+  lastCallAt?: string | null;
+  /** list rows only: campaign reach per channel (CASPA's ticks under email / mobile) */
+  reach?: import('@/features/campaigns/MessageLog').Reach;
+  /** list rows only: the client's current Assigned Sales (CASPA column) */
+  assignedSales?: { id: string; name: string }[];
+  /** list rows only: comments on this SPOC — count + the newest (CASPA shows it inline) */
+  comments?: { count: number; latest: { text: string; at: string; by: string } | null };
+  openTasks?: number;
+  /** list rows only: CASPA's own ids (Client ID / SPOC ID columns) */
+  caspaId?: { spoc: number | null; client: number | null };
   leadStageAt: string | null;
   leadStageBy: Person | null;
   callPriority: boolean;
@@ -610,7 +642,7 @@ export interface Spoc {
   revenueBand: LookupRef | null;
 }
 
-export type LeadStage = 'NONE' | 'MQL' | 'SQL';
+export type LeadStage = 'NONE' | 'PRE_MQL' | 'MQL' | 'SQL';
 export type SpocDataFlag = 'CONTACT_WRONG' | 'EMAIL_WRONG' | 'BOTH_WRONG';
 
 export interface StatBucket {
@@ -1040,4 +1072,33 @@ export interface CorporateFinancialInput {
   authorisedCapitalRs?: number | null;
   netWorthRs?: number | null;
   source?: string | null;
+}
+
+/** CASPA's `filter_options`: the values the data actually holds, commonest first */
+/** an uploaded client / SPOC id list (CASPA id_upload), kept a day */
+export interface SpocIdListInfo {
+  id: string;
+  name: string;
+  clients: number;
+  spocs: number;
+  expiresAt: string;
+}
+
+export interface FilterOption {
+  value: string;
+  label: string;
+  count: number;
+}
+export interface SpocFilterOptions {
+  state: FilterOption[];
+  district: FilterOption[];
+  city: FilterOption[];
+  seniority: FilterOption[];
+  csrFy: FilterOption[];
+  /** CASPA tbl_csr.csr_category bands */
+  csrCategory: FilterOption[];
+  /** CASPA's TOTAL: everything in your scope, before any filter */
+  total: number;
+  /** how big each segment tab is — a tab that would open empty says so before it is clicked */
+  segments: { all: number; it: number; nonit: number; itexp: number; impl: number; donor: number };
 }

@@ -45,6 +45,8 @@ import {
   MoreHorizontal,
   Plus,
   PanelLeftOpen,
+  PanelTopClose,
+  PanelTopOpen,
   Search,
   X,
   type LucideIcon,
@@ -314,6 +316,25 @@ export function DataTable<T>({
     open: false,
   });
   const [full, setFull] = useState(false);
+  // "Focus table": fold the title / search / filters / banner above the grid into
+  // nothing so the rows take the whole view (14 Dec ask — "hide all above things in
+  // one div"). A slim restore bar stays. Remembered per table.
+  const FOCUS_KEY = `crm:focus:${id}`;
+  const [focus, setFocusState] = useState(() => {
+    try {
+      return localStorage.getItem(FOCUS_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const setFocus = (v: boolean) => {
+    setFocusState(v);
+    try {
+      localStorage.setItem(FOCUS_KEY, v ? '1' : '0');
+    } catch {
+      /* private mode — just not remembered */
+    }
+  };
   // phones get one card per row instead of the wide grid
   const phone = useIsPhone();
   // column chips under the toolbar: open by default on full-page tables
@@ -472,7 +493,7 @@ export function DataTable<T>({
       ro.disconnect();
       window.removeEventListener('resize', measure);
     };
-  }, [fits, full, columnBar.open]);
+  }, [fits, full, columnBar.open, focus]);
 
   // scrolling down inside the grid while the table is not yet at the top of the screen scrolls the page
   // first — the table comes up under the top bar, then its rows scroll under the sticky headers
@@ -716,6 +737,26 @@ export function DataTable<T>({
         full ? 'fixed inset-0 z-50 gap-2 bg-background p-3' : cn('gap-3', className)
       )}
     >
+      {/* Focus table on: a slim bar stands in for the whole toolbar + filters + banner,
+          so nothing above the grid steals height. One click brings it all back. */}
+      {focus && !full ? (
+        <div className="flex items-center gap-2">
+          {title && <PageTitle hint={titleHint}>{title}</PageTitle>}
+          <span className="text-xs text-muted-foreground">
+            {(query.data?.meta.total ?? rows.length).toLocaleString('en-IN')} rows
+          </span>
+          <Button
+            size="sm"
+            variant="outline"
+            className="ml-auto"
+            onClick={() => setFocus(false)}
+            title="Show the search, filters and cards again"
+          >
+            <PanelTopOpen /> Show controls
+          </Button>
+        </div>
+      ) : (
+      <>
       {/* toolbar — few buttons: title · search + filters · paging · page actions · More (⋯).
           Phone: row 1 title + actions, row 2 a full-width search. */}
       <div className="flex flex-wrap items-center gap-2">
@@ -782,6 +823,17 @@ export function DataTable<T>({
           {full && (
             <Button size="sm" onClick={() => setFull(false)} title="Back to the page (Esc)">
               <Minimize2 /> <span className="hidden sm:inline">Exit full screen</span>
+            </Button>
+          )}
+          {!full && !phone && (
+            <Button
+              variant="outline"
+              size="icon-sm"
+              onClick={() => setFocus(true)}
+              aria-label="Focus the table"
+              title="Hide the search, filters and cards — give the table the whole view"
+            >
+              <PanelTopClose />
             </Button>
           )}
           {pageActions}
@@ -877,6 +929,8 @@ export function DataTable<T>({
           </div>
         )}
       </div>
+      </>
+      )}
 
       <div className="flex min-w-0 items-start gap-4">
         {filterPanel && panelOpen && filters.length > 0 && (
@@ -897,11 +951,13 @@ export function DataTable<T>({
           </div>
         )}
         <div className="flex min-w-0 flex-1 flex-col gap-3">
-          <FilterChips
-            filters={chipFilters}
-            table={controller}
-            onOpen={key => setFilterSheet({ open: true, focus: key })}
-          />
+          {!(focus && !full) && (
+            <FilterChips
+              filters={chipFilters}
+              table={controller}
+              onOpen={key => setFilterSheet({ open: true, focus: key })}
+            />
+          )}
           {filters.length > 0 && (
             <FilterSheet
               filters={filters}

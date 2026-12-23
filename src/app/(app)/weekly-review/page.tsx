@@ -7,11 +7,12 @@
 
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Lock, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Segmented } from '@/components/ui/segmented';
+import { Combobox } from '@/components/pickers/Combobox';
 import { Pill } from '@/components/common/badges';
 import { PageTitle } from '@/components/common/PageHeader';
 import { StatCard } from '@/components/common/StatCard';
@@ -19,42 +20,91 @@ import { UserAvatar } from '@/components/common/UserAvatar';
 import { RequirePermission } from '@/features/auth/RequirePermission';
 import { usePermissions } from '@/features/auth/usePermissions';
 import { WeekForm } from '@/features/weekly/WeekForm';
+import { ConsolidationPanel } from '@/features/weekly/Consolidation';
+import type { Consolidation } from '@/types/weeklyReview';
 import { useMasters } from '@/hooks/queries';
 import { weeklyReviewApi } from '@/lib/api/endpoints';
 import { fmtInr, fullName } from '@/lib/format';
 
-/** this ISO week, matching the backend's isoWeek() */
-function isoNow(): { year: number; week: number } {
+// CASPA keeps the review per calendar month and per WEEK-OF-MONTH (W1..W6), not per ISO week.
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+type Period = { year: number; month: number; week: number };
+function nowPeriod(): Period {
   const d = new Date();
-  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-  const day = t.getUTCDay() || 7;
-  t.setUTCDate(t.getUTCDate() + 4 - day);
-  const start = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
-  const week = Math.ceil(((t.getTime() - start.getTime()) / 86400000 + 1) / 7);
-  return { year: t.getUTCFullYear(), week };
+  return { year: d.getFullYear(), month: d.getMonth() + 1, week: Math.ceil(d.getDate() / 7) };
 }
-const shift = (p: { year: number; week: number }, by: number) => {
-  let { year, week } = p;
+/** step by week-of-month, rolling across months (and years) */
+const shiftWeek = (p: Period, by: number): Period => {
+  let { year, month, week } = p;
   week += by;
-  if (week < 1) {
-    year -= 1;
-    week = 52 + week;
-  } else if (week > 52) {
-    year += 1;
-    week -= 52;
+  while (week < 1) {
+    month -= 1;
+    week += 6;
+    if (month < 1) {
+      month = 12;
+      year -= 1;
+    }
   }
-  return { year, week };
+  while (week > 6) {
+    month += 1;
+    week -= 6;
+    if (month > 12) {
+      month = 1;
+      year += 1;
+    }
+  }
+  return { year, month, week };
 };
 
 function WeeklyReviewPage() {
   const { can } = usePermissions();
   const canTeam = can('clients.assign');
-  const [view, setView] = useState<'mine' | 'team'>('mine');
-  const [period, setPeriod] = useState(isoNow);
-  const [now] = useState(isoNow);
-  const isThisWeek = period.year === now.year && period.week === now.week;
+  // a lead/admin lands on the team roll-up (their own card set is usually empty)
+  const [view, setView] = useState<'mine' | 'team'>(canTeam ? 'team' : 'mine');
+  const [now] = useState(nowPeriod);
+  const [periodOverride, setPeriodOverride] = useState<Period | null>(null);
+
+  // open on a month that actually has data instead of an empty current week
+  const periodsQ = useQuery({
+    queryKey: ['weekly-review', 'periods'],
+    queryFn: () => weeklyReviewApi.periods(),
+  });
+  const defaultPeriod: Period = useMemo(() => {
+    const ps = periodsQ.data;
+    if (ps?.length && !ps.some(p => p.year === now.year && p.month === now.month))
+      return { year: ps[0].year, month: ps[0].month, week: 1 };
+    return now;
+  }, [periodsQ.data, now]);
+  const period = periodOverride ?? defaultPeriod;
+  const setPeriod = setPeriodOverride;
+  const isThisWeek =
+    period.year === now.year && period.month === now.month && period.week === now.week;
+  const years = useMemo(() => {
+    const set = new Set<number>([now.year, now.year - 1]);
+    for (const p of periodsQ.data ?? []) set.add(p.year);
+    return Array.from(set).sort((a, b) => b - a);
+  }, [periodsQ.data, now.year]);
 
   const bus = useMasters('business-units').data ?? [];
+  // OEM is KaaS family and is reviewed inside the KaaS card (CASPA's "KaaS & OEM" target)
+  const serviceLines = (useMasters('service-lines', { activeOnly: true }).data ?? [])
+    .filter(s => (s.code ?? s.name).toUpperCase() !== 'OEM')
+    .map(s => ({ id: s.id, name: s.name }));
+
+  // the review cards: B2B is reviewed per service line (CASPA's CSR / KaaS / TaaS review days); B2I and B2G once.
+  // BU = B2B / B2I / B2G (customer type), service line = what we sell — never mixed.
+  const streams = bus
+    .filter(b => b.isActive)
+    .flatMap(b =>
+      (b.code ?? b.name).toUpperCase() === 'B2B' && serviceLines.length
+        ? serviceLines.map(sl => ({
+            key: `${b.id}:${sl.id}`,
+            buId: b.id,
+            slId: sl.id as string | null,
+            name: `${b.name} · ${sl.name}`,
+          }))
+        : [{ key: b.id, buId: b.id, slId: null as string | null, name: b.name }]
+    );
 
   const mine = useQuery({
     queryKey: ['weekly-review', 'mine', period],
@@ -93,37 +143,50 @@ function WeeklyReviewPage() {
         )}
       </div>
 
-      {/* week navigator */}
-      <div className="flex items-center gap-2">
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label="Previous week"
-          onClick={() => setPeriod(p => shift(p, -1))}
-        >
-          <ChevronLeft />
-        </Button>
-        <span className="min-w-36 text-center text-sm font-semibold">
-          Week {period.week}, {period.year}
-          {isThisWeek && <span className="ml-1 text-xs font-normal text-primary">(this week)</span>}
-        </span>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label="Next week"
-          disabled={period.year > now.year || (period.year === now.year && period.week >= now.week)}
-          onClick={() => setPeriod(p => shift(p, 1))}
-        >
-          <ChevronRight />
-        </Button>
-        {!isThisWeek && (
+      {/* period navigator — month + year + week-of-month, matching CASPA's "Dec 2026 | W3" */}
+      <div className="flex flex-wrap items-center gap-2">
+        <Combobox
+          value={String(period.month)}
+          onChange={v => setPeriod({ ...period, month: Number(v) || period.month })}
+          options={MONTHS.map((m, i) => ({ value: String(i + 1), label: m }))}
+          className="w-28"
+        />
+        <Combobox
+          value={String(period.year)}
+          onChange={v => setPeriod({ ...period, year: Number(v) || period.year })}
+          options={years.map(y => ({ value: String(y), label: String(y) }))}
+          className="w-24"
+        />
+        <div className="flex items-center gap-1">
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label="Previous week"
+            onClick={() => setPeriod(shiftWeek(period, -1))}
+          >
+            <ChevronLeft />
+          </Button>
+          <span className="min-w-12 text-center text-sm font-semibold">W{period.week}</span>
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label="Next week"
+            disabled={period.week >= 6}
+            onClick={() => setPeriod(shiftWeek(period, 1))}
+          >
+            <ChevronRight />
+          </Button>
+        </div>
+        {isThisWeek ? (
+          <span className="text-xs text-primary">(this week)</span>
+        ) : (
           <Button size="xs" variant="outline" onClick={() => setPeriod(now)}>
             This week
           </Button>
         )}
         {readOnly && view === 'mine' && (
           <Pill tone="neutral">
-            <Lock className="size-3" /> Closed week — read only
+            <Lock className="size-3" /> Closed — read only
           </Pill>
         )}
       </div>
@@ -132,21 +195,39 @@ function WeeklyReviewPage() {
         mine.isLoading ? (
           <p className="py-10 text-center text-sm text-muted-foreground">Loading…</p>
         ) : (
-          <div className="grid gap-3 lg:grid-cols-2">
-            {bus
-              .filter(b => b.isActive)
-              .map(b => (
+          <div className="space-y-3">
+            <div className="grid gap-3 lg:grid-cols-2">
+              {streams.map(st => (
                 <WeekForm
-                  key={b.id}
-                  businessUnitId={b.id}
-                  businessUnitName={b.name}
+                  key={st.key}
+                  businessUnitId={st.buId}
+                  businessUnitName={st.name}
+                  serviceLineId={st.slId}
                   year={period.year}
+                  month={period.month}
                   week={period.week}
                   readOnly={readOnly}
-                  existing={mine.data?.reviews.find(r => r.businessUnit.id === b.id)}
+                  existing={mine.data?.reviews.find(
+                    r => r.businessUnit.id === st.buId && (r.serviceLineId ?? null) === st.slId
+                  )}
+                  serviceLines={serviceLines}
                   onSaved={() => void mine.refetch()}
                 />
               ))}
+            </div>
+            <ConsolidationPanel
+              key={`${period.year}-${period.month}-${period.week}`}
+              year={period.year}
+              month={period.month}
+              week={period.week}
+              readOnly={readOnly}
+              existing={
+                (mine.data?.reviews.find(r => r.closingNotes)?.closingNotes as
+                  | Consolidation
+                  | undefined) ?? null
+              }
+              onSaved={() => void mine.refetch()}
+            />
           </div>
         )
       ) : team.isLoading ? (
@@ -189,9 +270,9 @@ function WeeklyReviewPage() {
             </div>
           )}
 
-          <div className="crm-box overflow-x-auto">
+          <div className="crm-box crm-scroll">
             <table className="crm-sheet">
-              <thead>
+              <thead className="sticky top-0 z-10">
                 <tr>
                   <th scope="col">Person</th>
                   <th scope="col">BU</th>
@@ -221,7 +302,10 @@ function WeeklyReviewPage() {
                         <UserAvatar person={r.user} size="xs" /> {fullName(r.user)}
                       </span>
                     </td>
-                    <td>{r.businessUnit.code ?? r.businessUnit.name}</td>
+                    <td>
+                      {r.businessUnit.code ?? r.businessUnit.name}
+                      {r.serviceLine && ` · ${r.serviceLine.name}`}
+                    </td>
                     <td className="text-right tabular">{r.virtualMeetings + r.inpersonMeetings}</td>
                     <td className="text-right tabular">{r.emailsPlanned}</td>
                     <td className="text-right tabular">{r.dataGrabbing}</td>

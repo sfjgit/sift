@@ -21,10 +21,14 @@ export interface WeeklyReview {
   id: string;
   userId: string;
   year: number;
+  month: number;
   week: number;
   status: 'DRAFT' | 'SUBMITTED';
   updatedAt: string;
   businessUnit: NamedRef & { code: string | null };
+  /** B2B is reviewed per service line (CSR / KaaS / TaaS); B2I / B2G have none */
+  serviceLineId: string | null;
+  serviceLine: (NamedRef & { code: string | null }) | null;
   user: Person;
   // this week
   virtualMeetings: number;
@@ -44,13 +48,55 @@ export interface WeeklyReview {
   nextProposalSubmitRs: string;
   nextProposalCloseNo: number;
   nextProposalCloseRs: string;
-  serviceLineData: Record<string, unknown> | null;
+  serviceLineData: ServiceLineData | null;
   remarks: string | null;
   closingNotes: Record<string, unknown> | null;
 }
 
+/**
+ * The week's narrative consolidation — CASPA's "Overall Sales Discipline" (section A) and
+ * "Closing Questions" (section H). Stored once per week in `closingNotes`. All fields optional
+ * strings so a partially-filled form round-trips cleanly.
+ */
+export interface Consolidation {
+  // ── Sales discipline ──
+  /** Q1 outreach volume, last 5 days */
+  emailsSent?: string;
+  callsMade?: string;
+  linkedinConnects?: string;
+  meetingsFixed?: string;
+  /** Q2 conversion ratios (%) */
+  outreachToResponse?: string;
+  responseToMeeting?: string;
+  meetingToProposal?: string;
+  /** Q3 */
+  serviceLineAnalysis?: string;
+  /** Q4 pipeline value vs last Friday */
+  pipelineAbsoluteRs?: string;
+  pipelineGrowthPct?: string;
+  /** Q5 */
+  topDeals?: string;
+  // ── Closing questions ──
+  marketLearning?: string;
+  ceoIntervention?: string;
+  dealBlockers?: string;
+  introductionsDeployment?: string;
+  /** commitment for next 5 working days */
+  commitOutreach?: string;
+  commitMeetings?: string;
+  commitPipelineRs?: string;
+}
+
+export interface ConsolidationInput {
+  year: number;
+  month: number;
+  week: number;
+  closingNotes: Consolidation | null;
+}
+
 export interface MyWeek {
   year: number;
+  month: number;
   week: number;
   readOnly: boolean;
   reviews: WeeklyReview[];
@@ -58,6 +104,7 @@ export interface MyWeek {
 
 export interface TeamWeek {
   year: number;
+  month: number;
   week: number;
   reviews: WeeklyReview[];
   total: {
@@ -74,10 +121,28 @@ export interface TeamWeek {
   missing: Person[];
 }
 
+/** one service line's share of a BU's week — the eight metrics, as entered (strings tolerated) */
+export interface ServiceLineSplitRow {
+  virtualMeetings?: number;
+  inpersonMeetings?: number;
+  emailsPlanned?: number;
+  dataGrabbing?: number;
+  proposalSubmittedNo?: number;
+  proposalSubmittedRs?: number;
+  proposalClosedNo?: number;
+  proposalClosedRs?: number;
+}
+
+/** serviceLineData = { "<serviceLineId>": { …the eight metrics } } */
+export type ServiceLineData = Record<string, ServiceLineSplitRow>;
+
 export interface WeeklyReviewInput {
   businessUnitId: string;
+  serviceLineId?: string | null;
   year: number;
+  month: number;
   week: number;
+  serviceLineData?: ServiceLineData | null;
   virtualMeetings: number;
   inpersonMeetings: number;
   emailsPlanned: number;
@@ -96,4 +161,11 @@ export interface WeeklyReviewInput {
   nextProposalCloseRs: number;
   remarks?: string | null;
   status?: 'DRAFT' | 'SUBMITTED';
+}
+
+/** a (year, month) that has review data, with how many rows — for the period picker */
+export interface WeeklyPeriod {
+  year: number;
+  month: number;
+  count: number;
 }

@@ -15,6 +15,7 @@ import { PageTitle } from '@/components/common/PageHeader';
 import { StatCard } from '@/components/common/StatCard';
 import { ErrorState, Spinner } from '@/components/common/states';
 import { RequirePermission } from '@/features/auth/RequirePermission';
+import { ApprovalPanel } from '@/features/campaigns/ApprovalPanel';
 import { useCampaign } from '@/features/campaigns/queries';
 import { fmtDateTime, fmtNumber, fullName } from '@/lib/format';
 import type { CampaignStatus, RecipientStatus } from '@/types/campaigns';
@@ -38,6 +39,48 @@ const FUNNEL: { key: RecipientStatus; label: string; accent?: 'success' | 'warni
     { key: 'REPLIED', label: 'Replied', accent: 'success' },
     { key: 'BOUNCED', label: 'Bounced', accent: 'danger' },
   ];
+
+/**
+ * The saved filter an n8n run resolves, read as words instead of JSON. A salesperson opening a
+ * campaign should see "Maharashtra · has email · CIO" — not a developer's object literal. Keys
+ * are de-camel-cased; ids we cannot name are shown as a count rather than a raw uuid.
+ */
+function AudienceSummary({ audience }: { audience: Record<string, unknown> }) {
+  const entries = Object.entries(audience).filter(
+    ([, v]) => v !== null && v !== undefined && v !== '' && !(Array.isArray(v) && v.length === 0)
+  );
+  if (!entries.length)
+    return <p className="mt-2 text-[13px] text-muted-foreground">Everyone in scope.</p>;
+
+  const label = (k: string) =>
+    k
+      .replace(/Id(s)?$/, '')
+      .replace(/([A-Z])/g, ' $1')
+      .replace(/^./, s => s.toUpperCase())
+      .trim();
+  const value = (v: unknown): string => {
+    if (Array.isArray(v)) {
+      const looksLikeId = v.every(x => typeof x === 'string' && /^[0-9a-f-]{20,}$/i.test(x));
+      return looksLikeId ? `${v.length} selected` : v.join(', ');
+    }
+    if (typeof v === 'boolean') return v ? 'yes' : 'no';
+    return String(v);
+  };
+
+  return (
+    <dl className="mt-2 flex flex-wrap gap-1.5">
+      {entries.map(([k, v]) => (
+        <span
+          key={k}
+          className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2 py-0.5 text-xs"
+        >
+          <dt className="text-muted-foreground">{label(k)}:</dt>
+          <dd className="font-medium">{value(v)}</dd>
+        </span>
+      ))}
+    </dl>
+  );
+}
 
 function CampaignDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -86,6 +129,7 @@ function CampaignDetailPage() {
         {c.scheduledAt ? ` · scheduled ${fmtDateTime(c.scheduledAt)}` : ''}
         {c.dispatchedAt ? ` · sent ${fmtDateTime(c.dispatchedAt)}` : ''}
       </p>
+      <ApprovalPanel campaignId={c.id} channel={c.channel} creatorId={c.createdBy.id} />
 
       {/* the results — every number from the provider's webhooks */}
       <div className="grid gap-2 sm:grid-cols-3 xl:grid-cols-6">
@@ -135,9 +179,7 @@ function CampaignDetailPage() {
               ? `${fmtNumber(total)} SPOCs were pulled when it ran.`
               : 'Resolved from a saved filter when n8n pulls it — approved, contactable SPOCs only.'}
           </p>
-          <pre className="mt-2 overflow-x-auto rounded bg-surface p-2 text-[12px] text-muted-foreground">
-            {JSON.stringify(c.audience, null, 2)}
-          </pre>
+          <AudienceSummary audience={c.audience} />
         </div>
       </div>
     </div>

@@ -39,6 +39,8 @@ import {
   Plus,
   Star,
   Users,
+  Send,
+  History,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -56,9 +58,12 @@ import { DocumentsPanel } from '@/features/clients/detail/DocumentsPanel';
 import { LocationsTab } from '@/features/clients/detail/LocationsTab';
 import { MeetingsList } from '@/features/clients/detail/MeetingsList';
 import { SectionComments } from '@/features/clients/detail/SectionComments';
+import { ClientCampaigns } from '@/features/clients/detail/ClientCampaigns';
+import { ClientHistory } from '@/features/journey/Journey';
 import { OutreachList } from '@/features/clients/detail/OutreachList';
 import { PipelinePanel } from '@/features/pipeline/PipelinePanel';
 import { CsrSkilling } from '@/features/clients/detail/CsrSkilling';
+import { ClientProgrammesPanel } from '@/features/programmes/Programmes';
 import { MarketingAssets, SalesAssets } from '@/features/clients/detail/AssetsSections';
 import { spocColumns, spocFilters } from '@/features/spocs/columns';
 import { tourTarget } from '@/features/tour/tour.constants';
@@ -86,6 +91,8 @@ const SECTION_IDS = [
   'meetings',
   'sales_assets',
   'marketing_assets',
+  'campaigns',
+  'history',
   'outreach',
   'pipeline',
 ] as const;
@@ -378,6 +385,18 @@ function ClientPage() {
               hint: 'Email, LinkedIn and WhatsApp templates per SPOC',
             },
             {
+              id: 'campaigns',
+              label: 'Campaigns & WhatsApp',
+              icon: Send,
+              hint: 'Every email and WhatsApp campaign that reached this client’s SPOCs',
+            },
+            {
+              id: 'history',
+              label: 'Client & SPOC history',
+              icon: History,
+              hint: 'One timeline: mails, replies, WhatsApp, calls, meetings, proposals, deals — every SPOC',
+            },
+            {
               id: 'outreach',
               label: 'Outreach',
               icon: Mail,
@@ -483,6 +502,11 @@ function ClientPage() {
     skilling: (
       <>
         <CsrSkilling client={client} />
+        {/* CASPA "Programs" pop-up: Skilling Programs + Placement Execution as CASPA keeps them */}
+        <section className="space-y-2">
+          <h3 className="text-sm font-semibold">Programmes on record (CASPA)</h3>
+          <ClientProgrammesPanel clientId={client.id} />
+        </section>
         <SectionComments client={client} section="skilling" />
       </>
     ),
@@ -523,6 +547,8 @@ function ClientPage() {
         <SectionComments client={client} section="marketing_assets" />
       </>
     ),
+    campaigns: <ClientCampaigns clientId={client.id} />,
+    history: <ClientHistory clientId={client.id} />,
     outreach: (
       <>
         <OutreachList clientId={client.id} />

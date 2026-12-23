@@ -6,6 +6,8 @@
 // can't open; `anyPerm` shows it when any one of the keys is granted.
 
 import {
+  Activity,
+  CheckCheck,
   Ticket,
   ArchiveRestore,
   ArrowRightLeft,
@@ -36,6 +38,7 @@ import {
   ShieldAlert,
   Sparkles,
   Star,
+  Target,
   WandSparkles,
   ReceiptIndianRupee,
   ShieldCheck,
@@ -43,6 +46,10 @@ import {
   Workflow,
   Settings2,
   type LucideIcon,
+  PhoneCall,
+  Crosshair,
+  MessagesSquare,
+  MessageCircle,
 } from 'lucide-react';
 import type { PermissionKey } from './permissions';
 
@@ -98,6 +105,48 @@ export const NAV_SECTIONS: NavSection[] = [
         href: '/workspace',
         icon: LayoutDashboard,
         keywords: ['today', 'my work', 'my board', 'tasks', 'boards'],
+      },
+      {
+        label: 'Call priority',
+        href: '/call-priority',
+        icon: PhoneCall,
+        perm: 'spocs.read',
+        keywords: ['calls', 'call list', 'call today', 'yesterday campaign', 'follow up'],
+      },
+      {
+        label: 'Leads',
+        href: '/leads',
+        icon: Crosshair,
+        perm: 'spocs.read',
+        keywords: ['pre mql', 'mql', 'sql', 'replies', 'funnel', 'leads'],
+      },
+      {
+        label: 'SPOC sales review',
+        href: '/sales-review',
+        icon: BarChart3,
+        perm: 'spocs.read',
+        keywords: ['sales report', 'sales status', 'sales person', 'pivot', 'meetings', 'proposals', 'taas'],
+      },
+      {
+        label: 'SPOC activity',
+        href: '/spoc-activity',
+        icon: Activity,
+        perm: 'spocs.read',
+        keywords: ['activity', 'calls', 'call status', 'comments', 'tasks', 'call back', 'change history'],
+      },
+      {
+        label: 'Replies',
+        href: '/replies',
+        icon: MessagesSquare,
+        perm: 'spocs.read',
+        keywords: ['inbox', 'whatsapp replies', 'email replies', 'answer', 'reply'],
+      },
+      {
+        label: 'My WhatsApp',
+        href: '/whatsapp',
+        icon: MessageCircle,
+        perm: 'spocs.read',
+        keywords: ['whatsapp', 'my scheduled', 'queued', 'sent whatsapp', 'wa'],
       },
     ],
   },
@@ -190,6 +239,13 @@ export const NAV_SECTIONS: NavSection[] = [
         keywords: ['campaign', 'mql', 'sql', 'whatsapp', 'fresh', 'follow up', 'blast', 'send'],
       },
       {
+        label: 'Campaign approvals',
+        href: '/campaign-approvals',
+        icon: CheckCheck,
+        perm: 'spocs.read',
+        keywords: ['approve', 'approval', 'reject', 'restore', 'level', 'waiting for me', 'campaign approval'],
+      },
+      {
         label: 'Weekly review',
         href: '/weekly-review',
         icon: ClipboardCheck,
@@ -202,6 +258,23 @@ export const NAV_SECTIONS: NavSection[] = [
           'targets',
           'proposals',
           'discipline',
+        ],
+      },
+      {
+        label: 'Delivery tracking',
+        href: '/delivery-tracking',
+        icon: Target,
+        perm: 'clients.read',
+        keywords: [
+          'delivery',
+          'recruitment',
+          'tracking',
+          'planned',
+          'achieved',
+          'sourcing',
+          'closures',
+          'nda',
+          'candidates',
         ],
       },
       {

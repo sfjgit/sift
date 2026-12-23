@@ -34,11 +34,14 @@ import type {
   AssignmentSpocRow,
   Coverage,
   CoverageBar,
+  CoverageTrends,
   CoverageField,
   CoverageGroupBy,
   CoverageReportRow,
+  SpocSummary,
   KeyAccountClient,
   KeyAccountSpoc,
+  KeyAccountAnalytics,
   KeyAccountStats,
   MeetingFile,
   MeetingFileKind,
@@ -98,7 +101,20 @@ import type {
   StepRun,
   StepRunDetail,
 } from '@/types/crm';
-import type { MyWeek, TeamWeek, WeeklyReview, WeeklyReviewInput } from '@/types/weeklyReview';
+import type {
+  ConsolidationInput,
+  MyWeek,
+  TeamWeek,
+  WeeklyPeriod,
+  WeeklyReview,
+  WeeklyReviewInput,
+} from '@/types/weeklyReview';
+import type {
+  DeliveryInput,
+  DeliveryReport,
+  DeliveryRecord,
+  DeliveryReportParams,
+} from '@/types/deliveryTracking';
 import type { SpocReleaseRequest } from '@/types/spocRelease';
 import type {
   CampaignDetail,
@@ -107,7 +123,7 @@ import type {
   SpocMessage,
   CampaignTemplate,
 } from '@/types/campaigns';
-import type { LeadStage } from '@/types/crm';
+import type { FilterOption, LeadStage, SpocFilterOptions, SpocIdListInfo } from '@/types/crm';
 import type {
   AppNotification,
   AuthLog,
@@ -178,6 +194,26 @@ export const clientsApi = {
     ),
   setAssignments: (id: string, userIds: string[], note?: string) =>
     api.put<{ added: number; removed: number }>(`/clients/${id}/assignments`, { userIds, note }),
+  /** CASPA client_programs: Skilling Programs + Placement Execution of one client */
+  programmes: (id: string) =>
+    api.get<import('@/types/programmes').ClientProgrammes>(`/clients/${id}/programmes`),
+  /** CASPA program_clients: CSR-list clients with / without a programme */
+  programmeClients: (params: { key: string; state: string; q?: string }) =>
+    api.get<import('@/types/programmes').ProgrammeClients>('/clients/programmes', params),
+  exportProgrammeClients: async (params: { key: string; state: string; q?: string }) => {
+    const res = await blobRequest(() =>
+      http.get('/clients/programmes', {
+        params: { ...params, export: '1' },
+        responseType: 'blob',
+        timeout: 300_000,
+      })
+    );
+    saveBlob(
+      res.data as Blob,
+      `${params.key}-programmes.csv`,
+      res.headers['content-disposition'] as string | undefined
+    );
+  },
   bulkAssign: (
     clientIds: string[],
     userIds: string[],
@@ -290,6 +326,14 @@ export const spocsApi = {
   bulkAssign: (spocIds: string[], assignToId: string, reason?: string) =>
     api.patch<BulkResult>('/spocs/bulk-assign', { spocIds, assignToId, reason }),
   toggleKeyAccount: (id: string) => api.post<Spoc>(`/spocs/${id}/key-account`),
+  /** what goes IN the filter dropdowns — the values the data actually holds */
+  filterOptions: () => api.get<SpocFilterOptions>('/spocs/filter-options'),
+  /** one dropdown's values under every OTHER filter set (CASPA's faceted filter_options) */
+  facet: (params: object) => api.get<FilterOption[]>('/spocs/facet', params),
+  /** CASPA's "Client / SPOC IDs" upload filter: save a list, then send ?idset=<id> */
+  createIdList: (body: { name: string; clients: string[]; spocs: string[] }) =>
+    api.post<SpocIdListInfo & { skipped: number }>('/spocs/id-lists', body),
+  idListInfo: (id: string) => api.get<SpocIdListInfo>(`/spocs/id-lists/${id}`),
   /** mark one SPOC's lead stage (MQL / SQL) and/or the call-today flag */
   setLead: (id: string, body: { stage?: LeadStage; callPriority?: boolean }) =>
     api.patch<void>(`/spocs/${id}/lead`, body),
@@ -297,6 +341,73 @@ export const spocsApi = {
     api.post<{ changed: number }>('/spocs/lead/bulk', { spocIds, ...body }),
   /** every campaign message sent to this SPOC, with its provider events */
   messages: (id: string) => api.get<SpocMessage[]>(`/spocs/${id}/messages`),
+  /** CASPA "📥 Export CSV": the whole filtered roster (or ?ids= for the ticked rows), as a download */
+  exportCsv: async (params: Record<string, string | number | boolean | undefined>) => {
+    const res = await blobRequest(() =>
+      http.get('/spocs/export', { params, responseType: 'blob', timeout: 300_000 })
+    );
+    saveBlob(
+      res.data as Blob,
+      'spocs.csv',
+      res.headers['content-disposition'] as string | undefined
+    );
+  },
+  /** "📥 Export selected": the ticked rows only */
+  exportSelected: async (ids: string[]) => {
+    const res = await blobRequest(() =>
+      http.post('/spocs/export', { ids }, { responseType: 'blob', timeout: 300_000 })
+    );
+    saveBlob(
+      res.data as Blob,
+      'spocs-selected.csv',
+      res.headers['content-disposition'] as string | undefined
+    );
+  },
+  /** CASPA breakdown cards: SPOCs · Clients · Camp C · Camp S · WA by category / state / CSR category */
+  breakdown: (
+    by: 'category' | 'state' | 'csrCategory',
+    params: Record<string, string | number | boolean | undefined>
+  ) =>
+    api.get<import('@/types/clientSummary').BreakdownRow[]>('/spocs/breakdown', { ...params, by }),
+  /** CASPA "Summary": the filtered SPOC slice grouped by client */
+  clientSummary: (params: Record<string, string | number | boolean | undefined>) =>
+    api.get<import('@/types/clientSummary').ClientSummary>('/spocs/client-summary', params),
+  /** CASPA csrListOverlay: clients behind these SPOCs with their CSR Spent (picked FY, else latest) */
+  csrSpent: (params: Record<string, string | number | boolean | undefined>) =>
+    api.get<import('@/types/programmes').CsrSpentList>('/spocs/csr-spent', params),
+  /** CASPA 📣 Campaign detail (salespeople too, for campaigns that reached their SPOCs) */
+  campaignDetail: (campaignId: string) =>
+    api.get<import('@/types/campaignDetail').CampaignDetail>(`/campaigns/${campaignId}/detail`),
+  /** CASPA SPOC activity pop-up: Comments · Tasks · Sales Status · Emails */
+  activity: (id: string) =>
+    api.get<import('@/types/spocActivity').SpocActivity>(`/spocs/${id}/activity`),
+  /** CASPA 🧭 Assigned Report + the SPOCs behind a number */
+  assignedReport: (params: Record<string, string | number | boolean | undefined>) =>
+    api.get<import('@/types/assignedReport').AssignedReport>('/spocs/assigned-report', params),
+  assignedReportSpocs: (
+    params: Record<string, string | number | boolean | undefined>,
+    clientIds: string[],
+    kind: import('@/types/assignedReport').AssignedKind
+  ) =>
+    http
+      .post<{
+        data: { rows: import('@/types/assignedReport').AssignedSpoc[]; truncated: boolean };
+      }>('/spocs/assigned-report/spocs', { clientIds, kind }, { params })
+      .then(r => r.data.data),
+  /** CASPA "📥 Export Summary" */
+  exportClientSummary: async (params: Record<string, string | number | boolean | undefined>) => {
+    const res = await blobRequest(() =>
+      http.get('/spocs/client-summary/export', { params, responseType: 'blob', timeout: 300_000 })
+    );
+    saveBlob(
+      res.data as Blob,
+      'client-summary.csv',
+      res.headers['content-disposition'] as string | undefined
+    );
+  },
+  /** every email + WhatsApp campaign that reached this client's SPOCs */
+  clientCampaigns: (clientId: string) =>
+    api.get<import('@/types/campaigns').ClientCampaigns>(`/clients/${clientId}/campaigns`),
   /** counts for the Stats panel — same filters as the list */
   stats: (params?: ListParams) => api.get<SpocStats>('/spocs/stats', params),
   /** set any of these fields on many SPOCs; projects add / remove / replace */
@@ -462,11 +573,110 @@ export const spocReleaseApi = {
 // ── weekly plan & review ─────────────────────────────────────────────────────
 
 export const weeklyReviewApi = {
-  mine: (params?: { year?: number; week?: number; userId?: string }) =>
+  mine: (params?: { year?: number; month?: number; week?: number; userId?: string }) =>
     api.get<MyWeek>('/weekly-review', params),
+  periods: (params?: { userId?: string }) =>
+    api.get<WeeklyPeriod[]>('/weekly-review/periods', params),
   save: (body: WeeklyReviewInput) => api.put<WeeklyReview>('/weekly-review', body),
-  team: (params?: { year?: number; week?: number }) =>
+  saveConsolidation: (body: ConsolidationInput) =>
+    api.put<{ count: number }>('/weekly-review/consolidation', body),
+  team: (params?: { year?: number; month?: number; week?: number }) =>
     api.get<TeamWeek>('/weekly-review/team', params),
+};
+
+// ── delivery / recruitment tracking ─────────────────────────────────────────
+/** CASPA "Client & SPOC history" and the lead journey: one timeline of everything */
+export const journeyApi = {
+  client: (clientId: string, spocId?: string | null) =>
+    api.get<import('@/types/journey').ClientHistory>(
+      `/clients/${clientId}/history`,
+      spocId ? { spocId } : undefined
+    ),
+  spoc: (spocId: string) =>
+    api.get<import('@/types/journey').SpocJourney>(`/spocs/${spocId}/journey`),
+};
+
+/** CASPA's WhatsApp icon: approved messages, send (queues for n8n), My Scheduled */
+export const whatsappApi = {
+  messages: () => api.get<import('@/types/whatsapp').WaMessage[]>('/whatsapp/messages'),
+  send: (spocIds: string[], programmeId: string) =>
+    api.post<import('@/types/whatsapp').WaSendResult>('/whatsapp/send', { spocIds, programmeId }),
+  queue: (params?: { days?: number; userId?: string }) =>
+    api.get<import('@/types/whatsapp').WaQueueSend[]>('/whatsapp/queue', params),
+};
+
+/** CASPA WhatsApp Pre-Campaigns (?api=wa_camp_approval): scheduled WhatsApp campaigns + 2-level approval */
+export const waCampaignsApi = {
+  info: () => api.get<import('@/types/whatsapp').WaCampInfo>('/wa-campaigns/info'),
+  usage: () => api.get<Record<string, { n: number; last: string | null }>>('/wa-campaigns/usage'),
+  create: (body: { spocIds: string[]; programmeId: string; scheduledAt: string }) =>
+    api.post<import('@/types/whatsapp').WaCampCreated>('/wa-campaigns', body),
+  count: () => api.get<{ mine: number }>('/wa-campaigns/count'),
+  list: (params: { view: 'mine' | 'created' | 'all'; status: string }) =>
+    api.get<import('@/types/whatsapp').WaApproval[]>('/wa-campaigns', params),
+  approve: (id: string, body: { spocIds?: string[]; note: string }) =>
+    api.post<import('@/types/whatsapp').WaDecision>(`/wa-campaigns/${id}/approve`, body),
+  reject: (id: string, note: string) =>
+    api.post<import('@/types/whatsapp').WaDecision>(`/wa-campaigns/${id}/reject`, { note }),
+  /** G9 — WhatsApp campaigns made from e-mail campaigns */
+  waem: () => api.get<import('@/types/whatsapp').Waem>('/wa-campaigns/waem'),
+  /** G10 — the personal Bot Room */
+  botroom: () => api.get<import('@/types/whatsapp').WaBotRoom>('/wa-campaigns/botroom'),
+  /** G12 — the WhatsApp rules: mine (what is off for me), all (admins), save */
+  rulesMine: () => api.get<import('@/types/whatsapp').WaRulesMine>('/wa-campaigns/rules/mine'),
+  rules: () => api.get<import('@/types/whatsapp').WaRulesAll>('/wa-campaigns/rules'),
+  saveRules: (rules: import('@/types/whatsapp').WaRules) =>
+    api.put<{ rules: import('@/types/whatsapp').WaRules }>('/wa-campaigns/rules', rules),
+};
+
+export const deliveryTrackingApi = {
+  report: (params?: DeliveryReportParams) => api.get<DeliveryReport>('/delivery-tracking', params),
+  save: (body: DeliveryInput) => api.put<DeliveryRecord>('/delivery-tracking', body),
+  remove: (id: string) => api.delete<void>(`/delivery-tracking/${id}`),
+};
+
+export const callPriorityApi = {
+  /** CASPA 📞 Call Priority: SPOCs mailed on the previous working day (or ?day=) */
+  list: (params?: { day?: string; userId?: string }) =>
+    api.get<import('@/types/callPriority').CallPriority>('/call-priority', params),
+  /** after the call: status, remarks, follow-up, SPOC sales status */
+  log: (spocId: string, body: import('@/types/callPriority').LogCallInput) =>
+    api.post<import('@/types/callPriority').CallEvent>(`/spocs/${spocId}/calls`, body),
+  history: (spocId: string) =>
+    api.get<import('@/types/callPriority').CallEvent[]>(`/spocs/${spocId}/calls`),
+  /** 🎯 Pre MQL / MQL / SQL — derived from replies, meetings, deals */
+  leads: (params?: { from?: string; to?: string; userId?: string }) =>
+    api.get<import('@/types/callPriority').LeadsBoard>('/leads', params),
+  /** CASPA "📞 Added" + "＋ Add Pre MQL" */
+  manual: () => api.get<import('@/types/callPriority').PreMqlEntry[]>('/leads/manual'),
+  lookup: (email: string) =>
+    api.get<import('@/types/callPriority').PreMqlLookup[]>('/leads/manual/lookup', { email }),
+  addManual: (body: import('@/types/callPriority').PreMqlBody) =>
+    api.post<{ id: string; assigned: boolean }>('/leads/manual', body),
+  editManual: (id: string, body: import('@/types/callPriority').PreMqlBody) =>
+    api.put<{ id: string; assigned: boolean }>(`/leads/manual/${id}`, body),
+  deleteManual: (id: string) => api.delete<{ id: string }>(`/leads/manual/${id}`),
+};
+
+export const repliesApi = {
+  /** CASPA "🔔 N things waiting for you": my answerable replies, calls not made, overdue tasks */
+  waiting: () =>
+    api.get<{ replies: number; calls: number; overdueTasks: number }>('/replies/waiting'),
+  /** 💬 replies to our campaigns (CASPA's WhatsApp replies inbox, plus email) */
+  list: (params?: {
+    status?: import('@/types/replies').ReplyFilter;
+    channel?: 'EMAIL' | 'WHATSAPP';
+    days?: number;
+    userId?: string;
+  }) => api.get<import('@/types/replies').RepliesInbox>('/replies', params),
+  saveDraft: (eventId: string, text: string) =>
+    api.put<void>(`/replies/${eventId}/draft`, { text }),
+  aiDraft: (eventId: string) => api.post<{ draft: string }>(`/replies/${eventId}/ai-draft`),
+  /** queues the answer — n8n sends it */
+  send: (eventId: string, text: string) =>
+    api.post<{ status: string }>(`/replies/${eventId}/send`, { text }),
+  mark: (eventId: string, act: 'answered' | 'no_reply' | 'reopen') =>
+    api.post<{ status: string }>(`/replies/${eventId}/mark`, { act }),
 };
 
 // ── campaigns ────────────────────────────────────────────────────────────────
@@ -495,10 +705,14 @@ export const campaignsApi = {
 
 export const coverageApi = {
   summary: (params?: ListParams) => api.get<Coverage>('/dashboard/coverage', params),
+  trends: (params?: ListParams) => api.get<CoverageTrends>('/dashboard/coverage/trends', params),
   by: (field: CoverageField, params?: ListParams) =>
     api.get<CoverageBar[]>('/dashboard/coverage/by', { ...params, field }),
   report: (groupBy: CoverageGroupBy, params?: ListParams) =>
     api.get<CoverageReportRow[]>('/dashboard/coverage/report', { ...params, groupBy }),
+  // SL1 — CASPA's 🎯 SPOC Summary
+  spocSummary: (groupBy: 'designation' | 'role', params?: ListParams) =>
+    api.get<SpocSummary>('/dashboard/coverage/spoc-summary', { ...params, groupBy }),
 };
 
 // ── meetings ─────────────────────────────────────────────────────────────────
@@ -560,6 +774,8 @@ export const keyAccountsApi = {
   spocs: (params?: ListParams) =>
     api.get<KeyAccountSpoc[]>('/key-accounts', { ...params, of: 'spocs' }),
   stats: (params?: ListParams) => api.get<KeyAccountStats>('/key-accounts/stats', params),
+  analytics: (params?: ListParams) =>
+    api.get<KeyAccountAnalytics>('/key-accounts/analytics', params),
 };
 
 /** the logged-in user's own things */
@@ -1141,4 +1357,130 @@ export const supportApi = {
     api.post(`/tickets/${id}/request-repro`, { message }),
   diagnose: (id: string) =>
     api.post<import('@/types/support').Diagnosis>(`/tickets/${id}/diagnose`),
+};
+
+/** CASPA 📋 SPOC Activity dashboard (spoc_activity_dashboard.php) */
+export const spocActivityApi = {
+  get: (params: Record<string, unknown>) =>
+    api.get<import('@/types/spocActivityDashboard').SpocActivityDashboard>(
+      '/spoc-activity',
+      params
+    ),
+  clients: (params: Record<string, unknown>) =>
+    api.get<{ items: import('@/types/spocActivityDashboard').SadClient[]; capped: boolean }>(
+      '/spoc-activity/clients',
+      params
+    ),
+  exportCsv: async (params: Record<string, unknown>) => {
+    const res = await blobRequest(() =>
+      http.get('/spoc-activity/export', { params, responseType: 'blob', timeout: 300_000 })
+    );
+    saveBlob(
+      res.data as Blob,
+      'spoc_activity.csv',
+      res.headers['content-disposition'] as string | undefined
+    );
+  },
+};
+
+// CASPA 📈 SPOC Sales Review (csr_sales_report_taas.php)
+export const salesReviewApi = {
+  get: (params: Record<string, unknown>) =>
+    api.get<import('@/types/salesReview').SalesReview>('/sales-review', params),
+  drill: (params: Record<string, unknown>) =>
+    api.get<import('@/types/salesReview').SalesReviewDrill>('/sales-review/drill', params),
+};
+
+// CASPA ✅ Campaign Approvals (?api=camp_approval)
+type ApprovalDecision = {
+  spocIds?: string[];
+  note?: string;
+  rejectNote?: string;
+  restoreIds?: string[];
+  restoreNote?: string;
+};
+/** E1 hub channel views (CASPA chan_list / li_list): the filtered SPOCs by channel, and by LinkedIn */
+export const campaignChannelsApi = {
+  channels: (params: Record<string, unknown>) =>
+    api.get<import('@/types/campaignAssign').ChannelList>('/spocs/channels', params),
+  linkedin: (params: Record<string, unknown>) =>
+    api.get<import('@/types/campaignAssign').LinkedinList>('/spocs/linkedin', params),
+};
+
+/** E4 Create & Assign Campaign: meta, per-SPOC checks, create; and the holiday list */
+export const campaignAssignApi = {
+  meta: (params: { category: string; date?: string; templateType?: string }) =>
+    api.get<import('@/types/campaignAssign').AssignMeta>('/campaign-assign/meta', params),
+  template: (id: string) =>
+    api.get<{
+      id: string;
+      name: string;
+      messages: { stage: string; subject: string | null; body: string }[];
+    }>(`/campaign-assign/template/${id}`),
+  check: (body: {
+    spocIds: string[];
+    date: string;
+    category: string;
+    resend?: boolean;
+    mode?: string;
+  }) => api.post<import('@/types/campaignAssign').AssignCheck>('/campaign-assign/check', body),
+  create: (body: import('@/types/campaignAssign').AssignBody) =>
+    api.post<import('@/types/campaignAssign').AssignResult>('/campaign-assign', body),
+  holidays: () =>
+    api.get<{ id: string; date: string; name: string | null }[]>('/campaign-assign/holidays'),
+  /** S4.2 — a Word / PDF file with the whole campaign → the six stages (CASPA parse_campaign_attachment) */
+  parseFile: (file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return api.upload<import('@/types/campaignAssign').ParsedCampaignFile>(
+      '/campaign-assign/parse-file',
+      form
+    );
+  },
+  addHoliday: (body: { date: string; name?: string }) =>
+    api.post<unknown>('/campaign-assign/holidays', body),
+  deleteHoliday: (id: string) => api.delete<unknown>(`/campaign-assign/holidays/${id}`),
+  /** E5: sender mailboxes (admins) */
+  mailboxes: () =>
+    api.get<import('@/types/campaignAssign').SenderMailbox[]>('/campaign-assign/mailboxes'),
+  addMailbox: (body: Partial<import('@/types/campaignAssign').SenderMailbox> & { email: string }) =>
+    api.post<{ id: string }>('/campaign-assign/mailboxes', body),
+  updateMailbox: (id: string, body: Partial<import('@/types/campaignAssign').SenderMailbox>) =>
+    api.patch<unknown>(`/campaign-assign/mailboxes/${id}`, body),
+};
+
+export const campaignApprovalsApi = {
+  list: (params: Record<string, unknown>) =>
+    api.get<import('@/types/campaignApprovals').ApprovalList>('/campaign-approvals', params),
+  count: () => api.get<{ mine: number }>('/campaign-approvals/count'),
+  urgent: () =>
+    api.get<{
+      n: number;
+      hours: number;
+      camps: { id: string; name: string; sendAt: string; level: number }[];
+    }>('/campaign-approvals/urgent'),
+  ofCampaign: (id: string) =>
+    api.get<import('@/types/campaignApprovals').ApprovalSummary | null>(
+      `/campaign-approvals/by-campaign/${id}`
+    ),
+  submit: (campaignId: string) =>
+    api.post<import('@/types/campaignApprovals').ApprovalSummary>('/campaign-approvals/submit', {
+      campaignId,
+    }),
+  approve: (id: string, body: ApprovalDecision) =>
+    api.post<unknown>(`/campaign-approvals/${id}/approve`, body),
+  reject: (id: string, body: ApprovalDecision) =>
+    api.post<unknown>(`/campaign-approvals/${id}/reject`, body),
+  restore: (id: string, body: ApprovalDecision) =>
+    api.post<unknown>(`/campaign-approvals/${id}/restore`, body),
+  // BG19 — super admin: approve every waiting SPOC at this level and after it
+  emergency: (id: string, body: { note: string }) =>
+    api.post<unknown>(`/campaign-approvals/${id}/emergency`, body),
+  // BG20 — approved after its send time: a new weekday date + time (IST)
+  reslot: (id: string, body: { date: string; time: string }) =>
+    api.post<unknown>(`/campaign-approvals/${id}/reslot`, body),
+  rules: () =>
+    api.get<import('@/types/campaignApprovals').ApprovalRules>('/campaign-approvals/rules'),
+  saveRules: (body: Omit<import('@/types/campaignApprovals').ApprovalRules, 'names'>) =>
+    api.put<unknown>('/campaign-approvals/rules', body),
 };

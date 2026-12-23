@@ -10,7 +10,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Loader2, Send, Users } from 'lucide-react';
+import { Eye, Loader2, Send, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
@@ -24,6 +24,7 @@ import { MultiCombobox } from '@/components/pickers/MultiCombobox';
 import { useMasters } from '@/hooks/queries';
 import { cn } from '@/lib/utils';
 import { campaignsApi, spocsApi } from '@/lib/api/endpoints';
+import { STAGE_LABEL, TemplatePreviewDialog } from './TemplatePreview';
 import type {
   CampaignChannel,
   CampaignInput,
@@ -44,12 +45,15 @@ export function CampaignForm({
   busy,
   initialBu,
   initialSl,
+  initialSpocIds,
   onSubmit,
 }: {
   busy?: boolean;
   /** seeded by "New campaign for these" from the dashboard's current slice */
   initialBu?: string;
   initialSl?: string;
+  /** handed over from the workspace: run this for exactly these ticked people */
+  initialSpocIds?: string[];
   onSubmit: (body: CampaignInput) => void;
 }) {
   const [name, setName] = useState('');
@@ -60,10 +64,14 @@ export function CampaignForm({
     FRESH: { subject: '', body: '' },
   });
   const [openStage, setOpenStage] = useState<CampaignStage>('FRESH');
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [buId, setBuId] = useState<string[]>(initialBu ? [initialBu] : []);
   const [slId, setSlId] = useState<string[]>(initialSl ? [initialSl] : []);
   const [leadStage, setLeadStage] = useState<string | null>(null);
   const [when, setWhen] = useState('');
+  // the ticked list from the workspace. Dropping it widens the campaign back to the filter,
+  // which is a decision worth being able to make — and to see.
+  const [spocIds, setSpocIds] = useState<string[]>(initialSpocIds ?? []);
 
   const bus = useMasters('business-units').data ?? [];
   const sls = useMasters('service-lines').data ?? [];
@@ -91,18 +99,20 @@ export function CampaignForm({
       ...(buId.length && { businessUnitId: buId }),
       ...(slId.length && { serviceLineId: slId }),
       ...(leadStage && { leadStage }),
+      ...(spocIds.length && { spocIds }),
     }),
-    [buId, slId, leadStage]
+    [buId, slId, leadStage, spocIds]
   );
 
   // live count — reassurance the filter matches real, contactable people
   const count = useQuery({
-    queryKey: ['campaign-audience', channel, buId, slId, leadStage],
+    queryKey: ['campaign-audience', channel, buId, slId, leadStage, spocIds],
     queryFn: () =>
       spocsApi.list({
         ...(buId.length ? { businessUnitId: buId.join(',') } : {}),
         ...(slId.length ? { serviceLineId: slId.join(',') } : {}),
         ...(leadStage ? { leadStage } : {}),
+        ...(spocIds.length ? { ids: spocIds.join(',') } : {}),
         approvalStatus: 'APPROVED',
         has: channel === 'WHATSAPP' ? 'phone' : 'email',
         limit: 1,
@@ -222,6 +232,34 @@ export function CampaignForm({
         with {channel === 'WHATSAPP' ? 'a mobile' : 'an email'} right now.
       </p>
 
+      {/* handed over from the workspace. Say so plainly, and say what is being dropped: of the
+          rows you ticked, only the approved ones with a usable address can actually be sent to. */}
+      {spocIds.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm">
+          <Users className="size-4 text-primary" />
+          <span>
+            Running for the <strong>{spocIds.length.toLocaleString('en-IN')}</strong> SPOCs you
+            ticked in the workspace
+            {!count.isFetching && audienceSize < spocIds.length && (
+              <span className="text-muted-foreground">
+                {' '}
+                — {(spocIds.length - audienceSize).toLocaleString('en-IN')} of them cannot be sent
+                to (not approved, or no {channel === 'WHATSAPP' ? 'mobile' : 'email'})
+              </span>
+            )}
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="ml-auto"
+            onClick={() => setSpocIds([])}
+          >
+            Use the filter instead
+          </Button>
+        </div>
+      )}
+
       <FormHeading hint="Fresh goes first; the follow-ups go out later, same campaign. Use {{firstName}}, {{lastName}} and {{client}} — the CRM fills them per person.">
         The sequence
       </FormHeading>
@@ -249,7 +287,30 @@ export function CampaignForm({
             </button>
           );
         })}
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="ml-auto h-7"
+          disabled={!STAGES.some(st => msgs[st.value]?.body?.trim())}
+          onClick={() => setPreviewOpen(true)}
+          title="See every stage rendered as the mail is sent"
+        >
+          <Eye /> Preview
+        </Button>
       </div>
+      {previewOpen && (
+        <TemplatePreviewDialog
+          title={name.trim() || 'Campaign preview'}
+          meta={`${channel === 'EMAIL' ? 'Email' : 'WhatsApp'} · as it will be sent ({{firstName}}, {{lastName}}, {{client}} are filled per person)`}
+          stages={STAGES.filter(st => msgs[st.value]?.body?.trim()).map(st => ({
+            label: STAGE_LABEL[st.value] ?? st.label,
+            subject: channel === 'EMAIL' ? msgs[st.value]!.subject : null,
+            body: msgs[st.value]!.body,
+          }))}
+          onClose={() => setPreviewOpen(false)}
+        />
+      )}
 
       {channel === 'EMAIL' && (
         <Field label={`${STAGES.find(s => s.value === openStage)?.label} subject`} htmlFor="c-sub">
