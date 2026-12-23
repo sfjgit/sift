@@ -13,7 +13,7 @@ test('📊 SPOC Summary + assignment / call-status cards', async ({ page }) => {
   page.on('console', m => {
     if (m.type() === 'error' && !/\/api\/media\//.test(m.location().url)) errors.push(m.text());
   });
-  await page.goto('/workspace', { timeout: 150_000, waitUntil: 'domcontentloaded' });
+  await page.goto('/dashboard', { timeout: 150_000, waitUntil: 'domcontentloaded' });
   await expect(page.getByText('Assigned clients', { exact: true })).toBeVisible({
     timeout: 90_000,
   });

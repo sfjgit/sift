@@ -34,7 +34,6 @@ import {
   CheckCheck,
   ContactRound,
   Eye,
-  ExternalLink,
   History,
   Megaphone,
   Pencil,
@@ -391,6 +390,31 @@ const PROG_CHIPS = [
     label: 'No Placement',
     of: 'withoutPlacement',
     title: 'Clients with no Placement Execution data',
+  },
+  // SL11 — CASPA's KaaS / TaaS chips: a Tech Stack / Job Stack report on the client
+  {
+    value: 'tech:has',
+    label: 'Has Tech Stack',
+    of: 'withTech',
+    title: 'Clients with a Tech Stack report on file (Documents tab of the client)',
+  },
+  {
+    value: 'tech:no',
+    label: 'No Tech Stack',
+    of: 'withoutTech',
+    title: 'Clients with no Tech Stack report',
+  },
+  {
+    value: 'job:has',
+    label: 'Has Job Stack',
+    of: 'withJob',
+    title: 'Clients with a Job Stack report on file (Documents tab of the client)',
+  },
+  {
+    value: 'job:no',
+    label: 'No Job Stack',
+    of: 'withoutJob',
+    title: 'Clients with no Job Stack report',
   },
 ] as const;
 
@@ -781,42 +805,15 @@ export function CommandView() {
   const ownProbe = useQuery({
     queryKey: ['coverage', 'summary', { owner: 'me' }],
     queryFn: () => coverageApi.summary({ owner: 'me' }),
-    enabled: canClients && ownerPick === null,
+    enabled: canClients && ownerPick === null && !isSuperAdmin,
   });
   const ownsNothing =
     ownProbe.isSuccess &&
     (ownProbe.data.clients.total ?? 0) === 0 &&
     (ownProbe.data.spocs.total ?? 0) === 0;
 
-  /** a choice always wins; otherwise the probe decides where to start */
-  const owner: Owner = ownerPick ?? (ownsNothing ? 'all' : 'me');
-
-  // cards + the funnel counts behind the pills — same owner / BU / SL slice
-  const summaryParams = useMemo(
-    () => ({
-      owner,
-      businessUnitId: buId || undefined,
-      serviceLineId: slId || undefined,
-      search: search || undefined,
-      // the cards narrow with the grid; a card reading 47,619 above an IT-only grid is a lie
-      segment: seg || undefined,
-    }),
-    [owner, buId, slId, search, seg]
-  );
-
-  const [spocSummaryOpen, setSpocSummaryOpen] = useState(false);
-  const summary = useQuery({
-    queryKey: ['coverage', 'summary', summaryParams],
-    queryFn: () => coverageApi.summary(summaryParams),
-    enabled: canClients,
-  });
-  // the charts row — tenant-wide trends, so no scope params (see getCoverageTrends)
-  const trends = useQuery({
-    queryKey: ['coverage', 'trends'],
-    queryFn: () => coverageApi.trends(),
-    enabled: canClients,
-  });
-  const d = summary.data;
+  /** a choice always wins; a super admin starts on Everyone; otherwise the probe decides */
+  const owner: Owner = ownerPick ?? (isSuperAdmin || ownsNothing ? 'all' : 'me');
 
   // ── records: the SPOC slice (owner + BU + SL + the active pill) ──
   const spocParams = useMemo(
@@ -901,6 +898,11 @@ export function CommandView() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [senderOpen, setSenderOpen] = useState(false);
   const [savedTplOpen, setSavedTplOpen] = useState(false);
+  // the Filters dialog — a "filters on" chip opens it scrolled to that filter
+  const [filterDlg, setFilterDlg] = useState<{ open: boolean; focus: string | null }>({
+    open: false,
+    focus: null,
+  });
   // E1 📣 Campaigns hub (CASPA campaignOverlay). ?hub=wa-approvals (the 🔔 waiting popup) opens it on 💬 WhatsApp → ✅ Approvals
   const hubReq = useSearchParams().get('hub');
   const [hubOpen, setHubOpen] = useState(hubReq === 'wa-approvals');
@@ -958,6 +960,73 @@ export function CommandView() {
     void _d;
     return rest;
   }, [spocParams]);
+
+  // EVERY filter on the screen, for the cards, chips, pills and mini charts: the panel, the
+  // chips, the pills, WhatsApp, ID lists, search — whatever narrows the grid narrows them, so a
+  // number never counts rows the grid does not show. Sent as one query string read with the SPOC
+  // list's rules (the list's `state` is the SPOC's; the cards' own `state` is the client's).
+  // Owner, BU, SL and the segment tab go as the cards' own parameters, as before.
+  const filterQs = useMemo(() => {
+    const {
+      handledBy: _o,
+      businessUnitId: _b,
+      serviceLineId: _s,
+      segment: _g,
+      ...rest
+    } = drillParams as Record<string, unknown>;
+    void _o;
+    void _b;
+    void _s;
+    void _g;
+    return new URLSearchParams(
+      Object.entries(rest).flatMap(([k, v]) =>
+        v === undefined || v === null || v === '' ? [] : [[k, String(v)]]
+      )
+    ).toString();
+  }, [drillParams]);
+
+  // cards + the funnel counts behind the pills — same owner / BU / SL slice, and every filter
+  const summaryParams = useMemo(
+    () => ({
+      f: filterQs || undefined,
+      owner,
+      businessUnitId: buId || undefined,
+      serviceLineId: slId || undefined,
+      // (search rides in f, with the grid's meaning: person, e-mail or client)
+      // the cards narrow with the grid; a card reading 47,619 above an IT-only grid is a lie
+      segment: seg || undefined,
+    }),
+    [filterQs, owner, buId, slId, seg]
+  );
+
+  const [spocSummaryOpen, setSpocSummaryOpen] = useState(false);
+  const summary = useQuery({
+    queryKey: ['coverage', 'summary', summaryParams],
+    queryFn: () => coverageApi.summary(summaryParams),
+    enabled: canClients,
+  });
+  // the charts row — tenant-wide trends, so no scope params (see getCoverageTrends)
+  const trends = useQuery({
+    queryKey: ['coverage', 'trends'],
+    queryFn: () => coverageApi.trends(),
+    enabled: canClients,
+  });
+  const d = summary.data;
+
+  // the segment tabs show the whole scope (filter-options) until anything narrows the list —
+  // owner, BU, SL, panel, chips, pills, search — then they count under every filter but the tab
+  const segParams = useMemo(() => {
+    const { segment: _s, ...rest } = drillParams;
+    void _s;
+    return rest;
+  }, [drillParams]);
+  const segFiltered = !!filterQs || !!buId || !!slId || owner !== 'all';
+  const segCounts = useQuery({
+    queryKey: ['spocs', 'segments', segParams],
+    queryFn: () => spocsApi.segments(segParams),
+    enabled: canSpocs && segFiltered,
+    placeholderData: keepPreviousData,
+  });
 
   const list = view === 'spocs' ? spocList : clientList;
   const total = (view === 'spocs' ? spocList.data?.meta.total : clientList.data?.meta.total) ?? 0;
@@ -1105,7 +1174,8 @@ export function CommandView() {
   return (
     // the whole slice scrolls (the stats above can be tall); the table takes its natural
     // height and its header sticks to the top of this scroll area
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
+    // overflow-x-hidden: a wide table must scroll inside its own box, never drag the cards with it
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-x-hidden overflow-y-auto">
       {/* ── toolbar: records view · who · unit · line · search ── */}
       <div className="flex flex-wrap items-center gap-2">
         <Segmented
@@ -1153,6 +1223,9 @@ export function CommandView() {
           value={filters}
           onChange={setFilters}
           params={facetParams}
+          open={filterDlg.open}
+          onOpenChange={open => setFilterDlg(d => ({ ...d, open, ...(!open && { focus: null }) }))}
+          focusKey={filterDlg.focus}
           idList={
             canIdList ? (
               <IdListFilter value={u.idset} onChange={idset => setSlice({ idset })} />
@@ -1186,21 +1259,44 @@ export function CommandView() {
             const v = filters[key];
             const n = Array.isArray(v) ? v.length : v ? 1 : 0;
             if (!n) return null;
-            const shown = Array.isArray(v) ? (n === 1 ? '' : ` ×${n}`) : `: ${v}`;
+            // ids say nothing to a person — show values only when they are words
+            const words = (Array.isArray(v) ? v : [v]).map(x =>
+              String(x) === DES_PRIORITY_TOKEN
+                ? 'Priority designations'
+                : decodeURIComponent(String(x)).replace(/^[A-Z]+:/, '')
+            );
+            const readable = !words.some(w => /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(w));
+            const shown = readable
+              ? `: ${words[0]}${n > 1 ? ` +${n - 1}` : ''}`
+              : n > 1
+                ? ` ×${n}`
+                : '';
             return (
-              <button
+              <span
                 key={key}
-                type="button"
-                onClick={() =>
-                  setFilters({ [key]: Array.isArray(v) ? [] : '' } as Partial<FilterValues>)
-                }
-                className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2 py-0.5 font-medium hover:bg-muted/60"
-                title={`Remove the ${label.toLowerCase()} filter`}
+                className="inline-flex items-center rounded-full border border-primary/30 bg-primary/5 font-medium"
               >
-                {label}
-                {shown}
-                <X className="size-3 opacity-60" />
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setFilterDlg({ open: true, focus: key })}
+                  className="max-w-72 truncate rounded-l-full py-0.5 pr-1 pl-2.5 hover:bg-primary/10"
+                  title={`${label}${readable ? `: ${words.join(', ')}` : ''} — click to change`}
+                >
+                  {label}
+                  {shown}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFilters({ [key]: Array.isArray(v) ? [] : '' } as Partial<FilterValues>)
+                  }
+                  className="rounded-r-full py-0.5 pr-2 pl-1 hover:bg-primary/10"
+                  aria-label={`Remove the ${label.toLowerCase()} filter`}
+                  title={`Remove the ${label.toLowerCase()} filter`}
+                >
+                  <X className="size-3 opacity-60" />
+                </button>
+              </span>
             );
           })}
           <IdListFilter compact value={u.idset} onChange={idset => setSlice({ idset })} />
@@ -1237,10 +1333,11 @@ export function CommandView() {
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Segment">
             {SEGMENTS.filter(t => t.value !== 'itexp' || isSuperAdmin).map(t => {
-              const n = scope.data?.segments[t.of];
+              const n = segFiltered ? segCounts.data?.[t.of] : scope.data?.segments[t.of];
               // a tab with nothing behind it is shown, not hidden: people ask where it went.
               // CASPA does the same with its IMPL_AVAILABLE / ITEXP_AVAILABLE flags.
-              const empty = scope.isSuccess && n === 0 && t.value !== '';
+              const empty =
+                (segFiltered ? segCounts.isSuccess : scope.isSuccess) && n === 0 && t.value !== '';
               return (
                 <button
                   key={t.value || 'all'}
@@ -1343,16 +1440,6 @@ export function CommandView() {
             <Button asChild variant="outline" size="sm" title="Email & WhatsApp campaigns">
               <Link href="/campaigns">
                 <Megaphone /> Campaigns
-              </Link>
-            </Button>
-            <Button
-              asChild
-              variant="outline"
-              size="sm"
-              title="The full SPOC Dashboard: gaps, CSR spend, category report"
-            >
-              <Link href="/dashboard">
-                <ExternalLink /> Full dashboard
               </Link>
             </Button>
 
@@ -1654,7 +1741,8 @@ export function CommandView() {
               loading={summary.isLoading}
               tone="success"
               href="/assignments"
-              sub={`${fmtNumber(d?.assignment?.clientsUnassigned ?? 0)} unassigned · ${fmtNumber(d?.assignment?.spocsAssigned ?? 0)} SPOCs on them`}
+              sub={`${fmtNumber(d?.assignment?.clientsUnassigned ?? 0)} unassigned · of clients with a SPOC`}
+              subTitle={`Counted on the clients that have a SPOC in this view (CASPA's rule) — ${fmtNumber(d?.assignment?.spocsAssigned ?? 0)} SPOCs on assigned clients`}
             />
             <Figure
               label="Call status set"
@@ -1673,7 +1761,7 @@ export function CommandView() {
               value={d?.categoriesRepresented}
               loading={summary.isLoading}
               sub="represented → Category Report"
-              href="/dashboard"
+              href="/category-report"
             />
           </div>
           {!!d?.breakdowns.byCallStatus?.length && (
@@ -1793,7 +1881,7 @@ export function CommandView() {
               : `${fmtNumber(total)} clients · ${fmtNumber(clientList.data?.totals.spocs ?? 0)} SPOCs in this slice, grouped by client · click a header to sort`
         }
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             {view === 'spocs' && <ColumnChooser value={colKeys} onChange={setCols} />}
             {view === 'spocs' && can('spocs.export') && (
               <Button
@@ -1952,10 +2040,16 @@ export function CommandView() {
           </div>
         }
         className={cn(
-          'flex flex-col',
+          'flex min-w-0 flex-col',
           tableFull && 'fixed inset-0 z-50 m-0 min-h-0 flex-1 rounded-none bg-background p-3'
         )}
-        bodyClassName={tableFull ? 'min-h-0 flex-1 overflow-auto p-0' : 'p-0'}
+        // the sheet scrolls in its own box both ways (header sticks, columns slide under it);
+        // the page around it stays put
+        bodyClassName={
+          tableFull
+            ? 'min-h-0 flex-1 overflow-auto p-0'
+            : 'max-h-[calc(100svh-9rem)] overflow-auto p-0'
+        }
       >
         {list.isLoading ? (
           <div className="space-y-2 p-3">
@@ -2037,7 +2131,7 @@ export function CommandView() {
           onClose={() => {
             setHubOpen(false);
             setHubWa(undefined);
-            if (hubReq) router.replace('/workspace', { scroll: false });
+            if (hubReq) router.replace('/dashboard', { scroll: false });
           }}
         />
       )}

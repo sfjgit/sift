@@ -71,6 +71,13 @@ interface FilterBase {
   hint?: string;
 }
 
+/** one choice of a facet filter: the value on file and how many records have it */
+export interface FacetValue {
+  value: string;
+  label: string;
+  count?: number;
+}
+
 /** multi: several values, sent as "a,b,c" */
 export type FilterDef = FilterBase &
   (
@@ -86,6 +93,16 @@ export type FilterDef = FilterBase &
         multi?: boolean;
         countryKey?: string;
         stateKey?: string;
+      }
+    /**
+     * the values actually on file, with record counts, under the other filters picked — asked
+     * when the picker opens. `load` gets the draft of every other filter. Commas inside a value
+     * travel as %2C, so "Mumbai, Maharashtra, India" stays one value.
+     */
+    | {
+        type: 'facet';
+        multi?: boolean;
+        load: (params: Record<string, string>) => Promise<FacetValue[]>;
       }
     | { type: 'date'; placeholder?: string }
     | { type: 'text'; placeholder?: string }

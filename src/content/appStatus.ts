@@ -179,7 +179,7 @@ export const AREAS: Area[] = [
         title: 'My workspace',
         description: 'One page for my open tasks, meetings and the accounts I hold.',
         status: 'done',
-        where: '/workspace',
+        where: '/dashboard',
       },
       {
         title: 'B2G tenders — sourcing, bidding, documents, outcomes',
@@ -526,7 +526,7 @@ export const AREAS: Area[] = [
         title: '"My tasks" page',
         description: 'One list of my open tasks and meetings across clients.',
         status: 'done',
-        where: '/workspace',
+        where: '/dashboard',
       },
       {
         title: 'Send email / WhatsApp from the CRM',
@@ -1330,8 +1330,7 @@ export const PENDING: PendingItem[] = [
   {
     title: 'Weekly Plan & Review — DONE (11 Dec 2026)',
     waitsOn: 'owner',
-    note:
-      'CASPA meeting_review_form.php rebuilt at /weekly-review: one card per business unit, this week + next week, a lead\u2019s team view with the roll-up and who has not filed, and past weeks lock. What is still open is a decision, not dev work: whether to add the per-service-line split and the closing-questions section.',
+    note: 'CASPA meeting_review_form.php rebuilt at /weekly-review: one card per business unit, this week + next week, a lead\u2019s team view with the roll-up and who has not filed, and past weeks lock. What is still open is a decision, not dev work: whether to add the per-service-line split and the closing-questions section.',
   },
   {
     title:
@@ -1413,8 +1412,7 @@ export const PENDING: PendingItem[] = [
   {
     title: 'CASPA → CRM data import — needs PRODUCTION MySQL access',
     waitsOn: 'owner',
-    note:
-      'Test-DB access arrived 13 Dec 2026 and the schema is mapped, but the importer only fills empty fields — so importing test data would silently block the real production values later. Waiting on production credentials, not on dev.',
+    note: 'Test-DB access arrived 13 Dec 2026 and the schema is mapped, but the importer only fills empty fields — so importing test data would silently block the real production values later. Waiting on production credentials, not on dev.',
   },
   { title: 'Seed the branch finder step on the shared DB', waitsOn: 'user' },
   {

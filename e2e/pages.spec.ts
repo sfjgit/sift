@@ -16,7 +16,7 @@ import { expectNoCrash, watchConsole } from './helpers';
 const ROUTES = [
   '/presentation',
   '/dashboard',
-  '/workspace',
+  '/category-report',
   '/clients',
   '/spocs',
   '/assignments',

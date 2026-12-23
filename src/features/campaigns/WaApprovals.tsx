@@ -11,6 +11,7 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
+import { usePermissions } from '@/features/auth/usePermissions';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import {
@@ -75,7 +76,9 @@ type Act = { kind: 'approve' | 'reject'; r: WaApproval; keep: string[]; total: n
 
 export function WaApprovalsPane() {
   const qc = useQueryClient();
-  const [view, setView] = useState<View>('mine');
+  const { isSuperAdmin } = usePermissions();
+  // a super admin oversees every approval, so starts on All
+  const [view, setView] = useState<View>(isSuperAdmin ? 'all' : 'mine');
   const [status, setStatus] = useState('any');
   const [untick, setUntick] = useState<Record<string, Set<string>>>({}); // per campaign: SPOCs un-ticked (= reject)
   const [act, setAct] = useState<Act | null>(null);

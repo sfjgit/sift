@@ -7,9 +7,9 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { useState } from 'react';
-import { ChevronRight, PanelLeftClose, PanelLeftOpen, Pin, PinOff } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
+import { useMemo, useState } from 'react';
+import { ChevronRight, PanelLeftClose, PanelLeftOpen, Pin, PinOff, Search, X } from 'lucide-react';
 import { Logo } from '@/components/common/Logo';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { FOOTER_NAV, NAV_SECTIONS, type NavItem, type NavSection } from '@/config/navigation';
@@ -32,6 +32,54 @@ export function useVisibleNav() {
 }
 
 const GROUPS_KEY = 'crm:nav-open-groups';
+const PINS_KEY = 'crm:nav-pins';
+
+/** the pages people open most — they lead their group (a person's own pins go above them) */
+const IMPORTANT = [
+  '/dashboard',
+  '/clients',
+  '/spocs',
+  '/leads',
+  '/call-priority',
+  '/campaigns',
+  '/meetings',
+  '/replies',
+];
+/** pinned for everyone until they change it */
+const DEFAULT_PINS = ['/clients', '/spocs', '/leads', '/call-priority'];
+
+/** the pages this person pinned (remembered on this computer; our defaults until they change it) */
+function usePins() {
+  const [pins, setPins] = useState<string[]>(() => {
+    if (typeof window === 'undefined') return DEFAULT_PINS;
+    try {
+      const v = JSON.parse(localStorage.getItem(PINS_KEY) ?? 'null') as unknown;
+      return Array.isArray(v) ? (v as string[]) : DEFAULT_PINS;
+    } catch {
+      return DEFAULT_PINS;
+    }
+  });
+  const toggle = (href: string) =>
+    setPins(cur => {
+      const next = cur.includes(href) ? cur.filter(h => h !== href) : [...cur, href];
+      try {
+        localStorage.setItem(PINS_KEY, JSON.stringify(next));
+      } catch {
+        /* private mode — just not remembered */
+      }
+      return next;
+    });
+  return { pins, toggle };
+}
+
+/** a group's pages: pinned first, then the important ones, then the rest as configured */
+const ordered = (items: NavItem[], pins: string[]) => {
+  const rank = (h: string) => (pins.includes(h) ? 0 : IMPORTANT.includes(h) ? 1 : 2);
+  return items
+    .map((it, i) => ({ it, i }))
+    .sort((a, b) => rank(a.it.href) - rank(b.it.href) || a.i - b.i)
+    .map(x => x.it);
+};
 
 // each group's colour: a badge for its icon, the line its pages hang from
 const TONE: Record<
@@ -137,6 +185,9 @@ function NavLink({
   onNavigate,
   badge,
   iconBadge,
+  small,
+  pin,
+  hint,
 }: {
   item: NavItem;
   collapsed: boolean;
@@ -144,6 +195,12 @@ function NavLink({
   badge?: number;
   /** the icon in a coloured badge (Dashboard, like the group headings) */
   iconBadge?: string;
+  /** a smaller badge, for pages inside a group */
+  small?: boolean;
+  /** pin / unpin on hover */
+  pin?: { pinned: boolean; onToggle: () => void };
+  /** the group's name, shown in search results */
+  hint?: string;
 }) {
   const pathname = usePathname();
   const active = isActive(pathname, item.href);
@@ -167,11 +224,12 @@ function NavLink({
       {iconBadge ? (
         <span
           className={cn(
-            '-ml-1 grid size-6 shrink-0 place-items-center rounded-md shadow-sm',
+            'grid shrink-0 place-items-center rounded-md shadow-sm',
+            small ? 'size-5' : '-ml-1 size-6',
             iconBadge
           )}
         >
-          <item.icon className="size-3.5" />
+          <item.icon className={small ? 'size-3' : 'size-3.5'} />
         </span>
       ) : (
         <item.icon
@@ -179,6 +237,12 @@ function NavLink({
         />
       )}
       {!collapsed && <span className="truncate">{item.label}</span>}
+      {!collapsed && hint && (
+        <span className="ml-auto truncate pl-2 text-[11px] font-normal text-muted-foreground">
+          {hint}
+        </span>
+      )}
+      {pin && !collapsed && <span className="w-5 shrink-0" aria-hidden />}
       {!!badge && (
         <span
           className={cn(
@@ -192,6 +256,26 @@ function NavLink({
     </Link>
   );
 
+  if (!collapsed && pin)
+    return (
+      <div className="group/pin relative">
+        {link}
+        <button
+          type="button"
+          onClick={pin.onToggle}
+          aria-label={`${pin.pinned ? 'Unpin' : 'Pin'} ${item.label}`}
+          title={pin.pinned ? 'Unpin from the top' : 'Pin to the top'}
+          className={cn(
+            'absolute top-1/2 right-1 grid size-6 -translate-y-1/2 place-items-center rounded-md text-muted-foreground transition-opacity hover:bg-sidebar-accent hover:text-foreground focus-visible:opacity-100',
+            pin.pinned
+              ? 'text-amber-600 opacity-0 group-hover/pin:opacity-100'
+              : 'opacity-0 group-hover/pin:opacity-100'
+          )}
+        >
+          {pin.pinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
+        </button>
+      </div>
+    );
   if (!collapsed) return link;
   return (
     <Tooltip>
@@ -255,7 +339,41 @@ export function SidebarContent({
   const { sections, footer } = useVisibleNav();
   const unread = useUnreadCount().data?.meta.unread ?? 0;
   const pathname = usePathname();
+  const router = useRouter();
   const { isShut, toggleGroup } = useOpenGroups();
+  const { pins, toggle: togglePin } = usePins();
+  const pinOf = (href: string) => ({
+    pinned: pins.includes(href),
+    onToggle: () => togglePin(href),
+  });
+
+  // every page once, with its group's colour — for pins and search
+  const all = useMemo(
+    () =>
+      sections.flatMap(sec =>
+        sec.items.map(item => ({ item, section: sec, tone: TONE[sec.tone ?? 'slate'] }))
+      ),
+    [sections]
+  );
+  const pinnedPages = pins
+    .map(h => all.find(a => a.item.href === h))
+    .filter((a): a is (typeof all)[number] => !!a);
+
+  // search the menu: every word must match the page, its group or its keywords
+  const [q, setQ] = useState('');
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const hits = words.length
+    ? all
+        .map(a => {
+          const label = a.item.label.toLowerCase();
+          const hay = [label, a.section.label.toLowerCase(), ...(a.item.keywords ?? [])].join(' ');
+          if (!words.every(w => hay.includes(w))) return null;
+          const score = label.startsWith(words[0]!) ? 0 : label.includes(words[0]!) ? 1 : 2;
+          return { ...a, score };
+        })
+        .filter((a): a is NonNullable<typeof a> => !!a)
+        .sort((x, y) => x.score - y.score)
+    : [];
 
   return (
     <div className="flex h-full flex-col" {...tourTarget('sidebar')}>
@@ -267,90 +385,178 @@ export function SidebarContent({
         </Link>
       </div>
 
+      {!collapsed && (
+        <div className="relative px-3 pb-1">
+          <Search className="pointer-events-none absolute top-1/2 left-5.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+          <input
+            value={q}
+            onChange={e => setQ(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === 'Escape') setQ('');
+              if (e.key === 'Enter' && hits[0]) {
+                router.push(hits[0].item.href);
+                setQ('');
+                onNavigate?.();
+              }
+            }}
+            placeholder="Search the menu…"
+            aria-label="Search the menu"
+            className="h-8 w-full rounded-lg border border-sidebar-border bg-background/60 pr-7 pl-7.5 text-[13.5px] outline-none placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/15"
+          />
+          {q && (
+            <button
+              type="button"
+              onClick={() => setQ('')}
+              aria-label="Clear the menu search"
+              className="absolute top-1/2 right-4.5 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
+            >
+              <X className="size-3.5" />
+            </button>
+          )}
+        </div>
+      )}
+
       <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-2">
-        {sections.map(section => {
-          const here = section.items.some(i => isActive(pathname, i.href));
-          // the icon rail shows every icon; folding is for the full sidebar
-          const shut = !collapsed && !!section.collapsible && isShut(section.label, here);
-          const tone = TONE[section.tone ?? 'slate'];
-          if (section.standalone || collapsed)
+        {!collapsed && words.length > 0 && (
+          <div className="space-y-0.5">
+            {hits.map(a => (
+              <NavLink
+                key={a.item.href}
+                item={a.item}
+                collapsed={false}
+                onNavigate={() => {
+                  setQ('');
+                  onNavigate?.();
+                }}
+                iconBadge={a.tone.badge}
+                small
+                hint={a.section.standalone ? undefined : a.section.label}
+              />
+            ))}
+            {!hits.length && (
+              <p className="px-2 py-6 text-center text-[13px] text-muted-foreground">
+                Nothing in the menu matches “{q.trim()}”.
+              </p>
+            )}
+          </div>
+        )}
+        {!words.length && !collapsed && pinnedPages.length > 0 && (
+          <div className="pb-1">
+            <p className="flex items-center gap-1.5 px-1.5 pt-1 pb-1 text-[11.5px] font-semibold text-muted-foreground">
+              <Pin className="size-3" /> Pinned
+            </p>
+            <div className="space-y-0.5">
+              {pinnedPages.map(a => (
+                <NavLink
+                  key={a.item.href}
+                  item={a.item}
+                  collapsed={false}
+                  onNavigate={onNavigate}
+                  iconBadge={a.tone.badge}
+                  small
+                  pin={pinOf(a.item.href)}
+                />
+              ))}
+            </div>
+            <div className="pt-1.5">
+              <div className="h-px bg-sidebar-border" />
+            </div>
+          </div>
+        )}
+        {!words.length &&
+          sections.map(section => {
+            const here = section.items.some(i => isActive(pathname, i.href));
+            // the icon rail shows every icon; folding is for the full sidebar
+            const shut = !collapsed && !!section.collapsible && isShut(section.label, here);
+            const tone = TONE[section.tone ?? 'slate'];
+            if (section.standalone || collapsed)
+              return (
+                <div
+                  key={section.label}
+                  className={cn('space-y-0.5', !section.standalone && 'pt-2')}
+                >
+                  {collapsed && !section.standalone && (
+                    <div className={cn('mx-auto mb-1.5 h-0.5 w-5 rounded-full', tone.line)} />
+                  )}
+                  {ordered(section.items, pins).map(item => (
+                    <NavLink
+                      key={item.href}
+                      item={item}
+                      collapsed={collapsed}
+                      onNavigate={onNavigate}
+                      iconBadge={section.standalone && !collapsed ? tone.badge : undefined}
+                      {...(!collapsed && { pin: pinOf(item.href) })}
+                    />
+                  ))}
+                  {section.standalone && !collapsed && (
+                    <div className="pt-1.5">
+                      <div className="h-px bg-sidebar-border" />
+                    </div>
+                  )}
+                </div>
+              );
+            const Icon = section.icon;
             return (
-              <div key={section.label} className={cn('space-y-0.5', !section.standalone && 'pt-2')}>
-                {collapsed && !section.standalone && (
-                  <div className={cn('mx-auto mb-1.5 h-0.5 w-5 rounded-full', tone.line)} />
-                )}
-                {section.items.map(item => (
-                  <NavLink
-                    key={item.href}
-                    item={item}
-                    collapsed={collapsed}
-                    onNavigate={onNavigate}
-                    iconBadge={section.standalone && !collapsed ? tone.badge : undefined}
-                  />
-                ))}
-                {section.standalone && !collapsed && (
-                  <div className="pt-1.5">
-                    <div className="h-px bg-sidebar-border" />
+              <div key={section.label}>
+                <button
+                  type="button"
+                  onClick={() => toggleGroup(section.label, here)}
+                  aria-expanded={!shut}
+                  className={cn(
+                    'group/g flex h-9 w-full items-center gap-2.5 rounded-lg px-1.5 text-[13.5px] font-semibold transition-colors hover:bg-sidebar-accent/60',
+                    here ? 'text-foreground' : 'text-sidebar-foreground/85'
+                  )}
+                >
+                  {Icon && (
+                    <span
+                      className={cn(
+                        'grid size-6 shrink-0 place-items-center rounded-md shadow-sm transition-transform group-hover/g:scale-105',
+                        tone.badge
+                      )}
+                    >
+                      <Icon className="size-3.5" />
+                    </span>
+                  )}
+                  <span className="truncate">{section.label}</span>
+                  {here && <span className={cn('size-1.5 rounded-full', tone.dot)} aria-hidden />}
+                  <span className="ml-auto flex items-center gap-1.5">
+                    {shut && (
+                      <span className="rounded-full bg-sidebar-accent px-1.5 text-[11px] font-medium text-muted-foreground tabular">
+                        {section.items.length}
+                      </span>
+                    )}
+                    <ChevronRight
+                      className={cn(
+                        'size-3.5 text-muted-foreground transition-transform',
+                        !shut && 'rotate-90'
+                      )}
+                    />
+                  </span>
+                </button>
+                {!shut && (
+                  // the group's pages hang from a thin line in its colour
+                  <div
+                    className={cn(
+                      'mt-0.5 mb-1.5 ml-[18px] space-y-0.5 border-l-2 pl-2',
+                      tone.border
+                    )}
+                  >
+                    {ordered(section.items, pins).map(item => (
+                      <NavLink
+                        key={item.href}
+                        item={item}
+                        collapsed={false}
+                        onNavigate={onNavigate}
+                        iconBadge={tone.badge}
+                        small
+                        pin={pinOf(item.href)}
+                      />
+                    ))}
                   </div>
                 )}
               </div>
             );
-          const Icon = section.icon;
-          return (
-            <div key={section.label}>
-              <button
-                type="button"
-                onClick={() => toggleGroup(section.label, here)}
-                aria-expanded={!shut}
-                className={cn(
-                  'group/g flex h-9 w-full items-center gap-2.5 rounded-lg px-1.5 text-[13.5px] font-semibold transition-colors hover:bg-sidebar-accent/60',
-                  here ? 'text-foreground' : 'text-sidebar-foreground/85'
-                )}
-              >
-                {Icon && (
-                  <span
-                    className={cn(
-                      'grid size-6 shrink-0 place-items-center rounded-md shadow-sm transition-transform group-hover/g:scale-105',
-                      tone.badge
-                    )}
-                  >
-                    <Icon className="size-3.5" />
-                  </span>
-                )}
-                <span className="truncate">{section.label}</span>
-                {here && <span className={cn('size-1.5 rounded-full', tone.dot)} aria-hidden />}
-                <span className="ml-auto flex items-center gap-1.5">
-                  {shut && (
-                    <span className="rounded-full bg-sidebar-accent px-1.5 text-[11px] font-medium text-muted-foreground tabular">
-                      {section.items.length}
-                    </span>
-                  )}
-                  <ChevronRight
-                    className={cn(
-                      'size-3.5 text-muted-foreground transition-transform',
-                      !shut && 'rotate-90'
-                    )}
-                  />
-                </span>
-              </button>
-              {!shut && (
-                // the group's pages hang from a thin line in its colour
-                <div
-                  className={cn('mt-0.5 mb-1.5 ml-[18px] space-y-0.5 border-l-2 pl-2', tone.border)}
-                >
-                  {section.items.map(item => (
-                    <NavLink
-                      key={item.href}
-                      item={item}
-                      collapsed={false}
-                      onNavigate={onNavigate}
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
-          );
-        })}
+          })}
       </nav>
 
       <div className="space-y-0.5 border-t border-sidebar-border px-3 py-3">

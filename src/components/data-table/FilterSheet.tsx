@@ -10,19 +10,19 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Check, ChevronDown, ListFilter, RotateCcw, Search, X } from 'lucide-react';
 import { useDebounce } from 'use-debounce';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet';
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Spinner } from '@/components/common/states';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useChipLabel } from './FilterBar';
@@ -34,6 +34,8 @@ import type { FilterDef } from './types';
 import type { TableController } from './useTableState';
 
 const split = (v?: string) => (v ? v.split(',').filter(Boolean) : []);
+/** a facet value's own commas travel as %2C */
+const unComma = (v: string) => v.replaceAll('%2C', ',');
 const multiOf = (def: FilterDef) => 'multi' in def && !!def.multi;
 const names = (stored?: string): Record<string, string> => {
   try {
@@ -411,6 +413,58 @@ function GeoList({
   );
 }
 
+/**
+ * Values actually on file, with counts, under the other filters in the draft — asked when the
+ * picker opens. A comma inside a value is sent as %2C so the "a,b,c" list keeps it whole.
+ */
+function FacetList({
+  def,
+  value,
+  draft,
+  onChange,
+}: {
+  def: Extract<FilterDef, { type: 'facet' }>;
+  value?: string;
+  draft: Record<string, string>;
+  onChange: Change;
+}) {
+  const params = useMemo(() => {
+    const p = { ...draft };
+    delete p[def.key];
+    return p;
+  }, [draft, def.key]);
+  const q = useQuery({
+    queryKey: ['filter-facet', def.key, params],
+    queryFn: () => def.load(params),
+    staleTime: 60_000,
+    placeholderData: keepPreviousData,
+  });
+  const options = useMemo<Opt[]>(() => {
+    const found = (q.data ?? []).map(o => ({
+      value: o.value.replaceAll(',', '%2C'),
+      label: o.count == null ? o.label : `${o.label} · ${o.count.toLocaleString('en-IN')}`,
+    }));
+    // picked values the list no longer offers stay visible
+    const seen = new Set(found.map(o => o.value));
+    return [
+      ...split(value)
+        .filter(v => !seen.has(v))
+        .map(v => ({ value: v, label: unComma(v) })),
+      ...found,
+    ];
+  }, [q.data, value]);
+  return (
+    <CheckList
+      def={def}
+      options={options}
+      value={value}
+      loading={q.isFetching}
+      placeholder={`Search ${def.label.toLowerCase()}`}
+      onChange={v => onChange(v)}
+    />
+  );
+}
+
 /** one filter's input — shared by the filter sheet and the side panel */
 export function Control({
   def,
@@ -428,6 +482,8 @@ export function Control({
   switch (def.type) {
     case 'geo':
       return <GeoList def={def} value={value} draft={draft} onChange={onChange} />;
+    case 'facet':
+      return <FacetList def={def} value={value} draft={draft} onChange={onChange} />;
     case 'select':
       return def.options.length <= 8 ? (
         <Pills def={def} options={def.options} value={value} onChange={onChange} />
@@ -509,7 +565,7 @@ function SelectedBar({
                 ? fmtDate(draft[f.key])
                 : f.type === 'lookup' || f.type === 'master'
                   ? `${vals.length} picked`
-                  : vals.join(', ');
+                  : vals.map(unComma).join(', ');
         return (
           <span
             key={f.key}
@@ -557,7 +613,12 @@ function FilterCell({
 }) {
   const [open, setOpen] = useState(!!focus);
   return (
-    <div className="min-w-0">
+    <div
+      className="min-w-0 scroll-mt-4"
+      ref={el => {
+        if (focus && el) setTimeout(() => el.scrollIntoView({ block: 'center' }), 120);
+      }}
+    >
       {/* the label sits above the control, CASPA style */}
       <label className="mb-1 block truncate text-[11.5px] font-semibold tracking-wide text-muted-foreground uppercase">
         {def.label}
@@ -718,20 +779,17 @@ export function FilterSheet({
   };
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side="right"
-        className="flex flex-col gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[min(1200px,94vw)]"
-      >
-        <SheetHeader className="border-b px-6 py-4">
-          <SheetTitle className="flex items-center gap-2 text-lg">
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="flex h-[min(88vh,54rem)] w-[min(1200px,96vw)] max-w-none flex-col gap-0 p-0 sm:max-w-none">
+        <DialogHeader className="border-b px-6 py-4">
+          <DialogTitle className="flex items-center gap-2 text-lg">
             <ListFilter className="size-4.5" /> Filters
-          </SheetTitle>
-          <SheetDescription>
+          </DialogTitle>
+          <DialogDescription>
             Pick what to include. Nothing changes on the list until you apply. Several values in one
             filter mean “any of them”.
-          </SheetDescription>
-        </SheetHeader>
+          </DialogDescription>
+        </DialogHeader>
 
         <SelectedBar
           filters={everyFilter}
@@ -797,7 +855,7 @@ export function FilterSheet({
           )}
         </div>
 
-        <SheetFooter className="flex-row items-center justify-between border-t px-6 py-3">
+        <div className="flex flex-row items-center justify-between border-t px-6 py-3">
           <Button
             variant="ghost"
             size="sm"
@@ -815,8 +873,8 @@ export function FilterSheet({
             </Button>
             <Button onClick={apply}>Apply filters{count ? ` (${count})` : ''}</Button>
           </div>
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

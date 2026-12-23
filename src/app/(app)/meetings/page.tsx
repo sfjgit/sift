@@ -67,7 +67,7 @@ const OWNERS: { value: Owner; label: string }[] = [
 ];
 
 function MeetingsPage() {
-  const { can } = usePermissions();
+  const { can, isSuperAdmin } = usePermissions();
   const [bucket, setBucket] = useState<Bucket>('upcoming');
   // null = not chosen yet, so the probe below may widen for them
   const [ownerPick, setOwnerPick] = useState<Owner | null>(null);
@@ -85,8 +85,8 @@ function MeetingsPage() {
     !!ownProbe.data &&
     ownProbe.data.upcoming + ownProbe.data.held + ownProbe.data.needsApproval === 0;
 
-  /** a choice always wins; otherwise the probe decides where to start */
-  const owner: Owner = ownerPick ?? (ownsNothing ? 'all' : 'me');
+  /** a choice always wins; a super admin starts on Everyone; otherwise the probe decides */
+  const owner: Owner = ownerPick ?? (isSuperAdmin || ownsNothing ? 'all' : 'me');
   const setOwner = setOwnerPick;
   const [view, setView] = useState<View>('list');
   const [buId, setBuId] = useState<string | null>(null);

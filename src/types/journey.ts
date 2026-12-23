@@ -6,6 +6,7 @@ export type JourneyKind =
   | 'call'
   | 'task'
   | 'comment'
+  | 'mql'
   | 'meeting'
   | 'proposal'
   | 'deal'
@@ -20,7 +21,13 @@ export interface JourneyItem {
   title: string;
   detail: string | null;
   status: string | null;
-  ref?: { campaignId?: string; taskId?: string; channel?: 'EMAIL' | 'WHATSAPP' };
+  ref?: {
+    campaignId?: string;
+    taskId?: string;
+    channel?: 'EMAIL' | 'WHATSAPP';
+    mqlId?: string;
+    mqlFile?: 'sift' | 'caspa' | null;
+  };
 }
 
 /** GET /clients/:id/history — CASPA "Client & SPOC history" */
@@ -57,6 +64,7 @@ export interface SpocJourney {
     firstWhatsapp: string | null;
     firstReply: string | null;
     firstCall: string | null;
+    firstMql?: string | null;
     firstMeeting: string | null;
     firstHeldMeeting: string | null;
     firstProposal: string | null;

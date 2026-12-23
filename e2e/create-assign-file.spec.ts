@@ -14,14 +14,21 @@ test('📎 Create & Assign fills the stages from a Word file', async ({ page }) 
   page.on('console', m => {
     if (m.type() === 'error' && !/\/api\/media\//.test(m.location().url)) errors.push(m.text());
   });
-  await page.goto('/workspace', { timeout: 150_000, waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: /📣 Campaigns/ }).first().click();
+  await page.goto('/dashboard', { timeout: 150_000, waitUntil: 'domcontentloaded' });
+  await page
+    .getByRole('button', { name: /📣 Campaigns/ })
+    .first()
+    .click();
   await page.getByRole('button', { name: '✉️ Email' }).click();
   await page.getByRole('button', { name: 'Create Campaign', exact: true }).click();
   await page.getByLabel('Type them here').check();
   await page.locator('input[type=file][accept=".docx,.pdf"]').setInputFiles(process.env.E2E_DOCX!);
   await expect(page.getByText(/stages? read from the file/)).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByPlaceholder('Subject').first()).toHaveValue('Skilling partnership for {{client}}');
-  await expect(page.getByText('FU3 not found in the document: that follow-up will be skipped.')).toBeVisible();
+  await expect(page.getByPlaceholder('Subject').first()).toHaveValue(
+    'Skilling partnership for {{client}}'
+  );
+  await expect(
+    page.getByText('FU3 not found in the document: that follow-up will be skipped.')
+  ).toBeVisible();
   expect(errors).toEqual([]);
 });

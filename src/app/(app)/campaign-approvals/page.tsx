@@ -870,7 +870,9 @@ function RulesDialog({ onClose }: { onClose: () => void }) {
 
 function CampaignApprovalsPage() {
   const qc = useQueryClient();
-  const { state: f, set } = useUrlState(DEFAULTS);
+  const { isSuperAdmin } = usePermissions();
+  // a super admin oversees every approval, so starts on All (useUrlState freezes this on mount)
+  const { state: f, set } = useUrlState(isSuperAdmin ? { ...DEFAULTS, view: 'all' } : DEFAULTS);
   const params = useMemo(
     () => Object.fromEntries(Object.entries(f).filter(([k, v]) => v !== '' && k !== 'seg')),
     [f]

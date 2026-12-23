@@ -36,6 +36,7 @@ import { CallHistory, LogCallForm } from '@/features/calls/CallLog';
 import { SpocJourneyDialog } from '@/features/journey/Journey';
 import { AssignClientsDialog } from '@/features/clients/AssignClientsDialog';
 import { AddedTable, PreMqlDialog } from '@/features/leads/PreMql';
+import { AddMqlDialog, MqlTable } from '@/features/leads/MqlRecords';
 import { callPriorityApi, usersApi } from '@/lib/api/endpoints';
 import { cn } from '@/lib/utils';
 import { fmtDateTime, fmtInr, fmtNumber, fullName } from '@/lib/format';
@@ -49,6 +50,7 @@ type Tab =
   | 'email'
   | 'wa'
   | 'added'
+  | 'mqlRecords'
   | 'manual'
   | 'notCalled'
   | 'noSales'
@@ -114,6 +116,13 @@ const TABS: {
     hint: 'came back by call / WhatsApp / LinkedIn — recorded with ＋ Add Pre MQL',
     count: c => c.added,
     test: r => r.added.length > 0,
+  },
+  {
+    key: 'mqlRecords',
+    label: '📄 MQL + PDF',
+    hint: 'MQL records with their PDF — recorded with ＋ Add MQL (CASPA B2G My MQL)',
+    count: () => 0, // counted from /leads/mql, not the board
+    test: () => false,
   },
   {
     key: 'manual',
@@ -214,6 +223,12 @@ function LeadsPage() {
   const [open, setOpen] = useState<string | null>(null);
   const [journey, setJourney] = useState<{ id: string; name: string } | null>(null);
   const [adding, setAdding] = useState(false);
+  const [addingMql, setAddingMql] = useState(false);
+  const mqlCount = useQuery({
+    queryKey: ['leads-mql', false],
+    queryFn: () => callPriorityApi.mql(),
+    select: d => d.rows.length,
+  });
   const [assignFor, setAssignFor] = useState<LeadRow | null>(null);
   const canAssign = isSuperAdmin || can('clients.assign');
 
@@ -287,6 +302,9 @@ function LeadsPage() {
               <Plus /> Add Pre MQL
             </Button>
           )}
+          <Button size="sm" variant="outline" onClick={() => setAddingMql(true)}>
+            <Plus /> Add MQL
+          </Button>
           <Button
             size="sm"
             variant="ghost"
@@ -341,7 +359,13 @@ function LeadsPage() {
                       tab === t.key && 'bg-primary text-primary-foreground hover:bg-primary'
                     )}
                   >
-                    {c ? fmtNumber(t.count(c)) : '…'}
+                    {t.key === 'mqlRecords'
+                      ? mqlCount.data != null
+                        ? fmtNumber(mqlCount.data)
+                        : '…'
+                      : c
+                        ? fmtNumber(t.count(c))
+                        : '…'}
                   </button>
                 </td>
               ))}
@@ -362,13 +386,17 @@ function LeadsPage() {
             className="w-64"
           />
           <span className="text-[13px] text-muted-foreground">
-            {tab === 'added' ? 'every entry added by hand' : `${fmtNumber(rows.length)} leads`}
+            {tab === 'added'
+              ? 'every entry added by hand'
+              : tab === 'mqlRecords'
+                ? 'MQL records with their PDF'
+                : `${fmtNumber(rows.length)} leads`}
           </span>
         </div>
         <Button
           size="xs"
           variant="outline"
-          disabled={!rows.length || tab === 'added'}
+          disabled={!rows.length || tab === 'added' || tab === 'mqlRecords'}
           onClick={() => exportCsv(rows)}
         >
           <Download /> Export
@@ -377,6 +405,8 @@ function LeadsPage() {
 
       {tab === 'added' ? (
         <AddedTable canEdit={canAssign} search={search} />
+      ) : tab === 'mqlRecords' ? (
+        <MqlTable search={search} />
       ) : (
         <div className="crm-box crm-scroll min-h-0 flex-1">
           <table className="crm-sheet">
@@ -602,6 +632,7 @@ function LeadsPage() {
         </div>
       )}
       {adding && <PreMqlDialog onClose={() => setAdding(false)} />}
+      {addingMql && <AddMqlDialog onClose={() => setAddingMql(false)} />}
       {assignFor && (
         <AssignClientsDialog
           open

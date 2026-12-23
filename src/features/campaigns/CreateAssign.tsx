@@ -243,6 +243,9 @@ export function CreateAssignDialog({
     FRESH: { subject: '', body: '' },
   });
   const [resend, setResend] = useState(false);
+  // SL10 — CASPA's "Clients having Tech Stack & Training Programs" (KaaS) / "Tech & Job Stack" (TaaS)
+  const [stacksOnly, setStacksOnly] = useState(false);
+  const stacks = stacksOnly && (category === 'KaaS' || category === 'TaaS') ? category : null;
   const [sel, setSel] = useState<Set<string>>(
     () => new Set((preset?.spocIds ?? []).slice(0, MAX_SEL))
   );
@@ -298,8 +301,9 @@ export function CreateAssignDialog({
     if (preset) return { ids: preset.spocIds.join(',') };
     const p: Record<string, unknown> = { ...(params as Record<string, unknown>) };
     if (stage !== 'all') p.mailStage = stage;
+    if (stacks) p.stacks = stacks === 'KaaS' ? 'kaas' : 'taas';
     return p;
-  }, [params, preset, stage]);
+  }, [params, preset, stage, stacks]);
   const list = useQuery({
     queryKey: ['campaign-assign', 'spocs', listParams],
     queryFn: async () => {
@@ -495,6 +499,30 @@ export function CreateAssignDialog({
           </span>
         </label>
       </div>
+
+      {(category === 'KaaS' || category === 'TaaS') && !preset && (
+        <label
+          className="inline-flex items-center gap-1.5 text-xs"
+          title={
+            category === 'KaaS'
+              ? 'Only SPOCs whose client has both a Tech Stack report and Training Programs'
+              : 'Only SPOCs whose client has both a Tech Stack report and a Job Stack report'
+          }
+        >
+          <input
+            type="checkbox"
+            checked={stacksOnly}
+            onChange={e => {
+              setStacksOnly(e.target.checked);
+              setSel(new Set());
+              setNote('');
+            }}
+          />
+          {category === 'KaaS'
+            ? 'Clients having Tech Stack & Training Programs'
+            : 'Clients having Tech & Job Stack'}
+        </label>
+      )}
 
       {/* content */}
       <div className="space-y-2 rounded-md border p-2 text-xs">

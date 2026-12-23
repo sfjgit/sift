@@ -574,7 +574,13 @@ export interface Spoc {
       latestFy: string | null;
       latestSpentRs: string | null;
       csrEligible: boolean | null;
+      /** CASPA "CSR Category" band, "Authorised Category", "IT Expenses" */
+      caspaCsrCategory?: string | null;
+      authorisedCategory?: string | null;
+      itExpenses?: string | null;
     } | null;
+    /** list rows only: the client's main address (CASPA "State" / "Pincode" columns) */
+    locations?: { state: string | null; city: string | null; pincode: string | null }[];
     /** SL14 — the latest year with an annual revenue figure (CASPA annual_revenue) */
     corporateFinancials?: { fy: string; revenueRs: string | null }[];
   };
@@ -616,6 +622,12 @@ export interface Spoc {
   openTasks?: number;
   /** list rows only: CASPA's own ids (Client ID / SPOC ID columns) */
   caspaId?: { spoc: number | null; client: number | null };
+  /** list rows only: CASPA "Skilling Programs" / "Placement Execution" — how many on file (null = hidden) */
+  programs?: { skilling: number | null; placement: number | null };
+  /** list rows only: CASPA "Client Campaigns" / "SPOC Campaigns" — distinct campaigns that reached them */
+  campaignsRun?: { client: number; spoc: number };
+  /** CASPA "Distance (km)" from our nearest office */
+  distanceKm?: string | null;
   leadStageAt: string | null;
   leadStageBy: Person | null;
   callPriority: boolean;

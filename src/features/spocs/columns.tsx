@@ -165,7 +165,46 @@ export const spocFilters: FilterDef[] = [
   },
   { key: 'projectId', label: 'Project', type: 'lookup', multi: true, lookupType: 'PROJECT' },
   { key: 'erp', label: 'ERP', type: 'text', placeholder: 'SAP, Oracle…' },
+  // ── where: the SPOC's own address, then the client's main office (CASPA f_state … f_c_country).
+  // The lists are the values on file, with SPOC counts under the other filters picked.
+  ...(
+    [
+      ['state', 'SPOC state', 'Where the person sits, as written on the SPOC.'],
+      ['district', 'SPOC district', undefined],
+      ['city', 'SPOC city', 'Many SPOCs have no city on file; state is the fuller filter.'],
+      ['cCountry', 'Client country', 'The country of the client’s main office.'],
+      ['cState', 'Client state', 'The state of the client’s main office.'],
+      ['cDistrict', 'Client district', undefined],
+    ] as const
+  ).map(
+    ([key, label, hint]): FilterDef => ({
+      key,
+      label,
+      hint,
+      type: 'facet',
+      multi: true,
+      group: 'Location',
+      load: params => spocsApi.facet({ ...params, key }),
+    })
+  ),
+  {
+    key: 'pincode',
+    label: 'SPOC pincode',
+    type: 'text',
+    group: 'Location',
+    placeholder: '560100, 560001',
+  },
+  {
+    key: 'cPincode',
+    label: 'Client pincode',
+    type: 'text',
+    group: 'Location',
+    placeholder: '560100, 560001',
+  },
 ];
+
+/** filters about the client's own address: meaningless on one client's page */
+export const CLIENT_ADDRESS_FILTERS = ['cCountry', 'cState', 'cDistrict', 'cPincode'];
 
 export const spocFilterKeys = spocFilters.map(f => f.key);
 

@@ -15,14 +15,20 @@
 
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Check, ChevronDown, SlidersHorizontal, X } from 'lucide-react';
+import { Check, ChevronDown, Search, SlidersHorizontal, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { useLookups, useMasters } from '@/hooks/queries';
 import {
   desigLine,
@@ -431,6 +437,9 @@ export function FilterPanel({
   onChange,
   params,
   idList,
+  open: openProp,
+  onOpenChange,
+  focusKey,
 }: {
   value: FilterValues;
   onChange: (patch: Partial<FilterValues>) => void;
@@ -438,7 +447,21 @@ export function FilterPanel({
   params: object;
   /** CASPA's "Client / SPOC IDs" upload — admins and developers only, so it comes in from outside */
   idList?: React.ReactNode;
+  /** controlled from outside when a "filters on" chip opens the dialog on one filter */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** the filter (a FilterValues key) to scroll to and highlight */
+  focusKey?: string | null;
 }) {
+  const [openSelf, setOpenSelf] = useState(false);
+  const open = openProp ?? openSelf;
+  const setOpen = (o: boolean) => (onOpenChange ? onOpenChange(o) : setOpenSelf(o));
+  const [find, setFind] = useState('');
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setFind('');
+  }
   const slMasters = useMasters('service-lines').data;
   const slParam = (params as { serviceLineId?: string | string[] }).serviceLineId;
   const slIds = Array.isArray(slParam) ? slParam : slParam ? String(slParam).split(',') : [];
@@ -495,201 +518,369 @@ export function FilterPanel({
     />
   );
 
-  const group = (title: string, children: React.ReactNode) => (
-    <div className="flex flex-col gap-2">
-      <p className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
-        {title}
-      </p>
-      <div className="grid grid-cols-2 gap-2">{children}</div>
-    </div>
-  );
+  // every filter as data: its label, the FilterValues keys it sets, and its control — so the
+  // dialog can search them, count what is on per group, and scroll to one when a chip is clicked
+  type Item = { label: string; keys: Key[]; node: React.ReactNode; wide?: boolean };
+  const it = (label: string, keys: Key[], node: React.ReactNode, wide?: boolean): Item => ({
+    label,
+    keys,
+    node,
+    wide,
+  });
+  const pk = (label: string, key: Key, more?: Parameters<typeof pick>[2]) =>
+    it(label, [key], pick(label, key, more));
+
+  const groups: { title: string; items: Item[] }[] = [
+    ...(idList
+      ? [{ title: 'Client / SPOC IDs', items: [it('Client / SPOC IDs', [], idList)] }]
+      : []),
+    {
+      title: 'Who owns it · what happened',
+      items: [
+        pk('SPOC by', 'handlerId', { labels: peopleChoices }),
+        it(
+          'Assigned sales',
+          ['assignedTo'],
+          <MultiPicker
+            label="Assigned sales"
+            options={peopleChoices}
+            loading={people.isLoading}
+            value={value.assignedTo}
+            onChange={v => onChange({ assignedTo: v })}
+          />
+        ),
+        it(
+          'Call status',
+          ['callStatus'],
+          <MultiPicker
+            label="Call status"
+            options={CALL_CHOICES}
+            value={value.callStatus}
+            onChange={v => onChange({ callStatus: v })}
+          />
+        ),
+        it(
+          'Reached by',
+          ['reached'],
+          <MultiPicker
+            label="Reached by"
+            options={REACHED_CHOICES}
+            value={value.reached}
+            onChange={v => onChange({ reached: v })}
+          />
+        ),
+        it(
+          'Modified',
+          ['modFrom', 'modTo'],
+          <ModifiedFilter
+            from={value.modFrom}
+            to={value.modTo}
+            onChange={(modFrom, modTo) => onChange({ modFrom, modTo })}
+          />,
+          true
+        ),
+      ],
+    },
+    {
+      title: 'The client',
+      items: [
+        pk('Industry', 'industryId', { labels: asChoices(industry.data) }),
+        pk('Category', 'clientCategoryId', { labels: asChoices(category.data) }),
+        pk('Sub category', 'subCategory'),
+        pk('Employee size', 'employeeSizeId', { labels: asChoices(empSize.data) }),
+        pk('CSR spent FY', 'csrFy', { fallback: opts.data?.csrFy ?? [] }),
+        pk('CSR category', 'csrCategory', {
+          fallback: opts.data?.csrCategory ?? [],
+          extra: [{ value: 'N/A', label: 'N/A (none)' }],
+        }),
+        pk('Yr. incorporated', 'yrIn'),
+        pk('Technology type', 'technologyType'),
+        pk('Internship type', 'internshipType'),
+        pk('Sector', 'sector'),
+        pk('Sub sector', 'subSector'),
+        it(
+          'Listed',
+          ['listed'],
+          <YesNo label="Listed" value={value.listed} onChange={v => onChange({ listed: v })} />
+        ),
+        it(
+          'Group',
+          ['groupName'],
+          <TextFilter
+            label="Group"
+            placeholder="e.g. Tata"
+            value={value.groupName}
+            onChange={v => onChange({ groupName: v })}
+          />
+        ),
+      ],
+    },
+    {
+      title: 'Where the client is',
+      items: [
+        pk('Country', 'cCountry'),
+        pk('State', 'cState'),
+        pk('District', 'cDistrict'),
+        pk('Pincode', 'cPincode'),
+        pk('Region', 'region'),
+        pk('Implementing state', 'implementingState'),
+      ],
+    },
+    {
+      title: 'Technographics',
+      items: TECHNOGRAPHICS.map(t =>
+        it(
+          t.label,
+          [],
+          <FacetPicker
+            key={t.code}
+            label={t.label}
+            facet={`tech:${t.code}`}
+            prefix={`${t.code}:`}
+            params={params}
+            value={value.tech}
+            onChange={v => onChange({ tech: v })}
+          />
+        )
+      ),
+    },
+    {
+      title: 'Where the SPOC is',
+      items: [
+        pk('State', 'state', { fallback: opts.data?.state ?? [] }),
+        pk('District', 'district', { fallback: opts.data?.district ?? [] }),
+        pk('City', 'city', { fallback: opts.data?.city ?? [] }),
+        it(
+          'Pincode',
+          ['pincode'],
+          <TextFilter
+            label="Pincode"
+            placeholder="560100"
+            value={value.pincode}
+            onChange={v => onChange({ pincode: v })}
+          />
+        ),
+        pk('Distance', 'distance'),
+      ],
+    },
+    {
+      title: 'The person',
+      items: [
+        it(
+          'Designation',
+          ['desig'],
+          <FacetPicker
+            label="Designation"
+            facet="desig"
+            params={params}
+            value={value.desig}
+            onChange={v => onChange({ desig: v })}
+            commaSafe
+            extra={DES_PRIORITY_EXTRA}
+            decorate={starPriority(desLine)}
+          />
+        ),
+        it(
+          'Designation contains',
+          ['designation'],
+          <TextFilter
+            label="Designation contains"
+            placeholder="e.g. CIO"
+            value={value.designation}
+            onChange={v => onChange({ designation: v })}
+          />
+        ),
+        pk('Seniority', 'seniority', { fallback: opts.data?.seniority ?? [] }),
+        pk('Role category', 'roleCategoryId', { labels: asChoices(roleCat.data) }),
+        pk('Decision authority', 'decisionAuthorityId', { labels: asChoices(decision.data) }),
+        pk('Org type', 'orgTypeId', { labels: asChoices(orgType.data) }),
+        pk('SPOC revenue', 'revenueBandId', { labels: asChoices(revenue.data) }),
+      ],
+    },
+    {
+      title: 'Sales & provenance',
+      items: [
+        pk('SPOC status', 'salesStatusId', { labels: asChoices(salesStatus.data) }),
+        pk('Source', 'sourceId', { labels: asChoices(source.data) }),
+        it(
+          'ERP',
+          ['erp'],
+          <TextFilter
+            label="ERP"
+            placeholder="e.g. SAP"
+            value={value.erp}
+            onChange={v => onChange({ erp: v })}
+          />
+        ),
+      ],
+    },
+  ];
+  // technographics all write `tech`; mark the group, not each picker
+  for (const g of groups)
+    if (g.title === 'Technographics') g.items.forEach(i => (i.keys = ['tech']));
+
+  const isOn = (i: Item) =>
+    i.keys.some(k => {
+      const x = value[k];
+      return Array.isArray(x) ? x.length > 0 : !!x;
+    });
+  const needle = find.trim().toLowerCase();
+  const shown = groups
+    .map(g => ({
+      ...g,
+      items: g.items.filter(i => !needle || `${g.title} ${i.label}`.toLowerCase().includes(needle)),
+    }))
+    .filter(g => g.items.length);
+  const slug = (t: string) => `wf-g-${t.replace(/[^a-z]+/gi, '-').toLowerCase()}`;
+
+  // a chip was clicked: scroll its filter into view and ring it for a moment
+  const [flash, setFlash] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open || !focusKey) return;
+    const t = setTimeout(() => {
+      const el = document.querySelector(`[data-fkeys~="${focusKey}"]`);
+      el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      setFlash(focusKey);
+    }, 150);
+    const u = setTimeout(() => setFlash(null), 2600);
+    return () => {
+      clearTimeout(t);
+      clearTimeout(u);
+    };
+  }, [open, focusKey]);
 
   return (
-    <Sheet>
-      <SheetTrigger asChild>
-        <Button variant={active ? 'default' : 'outline'} size="sm">
-          <SlidersHorizontal />
-          Filters
-          {active > 0 && (
-            <span className="ml-0.5 rounded-full bg-background/25 px-1.5 text-[11px] tabular">
-              {active}
-            </span>
-          )}
-        </Button>
-      </SheetTrigger>
-      <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-lg">
-        <SheetHeader className="flex-row items-center justify-between border-b border-border px-4 py-3">
-          <SheetTitle>Filters{active > 0 && ` · ${active} on`}</SheetTitle>
-          {active > 0 && (
-            <Button variant="ghost" size="sm" onClick={() => onChange(EMPTY_FILTERS)}>
-              <X /> Clear all
-            </Button>
-          )}
-        </SheetHeader>
+    <>
+      <Button variant={active ? 'default' : 'outline'} size="sm" onClick={() => setOpen(true)}>
+        <SlidersHorizontal />
+        Filters
+        {active > 0 && (
+          <span className="ml-0.5 rounded-full bg-background/25 px-1.5 text-[11px] tabular">
+            {active}
+          </span>
+        )}
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="flex h-[min(88vh,54rem)] w-[min(1120px,96vw)] max-w-none flex-col gap-0 p-0 sm:max-w-none">
+          <DialogHeader className="border-b px-5 pt-4 pb-3">
+            <DialogTitle className="flex items-center gap-2 text-lg">
+              <SlidersHorizontal className="size-4.5" /> Filters
+              {active > 0 && (
+                <span className="rounded-full bg-primary/10 px-2 text-[13px] font-medium text-primary">
+                  {active} on
+                </span>
+              )}
+            </DialogTitle>
+            <DialogDescription>
+              Each list shows what is left under the other filters, with SPOC counts. Changes apply
+              as you pick.
+            </DialogDescription>
+            <div className="mt-1 flex items-center gap-2">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  value={find}
+                  onChange={e => setFind(e.target.value)}
+                  placeholder="Find a filter — e.g. country, designation, CSR, call status…"
+                  className="h-10 w-full rounded-lg border-[1.5px] bg-card pr-9 pl-9 text-[14px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+                  aria-label="Find a filter"
+                  autoFocus={!focusKey}
+                />
+                {find && (
+                  <button
+                    type="button"
+                    onClick={() => setFind('')}
+                    className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
+                    aria-label="Clear the search"
+                  >
+                    <X className="size-4" />
+                  </button>
+                )}
+              </div>
+              {active > 0 && (
+                <Button variant="ghost" size="sm" onClick={() => onChange(EMPTY_FILTERS)}>
+                  <X /> Clear all
+                </Button>
+              )}
+            </div>
+          </DialogHeader>
 
-        <ScrollArea className="min-h-0 flex-1">
-          <div className="flex flex-col gap-5 p-4">
-            <p className="text-[11px] text-muted-foreground">
-              Each list shows what is left under the other filters set, with SPOC counts.
-            </p>
-            {idList && group('Client / SPOC IDs', idList)}
-            {group(
-              'Who owns it · what happened',
-              <>
-                {pick('SPOC by', 'handlerId', { labels: peopleChoices })}
-                <MultiPicker
-                  label="Assigned sales"
-                  options={peopleChoices}
-                  loading={people.isLoading}
-                  value={value.assignedTo}
-                  onChange={v => onChange({ assignedTo: v })}
-                />
-                <MultiPicker
-                  label="Call status"
-                  options={CALL_CHOICES}
-                  value={value.callStatus}
-                  onChange={v => onChange({ callStatus: v })}
-                />
-                <MultiPicker
-                  label="Reached by"
-                  options={REACHED_CHOICES}
-                  value={value.reached}
-                  onChange={v => onChange({ reached: v })}
-                />
-                <ModifiedFilter
-                  from={value.modFrom}
-                  to={value.modTo}
-                  onChange={(modFrom, modTo) => onChange({ modFrom, modTo })}
-                />
-              </>
-            )}
+          <div className="flex min-h-0 flex-1">
+            {/* the groups, with how many are on in each — click to jump */}
+            <nav
+              aria-label="Filter groups"
+              className="hidden w-56 shrink-0 flex-col gap-0.5 overflow-y-auto border-r bg-muted/30 p-2 md:flex"
+            >
+              {shown.map(g => {
+                const on = g.items.filter(isOn).length;
+                return (
+                  <button
+                    key={g.title}
+                    type="button"
+                    onClick={() =>
+                      document
+                        .getElementById(slug(g.title))
+                        ?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+                    }
+                    className="flex items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13.5px] hover:bg-muted"
+                  >
+                    <span className="min-w-0 flex-1 truncate">{g.title}</span>
+                    {on > 0 ? (
+                      <span className="rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground">
+                        {on}
+                      </span>
+                    ) : (
+                      <span className="text-[11px] text-muted-foreground">{g.items.length}</span>
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
 
-            {group(
-              'The client',
-              <>
-                {pick('Industry', 'industryId', { labels: asChoices(industry.data) })}
-                {pick('Category', 'clientCategoryId', { labels: asChoices(category.data) })}
-                {pick('Sub category', 'subCategory')}
-                {pick('Employee size', 'employeeSizeId', { labels: asChoices(empSize.data) })}
-                {pick('CSR spent FY', 'csrFy', { fallback: opts.data?.csrFy ?? [] })}
-                {pick('CSR category', 'csrCategory', {
-                  fallback: opts.data?.csrCategory ?? [],
-                  extra: [{ value: 'N/A', label: 'N/A (none)' }],
-                })}
-                {pick('Yr. incorporated', 'yrIn')}
-                {pick('Technology type', 'technologyType')}
-                {pick('Internship type', 'internshipType')}
-                {pick('Sector', 'sector')}
-                {pick('Sub sector', 'subSector')}
-                <YesNo
-                  label="Listed"
-                  value={value.listed}
-                  onChange={v => onChange({ listed: v })}
-                />
-                <TextFilter
-                  label="Group"
-                  placeholder="e.g. Tata"
-                  value={value.groupName}
-                  onChange={v => onChange({ groupName: v })}
-                />
-              </>
-            )}
-
-            {group(
-              'Where the client is',
-              <>
-                {pick('State', 'cState')}
-                {pick('District', 'cDistrict')}
-                {pick('Pincode', 'cPincode')}
-                {pick('Country', 'cCountry')}
-                {pick('Region', 'region')}
-                {pick('Implementing state', 'implementingState')}
-              </>
-            )}
-
-            {group(
-              'Technographics',
-              <>
-                {TECHNOGRAPHICS.map(t => (
-                  <FacetPicker
-                    key={t.code}
-                    label={t.label}
-                    facet={`tech:${t.code}`}
-                    prefix={`${t.code}:`}
-                    params={params}
-                    value={value.tech}
-                    onChange={v => onChange({ tech: v })}
-                  />
-                ))}
-              </>
-            )}
-
-            {group(
-              'Where the SPOC is',
-              <>
-                {pick('State', 'state', { fallback: opts.data?.state ?? [] })}
-                {pick('District', 'district', { fallback: opts.data?.district ?? [] })}
-                {pick('City', 'city', { fallback: opts.data?.city ?? [] })}
-                <TextFilter
-                  label="Pincode"
-                  placeholder="560100"
-                  value={value.pincode}
-                  onChange={v => onChange({ pincode: v })}
-                />
-                {pick('Distance', 'distance')}
-              </>
-            )}
-
-            {group(
-              'The person',
-              <>
-                <FacetPicker
-                  label="Designation"
-                  facet="desig"
-                  params={params}
-                  value={value.desig}
-                  onChange={v => onChange({ desig: v })}
-                  commaSafe
-                  extra={DES_PRIORITY_EXTRA}
-                  decorate={starPriority(desLine)}
-                />
-                <TextFilter
-                  label="Designation contains"
-                  placeholder="e.g. CIO"
-                  value={value.designation}
-                  onChange={v => onChange({ designation: v })}
-                />
-                {pick('Seniority', 'seniority', { fallback: opts.data?.seniority ?? [] })}
-                {pick('Role category', 'roleCategoryId', { labels: asChoices(roleCat.data) })}
-                {pick('Decision authority', 'decisionAuthorityId', {
-                  labels: asChoices(decision.data),
-                })}
-                {pick('Org type', 'orgTypeId', { labels: asChoices(orgType.data) })}
-                {pick('SPOC revenue', 'revenueBandId', { labels: asChoices(revenue.data) })}
-              </>
-            )}
-
-            {group(
-              'Sales & provenance',
-              <>
-                {pick('SPOC status', 'salesStatusId', { labels: asChoices(salesStatus.data) })}
-                {pick('Source', 'sourceId', { labels: asChoices(source.data) })}
-                <TextFilter
-                  label="ERP"
-                  placeholder="e.g. SAP"
-                  value={value.erp}
-                  onChange={v => onChange({ erp: v })}
-                />
-              </>
-            )}
+            <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-4">
+              {!shown.length && (
+                <p className="py-10 text-center text-[14px] text-muted-foreground">
+                  No filter matches “{find}”.
+                </p>
+              )}
+              {shown.map(g => (
+                <section key={g.title} id={slug(g.title)} className="scroll-mt-2 space-y-2.5">
+                  <h3 className="flex items-center gap-2 border-b pb-1 text-[12px] font-bold tracking-[0.06em] text-muted-foreground uppercase">
+                    {g.title}
+                  </h3>
+                  <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-3">
+                    {g.items.map((i, n) => (
+                      <div
+                        key={`${i.label}-${n}`}
+                        data-fkeys={i.keys.join(' ')}
+                        className={cn(
+                          'rounded-lg p-1.5 transition-shadow',
+                          i.wide && 'sm:col-span-2',
+                          isOn(i) && 'bg-primary/5',
+                          flash && i.keys.includes(flash as Key) && 'ring-2 ring-primary'
+                        )}
+                      >
+                        {i.node}
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              ))}
+            </div>
           </div>
-        </ScrollArea>
-      </SheetContent>
-    </Sheet>
+
+          <div className="flex items-center justify-between border-t px-5 py-3">
+            <span className="text-[13px] text-muted-foreground">
+              {active ? `${active} filter${active === 1 ? '' : 's'} on` : 'No filter on'}
+            </span>
+            <Button onClick={() => setOpen(false)}>Done</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
-/** the priority choice is named even before the list is first fetched */
 const DES_PRIORITY_EXTRA: Choice[] = [{ value: DES_PRIORITY_TOKEN, label: DES_PRIORITY_LABEL }];
 const starPriority =
   (line: DesigLine) =>
@@ -729,7 +920,7 @@ function ModifiedFilter({
     ['Last 30 days', ago(29), day(now)],
   ];
   return (
-    <div className="col-span-2 flex flex-col gap-1">
+    <div className="flex flex-col gap-1">
       <span className="text-xs text-muted-foreground">Modified</span>
       <div className="flex flex-wrap gap-1">
         {presets.map(([label, f, t]) => (

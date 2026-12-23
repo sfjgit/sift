@@ -21,7 +21,7 @@ function watchConsole(page: Page) {
 test('💬 WhatsApp tabs: status, create, approvals, history', async ({ page }) => {
   test.setTimeout(300_000);
   const errors = watchConsole(page);
-  await page.goto('/workspace', { timeout: 150_000, waitUntil: 'domcontentloaded' });
+  await page.goto('/dashboard', { timeout: 150_000, waitUntil: 'domcontentloaded' });
   await page
     .getByRole('button', { name: /📣 Campaigns/ })
     .first()

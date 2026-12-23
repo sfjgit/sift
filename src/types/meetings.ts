@@ -300,6 +300,11 @@ export interface Coverage {
     withoutSkilling: number;
     withPlacement: number;
     withoutPlacement: number;
+    /** SL11 — clients with a Tech Stack / Job Stack report on file (CASPA tbl_client_attachments) */
+    withTech: number;
+    withoutTech: number;
+    withJob: number;
+    withoutJob: number;
   };
   /** touched by a task, note, logged call or recorded activity */
   worked: { clients: number; notWorked: number; spocs: number; spocsNotWorked: number };
