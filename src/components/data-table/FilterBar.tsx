@@ -136,6 +136,7 @@ export function FilterControl({
         />
       );
     case 'geo':
+    case 'facet':
     case 'text':
       return (
         <TextFilter
@@ -187,6 +188,7 @@ export function useChipLabel(def: FilterDef, value: string, stored?: string) {
       if (def.type === 'master') return masters.data?.find(m => m.id === v)?.name ?? '…';
       if (def.type === 'user') return parseNames(stored)[v] ?? 'Selected person';
       if (def.type === 'date') return fmtDate(v);
+      if (def.type === 'facet') return v.replaceAll('%2C', ',');
       return v;
     };
     if (!isMulti(def)) {

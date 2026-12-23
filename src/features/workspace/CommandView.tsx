@@ -791,9 +791,23 @@ export function CommandView() {
   /** a choice always wins; a super admin starts on Everyone; otherwise the probe decides */
   const owner: Owner = ownerPick ?? (isSuperAdmin || ownsNothing ? 'all' : 'me');
 
-  // cards + the funnel counts behind the pills — same owner / BU / SL slice
+  // the filter panel, whole, for the cards: they count only the SPOCs those filters keep
+  // (sent as one query string — the panel's `state` is the SPOC's, the cards' own `state` is not)
+  const panelQs = useMemo(
+    () =>
+      new URLSearchParams(
+        Object.entries(filters).flatMap(([k, v]) => {
+          const s = Array.isArray(v) ? v.join(',') : v ? String(v) : '';
+          return s ? [[k, s]] : [];
+        })
+      ).toString(),
+    [filters]
+  );
+
+  // cards + the funnel counts behind the pills — same owner / BU / SL slice, and the panel's filters
   const summaryParams = useMemo(
     () => ({
+      f: panelQs || undefined,
       owner,
       businessUnitId: buId || undefined,
       serviceLineId: slId || undefined,
@@ -801,7 +815,7 @@ export function CommandView() {
       // the cards narrow with the grid; a card reading 47,619 above an IT-only grid is a lie
       segment: seg || undefined,
     }),
-    [owner, buId, slId, search, seg]
+    [panelQs, owner, buId, slId, search, seg]
   );
 
   const [spocSummaryOpen, setSpocSummaryOpen] = useState(false);
@@ -958,6 +972,21 @@ export function CommandView() {
     void _d;
     return rest;
   }, [spocParams]);
+
+  // the segment tabs normally show the whole scope (filter-options); once the panel narrows the
+  // list, they are counted under every filter set but the tab itself
+  const segParams = useMemo(() => {
+    const { segment: _s, ...rest } = drillParams;
+    void _s;
+    return rest;
+  }, [drillParams]);
+  const segFiltered = activeFilters > 0 || !!u.idset || !!u.mailStage;
+  const segCounts = useQuery({
+    queryKey: ['spocs', 'segments', segParams],
+    queryFn: () => spocsApi.segments(segParams),
+    enabled: canSpocs && segFiltered,
+    placeholderData: keepPreviousData,
+  });
 
   const list = view === 'spocs' ? spocList : clientList;
   const total = (view === 'spocs' ? spocList.data?.meta.total : clientList.data?.meta.total) ?? 0;
@@ -1238,10 +1267,11 @@ export function CommandView() {
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Segment">
             {SEGMENTS.filter(t => t.value !== 'itexp' || isSuperAdmin).map(t => {
-              const n = scope.data?.segments[t.of];
+              const n = segFiltered ? segCounts.data?.[t.of] : scope.data?.segments[t.of];
               // a tab with nothing behind it is shown, not hidden: people ask where it went.
               // CASPA does the same with its IMPL_AVAILABLE / ITEXP_AVAILABLE flags.
-              const empty = scope.isSuccess && n === 0 && t.value !== '';
+              const empty =
+                (segFiltered ? segCounts.isSuccess : scope.isSuccess) && n === 0 && t.value !== '';
               return (
                 <button
                   key={t.value || 'all'}

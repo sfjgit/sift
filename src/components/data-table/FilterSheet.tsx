@@ -10,6 +10,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Check, ChevronDown, ListFilter, RotateCcw, Search, X } from 'lucide-react';
 import { useDebounce } from 'use-debounce';
 import { Button } from '@/components/ui/button';
@@ -34,6 +35,8 @@ import type { FilterDef } from './types';
 import type { TableController } from './useTableState';
 
 const split = (v?: string) => (v ? v.split(',').filter(Boolean) : []);
+/** a facet value's own commas travel as %2C */
+const unComma = (v: string) => v.replaceAll('%2C', ',');
 const multiOf = (def: FilterDef) => 'multi' in def && !!def.multi;
 const names = (stored?: string): Record<string, string> => {
   try {
@@ -411,6 +414,58 @@ function GeoList({
   );
 }
 
+/**
+ * Values actually on file, with counts, under the other filters in the draft — asked when the
+ * picker opens. A comma inside a value is sent as %2C so the "a,b,c" list keeps it whole.
+ */
+function FacetList({
+  def,
+  value,
+  draft,
+  onChange,
+}: {
+  def: Extract<FilterDef, { type: 'facet' }>;
+  value?: string;
+  draft: Record<string, string>;
+  onChange: Change;
+}) {
+  const params = useMemo(() => {
+    const p = { ...draft };
+    delete p[def.key];
+    return p;
+  }, [draft, def.key]);
+  const q = useQuery({
+    queryKey: ['filter-facet', def.key, params],
+    queryFn: () => def.load(params),
+    staleTime: 60_000,
+    placeholderData: keepPreviousData,
+  });
+  const options = useMemo<Opt[]>(() => {
+    const found = (q.data ?? []).map(o => ({
+      value: o.value.replaceAll(',', '%2C'),
+      label: o.count == null ? o.label : `${o.label} · ${o.count.toLocaleString('en-IN')}`,
+    }));
+    // picked values the list no longer offers stay visible
+    const seen = new Set(found.map(o => o.value));
+    return [
+      ...split(value)
+        .filter(v => !seen.has(v))
+        .map(v => ({ value: v, label: unComma(v) })),
+      ...found,
+    ];
+  }, [q.data, value]);
+  return (
+    <CheckList
+      def={def}
+      options={options}
+      value={value}
+      loading={q.isFetching}
+      placeholder={`Search ${def.label.toLowerCase()}`}
+      onChange={v => onChange(v)}
+    />
+  );
+}
+
 /** one filter's input — shared by the filter sheet and the side panel */
 export function Control({
   def,
@@ -428,6 +483,8 @@ export function Control({
   switch (def.type) {
     case 'geo':
       return <GeoList def={def} value={value} draft={draft} onChange={onChange} />;
+    case 'facet':
+      return <FacetList def={def} value={value} draft={draft} onChange={onChange} />;
     case 'select':
       return def.options.length <= 8 ? (
         <Pills def={def} options={def.options} value={value} onChange={onChange} />
@@ -509,7 +566,7 @@ function SelectedBar({
                 ? fmtDate(draft[f.key])
                 : f.type === 'lookup' || f.type === 'master'
                   ? `${vals.length} picked`
-                  : vals.join(', ');
+                  : vals.map(unComma).join(', ');
         return (
           <span
             key={f.key}

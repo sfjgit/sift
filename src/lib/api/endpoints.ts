@@ -330,6 +330,8 @@ export const spocsApi = {
   filterOptions: () => api.get<SpocFilterOptions>('/spocs/filter-options'),
   /** one dropdown's values under every OTHER filter set (CASPA's faceted filter_options) */
   facet: (params: object) => api.get<FilterOption[]>('/spocs/facet', params),
+  /** the segment tabs' sizes under the filters set (the tab itself left out) */
+  segments: (params: object) => api.get<SpocFilterOptions['segments']>('/spocs/segments', params),
   /** CASPA's "Client / SPOC IDs" upload filter: save a list, then send ?idset=<id> */
   createIdList: (body: { name: string; clients: string[]; spocs: string[] }) =>
     api.post<SpocIdListInfo & { skipped: number }>('/spocs/id-lists', body),

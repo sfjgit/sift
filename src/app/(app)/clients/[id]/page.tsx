@@ -65,7 +65,7 @@ import { PipelinePanel } from '@/features/pipeline/PipelinePanel';
 import { CsrSkilling } from '@/features/clients/detail/CsrSkilling';
 import { ClientProgrammesPanel } from '@/features/programmes/Programmes';
 import { MarketingAssets, SalesAssets } from '@/features/clients/detail/AssetsSections';
-import { spocColumns, spocFilters } from '@/features/spocs/columns';
+import { CLIENT_ADDRESS_FILTERS, spocColumns, spocFilters } from '@/features/spocs/columns';
 import { tourTarget } from '@/features/tour/tour.constants';
 import { useTour } from '@/features/tour/useTour';
 import { clientDetailTour } from '@/features/tour/tours/catalog';
@@ -153,7 +153,10 @@ const REPORT_SECTIONS = new Set<string>([
 function ClientSpocs({ client }: { client: ClientDetail }) {
   const openSpocDialog = useUi(s => s.openSpocDialog);
   const { can } = usePermissions();
-  const filters = useMemo(() => spocFilters.filter(f => f.key !== 'clientId'), []);
+  const filters = useMemo(
+    () => spocFilters.filter(f => f.key !== 'clientId' && !CLIENT_ADDRESS_FILTERS.includes(f.key)),
+    []
+  );
   const table = useTableState('client-spocs', ['clientId', ...filters.map(f => f.key)], {
     syncUrl: false,
     filters: { clientId: client.id },
