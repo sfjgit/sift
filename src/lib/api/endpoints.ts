@@ -658,6 +658,18 @@ export const callPriorityApi = {
   editManual: (id: string, body: import('@/types/callPriority').PreMqlBody) =>
     api.put<{ id: string; assigned: boolean }>(`/leads/manual/${id}`, body),
   deleteManual: (id: string) => api.delete<{ id: string }>(`/leads/manual/${id}`),
+  /** CASPA b2g "＋ Add MQL" + "🎯 My MQL": MQL records with their PDF */
+  mql: (params?: { mine?: 'true'; spocId?: string }) =>
+    api.get<import('@/types/callPriority').MqlList>('/leads/mql', params),
+  addMql: (body: { spocId: string; receivedOn: string; assignedToId: string; file: File }) => {
+    const form = new FormData();
+    form.append('spocId', body.spocId);
+    form.append('receivedOn', body.receivedOn);
+    form.append('assignedToId', body.assignedToId);
+    form.append('file', body.file);
+    return api.upload<{ id: string }>('/leads/mql', form);
+  },
+  mqlFile: (id: string) => api.get<{ url: string }>(`/leads/mql/${id}/file`),
 };
 
 export const repliesApi = {

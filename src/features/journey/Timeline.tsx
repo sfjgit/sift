@@ -16,11 +16,14 @@ import {
   MessageSquareReply,
   Phone,
   StickyNote,
+  Target,
   type LucideIcon,
 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Pill, type Tone } from '@/components/common/badges';
+import { toast } from 'sonner';
 import { MessageLogDialog } from '@/features/campaigns/MessageLog';
+import { callPriorityApi } from '@/lib/api/endpoints';
 import { fmtDateTime, fmtNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { JourneyItem, JourneyKind } from '@/types/journey';
@@ -33,6 +36,7 @@ export const KIND: Record<JourneyKind, { label: string; icon: LucideIcon; tone: 
   call: { label: 'Call', icon: Phone, tone: 'warning' },
   task: { label: 'Task', icon: CheckSquare, tone: 'neutral' },
   comment: { label: 'Comment', icon: StickyNote, tone: 'neutral' },
+  mql: { label: 'MQL', icon: Target, tone: 'info' },
   meeting: { label: 'Meeting', icon: CalendarCheck, tone: 'violet' },
   proposal: { label: 'Proposal', icon: FileText, tone: 'violet' },
   deal: { label: 'Deal', icon: Handshake, tone: 'success' },
@@ -44,6 +48,7 @@ const ORDER: JourneyKind[] = [
   'wa',
   'wa_reply',
   'call',
+  'mql',
   'meeting',
   'proposal',
   'deal',
@@ -197,6 +202,28 @@ export function Timeline({
                       <div className="font-medium">{i.title}</div>
                       {i.detail && (
                         <div className="line-clamp-2 text-xs text-muted-foreground">{i.detail}</div>
+                      )}
+                      {i.ref?.mqlId && i.ref.mqlFile === 'sift' && (
+                        <button
+                          type="button"
+                          className="text-xs text-primary hover:underline"
+                          onClick={e => {
+                            e.stopPropagation();
+                            void callPriorityApi
+                              .mqlFile(i.ref!.mqlId!)
+                              .then(r => window.open(r.url, '_blank', 'noopener'))
+                              .catch((err: unknown) =>
+                                toast.error(err instanceof Error ? err.message : 'Could not open')
+                              );
+                          }}
+                        >
+                          Open PDF
+                        </button>
+                      )}
+                      {i.ref?.mqlFile === 'caspa' && (
+                        <div className="text-[11px] text-muted-foreground">
+                          PDF in CASPA storage
+                        </div>
                       )}
                     </td>
                     <td className="whitespace-nowrap text-muted-foreground">{i.by ?? '—'}</td>

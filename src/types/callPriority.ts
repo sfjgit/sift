@@ -229,3 +229,30 @@ export interface PreMqlBody {
   remarks?: string | null;
   spocById?: string | null;
 }
+
+/** CASPA b2g "＋ Add MQL" (tbl_b2g_mql): an MQL with its PDF, assigned to someone */
+export interface MqlRecord {
+  id: string;
+  receivedOn: string;
+  fileName: string | null;
+  createdAt: string;
+  spoc: {
+    id: string;
+    firstName: string;
+    lastName: string | null;
+    designation: string | null;
+    email: string | null;
+    phone: string | null;
+    leadStage: 'NONE' | 'PRE_MQL' | 'MQL' | 'SQL';
+  };
+  client: NamedRef;
+  assignedTo: NamedRef | null;
+  addedBy: NamedRef | null;
+  /** sift = opens here; caspa = the PDF sits in CASPA's private store (name only) */
+  file: 'sift' | 'caspa' | null;
+}
+export interface MqlList {
+  rows: MqlRecord[];
+  mine: number;
+  all: boolean;
+}

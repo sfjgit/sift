@@ -92,7 +92,10 @@ function Milestones({ j }: { j: Journey }) {
       at: [m.firstMail, m.firstWhatsapp, m.firstCall].filter(Boolean).sort()[0] ?? null,
     },
     { label: 'Replied (Pre MQL)', at: m.firstReply },
-    { label: 'Meeting (MQL)', at: m.firstMeeting },
+    {
+      label: 'MQL / meeting',
+      at: [m.firstMql, m.firstMeeting].filter(Boolean).sort()[0] ?? null,
+    },
     { label: 'Meeting held', at: m.firstHeldMeeting },
     { label: 'Proposal', at: m.firstProposal },
     { label: 'Deal (SQL)', at: m.firstDeal },
