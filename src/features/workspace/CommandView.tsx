@@ -898,6 +898,11 @@ export function CommandView() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [senderOpen, setSenderOpen] = useState(false);
   const [savedTplOpen, setSavedTplOpen] = useState(false);
+  // the Filters dialog — a "filters on" chip opens it scrolled to that filter
+  const [filterDlg, setFilterDlg] = useState<{ open: boolean; focus: string | null }>({
+    open: false,
+    focus: null,
+  });
   // E1 📣 Campaigns hub (CASPA campaignOverlay). ?hub=wa-approvals (the 🔔 waiting popup) opens it on 💬 WhatsApp → ✅ Approvals
   const hubReq = useSearchParams().get('hub');
   const [hubOpen, setHubOpen] = useState(hubReq === 'wa-approvals');
@@ -1218,6 +1223,9 @@ export function CommandView() {
           value={filters}
           onChange={setFilters}
           params={facetParams}
+          open={filterDlg.open}
+          onOpenChange={open => setFilterDlg(d => ({ ...d, open, ...(!open && { focus: null }) }))}
+          focusKey={filterDlg.focus}
           idList={
             canIdList ? (
               <IdListFilter value={u.idset} onChange={idset => setSlice({ idset })} />
@@ -1251,21 +1259,44 @@ export function CommandView() {
             const v = filters[key];
             const n = Array.isArray(v) ? v.length : v ? 1 : 0;
             if (!n) return null;
-            const shown = Array.isArray(v) ? (n === 1 ? '' : ` ×${n}`) : `: ${v}`;
+            // ids say nothing to a person — show values only when they are words
+            const words = (Array.isArray(v) ? v : [v]).map(x =>
+              String(x) === DES_PRIORITY_TOKEN
+                ? 'Priority designations'
+                : decodeURIComponent(String(x)).replace(/^[A-Z]+:/, '')
+            );
+            const readable = !words.some(w => /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(w));
+            const shown = readable
+              ? `: ${words[0]}${n > 1 ? ` +${n - 1}` : ''}`
+              : n > 1
+                ? ` ×${n}`
+                : '';
             return (
-              <button
+              <span
                 key={key}
-                type="button"
-                onClick={() =>
-                  setFilters({ [key]: Array.isArray(v) ? [] : '' } as Partial<FilterValues>)
-                }
-                className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2 py-0.5 font-medium hover:bg-muted/60"
-                title={`Remove the ${label.toLowerCase()} filter`}
+                className="inline-flex items-center rounded-full border border-primary/30 bg-primary/5 font-medium"
               >
-                {label}
-                {shown}
-                <X className="size-3 opacity-60" />
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setFilterDlg({ open: true, focus: key })}
+                  className="max-w-72 truncate rounded-l-full py-0.5 pr-1 pl-2.5 hover:bg-primary/10"
+                  title={`${label}${readable ? `: ${words.join(', ')}` : ''} — click to change`}
+                >
+                  {label}
+                  {shown}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFilters({ [key]: Array.isArray(v) ? [] : '' } as Partial<FilterValues>)
+                  }
+                  className="rounded-r-full py-0.5 pr-2 pl-1 hover:bg-primary/10"
+                  aria-label={`Remove the ${label.toLowerCase()} filter`}
+                  title={`Remove the ${label.toLowerCase()} filter`}
+                >
+                  <X className="size-3 opacity-60" />
+                </button>
+              </span>
             );
           })}
           <IdListFilter compact value={u.idset} onChange={idset => setSlice({ idset })} />
@@ -1710,7 +1741,8 @@ export function CommandView() {
               loading={summary.isLoading}
               tone="success"
               href="/assignments"
-              sub={`${fmtNumber(d?.assignment?.clientsUnassigned ?? 0)} unassigned · ${fmtNumber(d?.assignment?.spocsAssigned ?? 0)} SPOCs on them`}
+              sub={`${fmtNumber(d?.assignment?.clientsUnassigned ?? 0)} unassigned · of clients with a SPOC`}
+              subTitle={`Counted on the clients that have a SPOC in this view (CASPA's rule) — ${fmtNumber(d?.assignment?.spocsAssigned ?? 0)} SPOCs on assigned clients`}
             />
             <Figure
               label="Call status set"

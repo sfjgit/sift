@@ -17,13 +17,12 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet';
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Spinner } from '@/components/common/states';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useChipLabel } from './FilterBar';
@@ -614,7 +613,12 @@ function FilterCell({
 }) {
   const [open, setOpen] = useState(!!focus);
   return (
-    <div className="min-w-0">
+    <div
+      className="min-w-0 scroll-mt-4"
+      ref={el => {
+        if (focus && el) setTimeout(() => el.scrollIntoView({ block: 'center' }), 120);
+      }}
+    >
       {/* the label sits above the control, CASPA style */}
       <label className="mb-1 block truncate text-[11.5px] font-semibold tracking-wide text-muted-foreground uppercase">
         {def.label}
@@ -775,20 +779,17 @@ export function FilterSheet({
   };
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side="right"
-        className="flex flex-col gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[min(1200px,94vw)]"
-      >
-        <SheetHeader className="border-b px-6 py-4">
-          <SheetTitle className="flex items-center gap-2 text-lg">
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="flex h-[min(88vh,54rem)] w-[min(1200px,96vw)] max-w-none flex-col gap-0 p-0 sm:max-w-none">
+        <DialogHeader className="border-b px-6 py-4">
+          <DialogTitle className="flex items-center gap-2 text-lg">
             <ListFilter className="size-4.5" /> Filters
-          </SheetTitle>
-          <SheetDescription>
+          </DialogTitle>
+          <DialogDescription>
             Pick what to include. Nothing changes on the list until you apply. Several values in one
             filter mean “any of them”.
-          </SheetDescription>
-        </SheetHeader>
+          </DialogDescription>
+        </DialogHeader>
 
         <SelectedBar
           filters={everyFilter}
@@ -854,7 +855,7 @@ export function FilterSheet({
           )}
         </div>
 
-        <SheetFooter className="flex-row items-center justify-between border-t px-6 py-3">
+        <div className="flex flex-row items-center justify-between border-t px-6 py-3">
           <Button
             variant="ghost"
             size="sm"
@@ -872,8 +873,8 @@ export function FilterSheet({
             </Button>
             <Button onClick={apply}>Apply filters{count ? ` (${count})` : ''}</Button>
           </div>
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
