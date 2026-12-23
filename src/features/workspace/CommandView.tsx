@@ -391,6 +391,31 @@ const PROG_CHIPS = [
     of: 'withoutPlacement',
     title: 'Clients with no Placement Execution data',
   },
+  // SL11 — CASPA's KaaS / TaaS chips: a Tech Stack / Job Stack report on the client
+  {
+    value: 'tech:has',
+    label: 'Has Tech Stack',
+    of: 'withTech',
+    title: 'Clients with a Tech Stack report on file (Documents tab of the client)',
+  },
+  {
+    value: 'tech:no',
+    label: 'No Tech Stack',
+    of: 'withoutTech',
+    title: 'Clients with no Tech Stack report',
+  },
+  {
+    value: 'job:has',
+    label: 'Has Job Stack',
+    of: 'withJob',
+    title: 'Clients with a Job Stack report on file (Documents tab of the client)',
+  },
+  {
+    value: 'job:no',
+    label: 'No Job Stack',
+    of: 'withoutJob',
+    title: 'Clients with no Job Stack report',
+  },
 ] as const;
 
 /** labels for the "3 filters on" row, in the order they read best */
