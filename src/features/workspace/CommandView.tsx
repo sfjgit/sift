@@ -34,7 +34,6 @@ import {
   CheckCheck,
   ContactRound,
   Eye,
-  ExternalLink,
   History,
   Megaphone,
   Pencil,
@@ -791,47 +790,6 @@ export function CommandView() {
   /** a choice always wins; a super admin starts on Everyone; otherwise the probe decides */
   const owner: Owner = ownerPick ?? (isSuperAdmin || ownsNothing ? 'all' : 'me');
 
-  // the filter panel, whole, for the cards: they count only the SPOCs those filters keep
-  // (sent as one query string — the panel's `state` is the SPOC's, the cards' own `state` is not)
-  const panelQs = useMemo(
-    () =>
-      new URLSearchParams(
-        Object.entries(filters).flatMap(([k, v]) => {
-          const s = Array.isArray(v) ? v.join(',') : v ? String(v) : '';
-          return s ? [[k, s]] : [];
-        })
-      ).toString(),
-    [filters]
-  );
-
-  // cards + the funnel counts behind the pills — same owner / BU / SL slice, and the panel's filters
-  const summaryParams = useMemo(
-    () => ({
-      f: panelQs || undefined,
-      owner,
-      businessUnitId: buId || undefined,
-      serviceLineId: slId || undefined,
-      search: search || undefined,
-      // the cards narrow with the grid; a card reading 47,619 above an IT-only grid is a lie
-      segment: seg || undefined,
-    }),
-    [panelQs, owner, buId, slId, search, seg]
-  );
-
-  const [spocSummaryOpen, setSpocSummaryOpen] = useState(false);
-  const summary = useQuery({
-    queryKey: ['coverage', 'summary', summaryParams],
-    queryFn: () => coverageApi.summary(summaryParams),
-    enabled: canClients,
-  });
-  // the charts row — tenant-wide trends, so no scope params (see getCoverageTrends)
-  const trends = useQuery({
-    queryKey: ['coverage', 'trends'],
-    queryFn: () => coverageApi.trends(),
-    enabled: canClients,
-  });
-  const d = summary.data;
-
   // ── records: the SPOC slice (owner + BU + SL + the active pill) ──
   const spocParams = useMemo(
     () => ({
@@ -973,14 +931,66 @@ export function CommandView() {
     return rest;
   }, [spocParams]);
 
-  // the segment tabs normally show the whole scope (filter-options); once the panel narrows the
-  // list, they are counted under every filter set but the tab itself
+  // EVERY filter on the screen, for the cards, chips, pills and mini charts: the panel, the
+  // chips, the pills, WhatsApp, ID lists, search — whatever narrows the grid narrows them, so a
+  // number never counts rows the grid does not show. Sent as one query string read with the SPOC
+  // list's rules (the list's `state` is the SPOC's; the cards' own `state` is the client's).
+  // Owner, BU, SL and the segment tab go as the cards' own parameters, as before.
+  const filterQs = useMemo(() => {
+    const {
+      handledBy: _o,
+      businessUnitId: _b,
+      serviceLineId: _s,
+      segment: _g,
+      ...rest
+    } = drillParams as Record<string, unknown>;
+    void _o;
+    void _b;
+    void _s;
+    void _g;
+    return new URLSearchParams(
+      Object.entries(rest).flatMap(([k, v]) =>
+        v === undefined || v === null || v === '' ? [] : [[k, String(v)]]
+      )
+    ).toString();
+  }, [drillParams]);
+
+  // cards + the funnel counts behind the pills — same owner / BU / SL slice, and every filter
+  const summaryParams = useMemo(
+    () => ({
+      f: filterQs || undefined,
+      owner,
+      businessUnitId: buId || undefined,
+      serviceLineId: slId || undefined,
+      // (search rides in f, with the grid's meaning: person, e-mail or client)
+      // the cards narrow with the grid; a card reading 47,619 above an IT-only grid is a lie
+      segment: seg || undefined,
+    }),
+    [filterQs, owner, buId, slId, seg]
+  );
+
+  const [spocSummaryOpen, setSpocSummaryOpen] = useState(false);
+  const summary = useQuery({
+    queryKey: ['coverage', 'summary', summaryParams],
+    queryFn: () => coverageApi.summary(summaryParams),
+    enabled: canClients,
+  });
+  // the charts row — tenant-wide trends, so no scope params (see getCoverageTrends)
+  const trends = useQuery({
+    queryKey: ['coverage', 'trends'],
+    queryFn: () => coverageApi.trends(),
+    enabled: canClients,
+  });
+  const d = summary.data;
+
+  // the segment tabs show the whole scope (filter-options) until anything narrows the list —
+  // owner, BU, SL, panel, chips, pills, search — then they count under every filter but the tab
   const segParams = useMemo(() => {
     const { segment: _s, ...rest } = drillParams;
     void _s;
     return rest;
   }, [drillParams]);
-  const segFiltered = activeFilters > 0 || !!u.idset || !!u.mailStage;
+  const segFiltered = !!filterQs || !!buId || !!slId || owner !== 'all';
   const segCounts = useQuery({
     queryKey: ['spocs', 'segments', segParams],
     queryFn: () => spocsApi.segments(segParams),
@@ -1376,16 +1386,6 @@ export function CommandView() {
                 <Megaphone /> Campaigns
               </Link>
             </Button>
-            <Button
-              asChild
-              variant="outline"
-              size="sm"
-              title="The full SPOC Dashboard: gaps, CSR spend, category report"
-            >
-              <Link href="/dashboard">
-                <ExternalLink /> Full dashboard
-              </Link>
-            </Button>
 
             <span className="ml-auto" />
             {can('outreach.manage') && (
@@ -1704,7 +1704,7 @@ export function CommandView() {
               value={d?.categoriesRepresented}
               loading={summary.isLoading}
               sub="represented → Category Report"
-              href="/dashboard"
+              href="/category-report"
             />
           </div>
           {!!d?.breakdowns.byCallStatus?.length && (
@@ -2074,7 +2074,7 @@ export function CommandView() {
           onClose={() => {
             setHubOpen(false);
             setHubWa(undefined);
-            if (hubReq) router.replace('/workspace', { scroll: false });
+            if (hubReq) router.replace('/dashboard', { scroll: false });
           }}
         />
       )}

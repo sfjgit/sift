@@ -21,7 +21,7 @@ const R = (text: string, pages?: string[]): Suggestion => ({ text, mode: 'canvas
 const CL = ['/clients'];
 const SP = ['/spocs', '/approvals'];
 const RUN = ['/pipeline-runs'];
-const CV = ['/ai-canvas', '/dashboard', '/workspace', '/reports'];
+const CV = ['/ai-canvas', '/dashboard', '/reports'];
 
 export const SUGGESTIONS: Suggestion[] = [
   // clients (lists)
@@ -89,7 +89,27 @@ const FOLLOW_UP =
 /** "make it a pie", "explain this report", "no, I meant last year" — talk about the canvas on screen */
 export const isCanvasFollowUp = (text: string) => FOLLOW_UP.test(text.toLowerCase());
 
-const STOP = new Set(['the', 'and', 'with', 'for', 'show', 'open', 'give', 'me', 'all', 'of', 'in', 'my', 'a', 'an', 'to', 'by', 'ai', 'jarvis', 'please']);
+const STOP = new Set([
+  'the',
+  'and',
+  'with',
+  'for',
+  'show',
+  'open',
+  'give',
+  'me',
+  'all',
+  'of',
+  'in',
+  'my',
+  'a',
+  'an',
+  'to',
+  'by',
+  'ai',
+  'jarvis',
+  'please',
+]);
 const words = (s: string) =>
   s
     .toLowerCase()
@@ -98,7 +118,11 @@ const words = (s: string) =>
     .filter(w => w.length > 1 && !STOP.has(w));
 
 /** best suggestions for what is being said, on this page */
-export const matchSuggestions = (said: string, path: string, opts: { canvas: boolean; limit?: number }) => {
+export const matchSuggestions = (
+  said: string,
+  path: string,
+  opts: { canvas: boolean; limit?: number }
+) => {
   const want = words(said);
   const pool = SUGGESTIONS.filter(s => opts.canvas || s.mode === 'command');
   const scored = pool.map((s, i) => {

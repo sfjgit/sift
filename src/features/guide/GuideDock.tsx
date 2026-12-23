@@ -178,7 +178,8 @@ export function GuideDock() {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || document.querySelector('[role="dialog"][data-state="open"]')) return;
+      if (e.key !== 'Escape' || document.querySelector('[role="dialog"][data-state="open"]'))
+        return;
       stopSpeaking();
       setOpen(false);
     };
@@ -545,7 +546,7 @@ export function GuideDock() {
                     <Volume2 className="size-4" /> Read it to me
                   </button>
                   <Link
-                    href="/workspace?tab=today"
+                    href="/dashboard?tab=today"
                     onClick={() => setOpen(false)}
                     className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-primary py-2 font-semibold text-primary-foreground hover:opacity-90"
                   >

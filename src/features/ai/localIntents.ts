@@ -18,8 +18,20 @@ export type LocalAnswer =
   | {
       kind: 'control';
       action:
-        | 'back' | 'forward' | 'up' | 'down' | 'top' | 'bottom' | 'dark' | 'light'
-        | 'reload' | 'clearFilters' | 'stats' | 'hideStats' | 'openAssistant' | 'closeAssistant';
+        | 'back'
+        | 'forward'
+        | 'up'
+        | 'down'
+        | 'top'
+        | 'bottom'
+        | 'dark'
+        | 'light'
+        | 'reload'
+        | 'clearFilters'
+        | 'stats'
+        | 'hideStats'
+        | 'openAssistant'
+        | 'closeAssistant';
       spoken: string;
     };
 
@@ -30,13 +42,28 @@ const norm = (s: string) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-const LEAD = /^(?:(?:please|pls|can you|could you|just|now)\s+)*(?:open|go to|goto|show|show me|take me to|navigate to|switch to|launch|display|bring up|jump to|move to|visit)?\s*(?:the)?\s*/;
+const LEAD =
+  /^(?:(?:please|pls|can you|could you|just|now)\s+)*(?:open|go to|goto|show|show me|take me to|navigate to|switch to|launch|display|bring up|jump to|move to|visit)?\s*(?:the)?\s*/;
 const TAIL = /\s*(?:page|screen|tab|section|list|module|please)$/;
 
 // extra words people use for pages (href → names)
 const ALIASES: Record<string, string[]> = {
-  '/dashboard': ['home', 'dashboard', 'coverage', 'gaps', 'reach', 'overview', 'main page', 'homepage'],
-  '/workspace': ['workspace', 'my work', 'today', 'my board', 'my tasks'],
+  '/dashboard': [
+    'home',
+    'dashboard',
+    'coverage',
+    'gaps',
+    'reach',
+    'overview',
+    'main page',
+    'homepage',
+    'workspace',
+    'my work',
+    'today',
+    'my board',
+    'my tasks',
+  ],
+  '/category-report': ['category report', 'coverage report', 'matrix'],
   '/clients': ['clients', 'client', 'companies', 'accounts', 'leads', 'client list'],
   '/spocs': ['spocs', 'spoc', 'contacts', 'people at clients', 'spoc list'],
   '/map': ['map', 'office map', 'offices', 'client map'],
@@ -63,14 +90,34 @@ export const buildPageIndex = (items: NavItem[]) => {
 
 const CONTROLS: [RegExp, Extract<LocalAnswer, { kind: 'control' }>['action'], string][] = [
   // the screen itself — done in the browser, at once, never sent anywhere
-  [/^(please )?(go |take me |move |get )?back( please| again| once)?$|^(please )?(go |take me )?(back )?(to )?(the )?(previous|last|earlier) (page|screen)( please)?$/, 'back', 'Going back.'],
+  [
+    /^(please )?(go |take me |move |get )?back( please| again| once)?$|^(please )?(go |take me )?(back )?(to )?(the )?(previous|last|earlier) (page|screen)( please)?$/,
+    'back',
+    'Going back.',
+  ],
   [/^(go )?forward$|^next page$/, 'forward', 'Going forward.'],
   [/^(please )?(refresh|reload)( the| this)?( page| screen)?$/, 'reload', 'Refreshing.'],
-  [/^(please )?(clear|reset|remove|clean|drop)( all| the| my| these| those)* (filters?|search|filter and search)( please)?$|^(show|see) (me )?(all|everything)$|^no filters?$/, 'clearFilters', 'Filters cleared.'],
-  [/^(please )?(show|open|see|give)( me)?( the| some)? (stats|statistics)( please)?$|^stats$/, 'stats', 'Here are the stats for what is on screen.'],
+  [
+    /^(please )?(clear|reset|remove|clean|drop)( all| the| my| these| those)* (filters?|search|filter and search)( please)?$|^(show|see) (me )?(all|everything)$|^no filters?$/,
+    'clearFilters',
+    'Filters cleared.',
+  ],
+  [
+    /^(please )?(show|open|see|give)( me)?( the| some)? (stats|statistics)( please)?$|^stats$/,
+    'stats',
+    'Here are the stats for what is on screen.',
+  ],
   [/^(hide|close|remove)( the)? (stats|statistics)$/, 'hideStats', 'Stats hidden.'],
-  [/^(open|show|bring up)( the| my)? (assistant|canvas|chat|conversation|history)$/, 'openAssistant', ''],
-  [/^(close|hide|dismiss|exit|minimi[sz]e)( the| this| that| it)*( assistant| canvas| chat| panel| card| answer| report| window)?$/, 'closeAssistant', ''],
+  [
+    /^(open|show|bring up)( the| my)? (assistant|canvas|chat|conversation|history)$/,
+    'openAssistant',
+    '',
+  ],
+  [
+    /^(close|hide|dismiss|exit|minimi[sz]e)( the| this| that| it)*( assistant| canvas| chat| panel| card| answer| report| window)?$/,
+    'closeAssistant',
+    '',
+  ],
   [/^scroll up$|^up$|^page up$/, 'up', ''],
   [/^scroll down$|^down$|^page down$/, 'down', ''],
   [/^(scroll to |go to )?(the )?top$/, 'top', ''],
@@ -116,7 +163,8 @@ export const resolveLocal = (raw: string, pages: Map<string, NavItem>): LocalAns
   const t = norm(raw);
   if (!t) return null;
 
-  for (const [re, action, spoken] of CONTROLS) if (re.test(t)) return { kind: 'control', action, spoken };
+  for (const [re, action, spoken] of CONTROLS)
+    if (re.test(t)) return { kind: 'control', action, spoken };
 
   // page by name — the WHOLE request must be a page name (filters go to the server)
   const name = t.replace(LEAD, '').replace(TAIL, '').trim();
@@ -124,6 +172,7 @@ export const resolveLocal = (raw: string, pages: Map<string, NavItem>): LocalAns
   if (page) return { kind: 'page', url: page.href, spoken: `Opening ${page.label}.` };
 
   const hit = typeof window === 'undefined' ? undefined : readCache()[t];
-  if (hit && Date.now() - hit.at < CACHE_TTL) return { kind: 'repeat', url: hit.url, spoken: hit.spoken };
+  if (hit && Date.now() - hit.at < CACHE_TTL)
+    return { kind: 'repeat', url: hit.url, spoken: hit.spoken };
   return null;
 };

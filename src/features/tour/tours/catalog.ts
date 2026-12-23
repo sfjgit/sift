@@ -9,9 +9,10 @@ import { defineTour } from './defineTour';
 export const welcomeTour = defineTour({
   id: 'welcome',
   version: 1,
-  route: '/workspace',
+  route: '/dashboard',
   title: 'Welcome to SFJBS CRM',
-  description: 'A two-minute lap around the workspace: navigation, search, quick add and your dashboard.',
+  description:
+    'A two-minute lap around the workspace: navigation, search, quick add and your dashboard.',
   steps: [
     {
       id: 'hello',
@@ -158,7 +159,8 @@ export const clientDetailTour = defineTour({
   version: 1,
   route: '/clients/[id]',
   title: 'A client’s profile',
-  description: 'Status, SPOCs, locations, notes, CSR data and the activity timeline for one client.',
+  description:
+    'Status, SPOCs, locations, notes, CSR data and the activity timeline for one client.',
   steps: [
     {
       id: 'header',
@@ -206,7 +208,8 @@ export const spocsTour = defineTour({
   version: 1,
   route: '/spocs',
   title: 'Managing SPOCs',
-  description: 'Your contacts across clients — quality bands, handlers, bulk reassignment and saved views.',
+  description:
+    'Your contacts across clients — quality bands, handlers, bulk reassignment and saved views.',
   steps: [
     {
       id: 'intro',
@@ -250,7 +253,8 @@ export const reportsTour = defineTour({
   version: 1,
   route: '/reports',
   title: 'Building reports',
-  description: 'Start from a template or build your own: group, split, filter, chart, drill down and save.',
+  description:
+    'Start from a template or build your own: group, split, filter, chart, drill down and save.',
   steps: [
     {
       id: 'intro',

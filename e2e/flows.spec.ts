@@ -51,8 +51,8 @@ test('SPOCs list opens and keeps its filters in the URL', async ({ page }) => {
   await expectNoCrash(page);
 });
 
-test('dashboard figures are clickable and land on records', async ({ page }) => {
-  await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
+test('category report figures are clickable and land on records', async ({ page }) => {
+  await page.goto('/category-report', { waitUntil: 'domcontentloaded' });
   await page.waitForLoadState('networkidle').catch(() => undefined);
   await expectNoCrash(page);
 

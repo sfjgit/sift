@@ -13,26 +13,29 @@
 import { test, expect } from '@playwright/test';
 
 test('the workspace slice lives in the URL and survives reload and Back', async ({ page }) => {
-  await page.goto('/workspace', { waitUntil: 'domcontentloaded' });
+  await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(9000);
 
   // a chip writes itself into the address bar
-  await page.getByRole('button', { name: /No email/ }).first().click();
+  await page
+    .getByRole('button', { name: /No email/ })
+    .first()
+    .click();
   await page.waitForTimeout(3000);
-  console.log('after chip :', page.url().split('/workspace')[1]);
+  console.log('after chip :', page.url().split('/dashboard')[1]);
   expect(page.url()).toContain('missing=email');
 
   // and so does a sort
   await page.getByTitle('Sort by Name').click();
   await page.waitForTimeout(3000);
-  console.log('after sort :', page.url().split('/workspace')[1]);
+  console.log('after sort :', page.url().split('/dashboard')[1]);
   expect(page.url()).toContain('sortBy=firstName');
 
   // page 2
   await page.getByRole('button', { name: 'Next page' }).click();
   await page.waitForTimeout(3000);
   const deep = page.url();
-  console.log('deep link  :', deep.split('/workspace')[1]);
+  console.log('deep link  :', deep.split('/dashboard')[1]);
   expect(deep).toContain('page=2');
 
   const firstRow = () => page.locator('table tbody tr td:first-child').first().innerText();
@@ -58,12 +61,18 @@ test('the workspace slice lives in the URL and survives reload and Back', async 
 });
 
 test('the hub shows the cards, both breakdowns and all four chip groups', async ({ page }) => {
-  await page.goto('/workspace', { waitUntil: 'domcontentloaded' });
+  await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(10000);
 
   // the six headline cards
-  for (const label of ['Total clients', 'Clients (with SPOC)', 'Clients without SPOC',
-                       'SPOCs', 'Unique emails', 'Categories']) {
+  for (const label of [
+    'Total clients',
+    'Clients (with SPOC)',
+    'Clients without SPOC',
+    'SPOCs',
+    'Unique emails',
+    'Categories',
+  ]) {
     await expect(page.getByText(label, { exact: true }).first(), label).toBeVisible();
   }
   console.log('6 cards OK');
@@ -73,16 +82,32 @@ test('the hub shows the cards, both breakdowns and all four chip groups', async 
     await expect(page.getByText(t, { exact: true })).toBeVisible();
   }
   const bars = await page.locator('li a[title*="SPOCs across"]').allInnerTexts();
-  console.log('chart bars:', bars.length, '→', bars.slice(0, 3).map(b => b.replace(/\s+/g, ' ')).join(' | '));
+  console.log(
+    'chart bars:',
+    bars.length,
+    '→',
+    bars
+      .slice(0, 3)
+      .map(b => b.replace(/\s+/g, ' '))
+      .join(' | ')
+  );
   expect(bars.length, 'both charts must have bars').toBeGreaterThan(4);
 
   // the chip groups
-  for (const name of [/No email/, /WhatsApp sent/, /Worked SPOCs/, /Has programme/, /Skilling/, /Duplicate email/]) {
+  for (const name of [
+    /No email/,
+    /WhatsApp sent/,
+    /Worked SPOCs/,
+    /Has programme/,
+    /Skilling/,
+    /Duplicate email/,
+  ]) {
     await expect(page.getByRole('button', { name }).first(), String(name)).toBeVisible();
   }
   console.log('all chip groups OK');
 
-  const totalOf = async () => (await page.locator('text=/\\d+–\\d+ of [\\d,]+/').first().innerText()).split(' of ')[1]!;
+  const totalOf = async () =>
+    (await page.locator('text=/\\d+–\\d+ of [\\d,]+/').first().innerText()).split(' of ')[1]!;
   const all = await totalOf();
   console.log('unfiltered total:', all);
 
@@ -91,7 +116,7 @@ test('the hub shows the cards, both breakdowns and all four chip groups', async 
   await page.waitForTimeout(4000);
   expect(page.url()).toContain('worked=yes');
   const worked = await totalOf();
-  console.log('worked=yes →', worked, '| url', page.url().split('/workspace')[1]);
+  console.log('worked=yes →', worked, '| url', page.url().split('/dashboard')[1]);
   expect(worked).not.toBe(all);
 
   // a chart bar is a real link that drills down
@@ -101,7 +126,7 @@ test('the hub shows the cards, both breakdowns and all four chip groups', async 
   const barText = (await bar.innerText()).replace(/\s+/g, ' ');
   await bar.click();
   await page.waitForTimeout(4000);
-  console.log('clicked bar:', barText, '→', page.url().split('/workspace')[1]);
+  console.log('clicked bar:', barText, '→', page.url().split('/dashboard')[1]);
   expect(page.url()).toMatch(/state=|cat=/);
   const drilled = await totalOf();
   console.log('after drill-down total:', drilled);
