@@ -89,3 +89,74 @@ export function capabilitiesFor(
     )
     .map(x => x.out);
 }
+
+/**
+ * What the AI assistant can do FOR you — the same list and the same permission checks
+ * as the server's planner (sift-backend services/ai/action.service TOOL_DEFS). It
+ * proposes; you confirm; then the normal page endpoints run with your own access.
+ */
+export interface AiAction {
+  perm: PermissionKey;
+  superAdmin?: boolean;
+  does: string;
+  say: string;
+}
+
+export const AI_ACTIONS: AiAction[] = [
+  {
+    perm: 'clients.assign',
+    does: 'Assign clients to people',
+    say: '“assign these to Priya” (on Clients)',
+  },
+  { perm: 'spocs.assign', does: 'Give SPOCs a new handler', say: '“move her SPOCs to Ravi”' },
+  {
+    perm: 'spocs.update',
+    does: 'Set the sales status of SPOCs',
+    say: '“mark these as In Discussion”',
+  },
+  {
+    perm: 'spocs.update',
+    does: 'Correct a SPOC’s email, phone, designation…',
+    say: '“change his phone to 98450 12345” (on a SPOC)',
+  },
+  {
+    perm: 'clients.update',
+    does: 'Correct a client’s website, short name, group, LinkedIn',
+    say: '“set the website to acme.com” (on a client)',
+  },
+  {
+    perm: 'client_notes.create',
+    does: 'Add a note to a client or SPOC',
+    say: '“add a note: wants a call after Pongal”',
+  },
+  {
+    perm: 'client_notes.create',
+    does: 'Create a task, call or meeting',
+    say: '“remind me to call him on Friday”',
+  },
+  {
+    perm: 'spocs.create',
+    does: 'Add a new SPOC to a client',
+    say: '“add Ravi Kumar, HR head, ravi@acme.com”',
+  },
+  {
+    perm: 'clients.create',
+    does: 'Create a new client',
+    say: '“create a client called Acme Industries”',
+  },
+  {
+    perm: 'spocs.delete',
+    superAdmin: true,
+    does: 'Delete SPOCs (to the Recycle bin)',
+    say: '“delete this SPOC”',
+  },
+  {
+    perm: 'clients.delete',
+    superAdmin: true,
+    does: 'Delete clients (to the Recycle bin)',
+    say: '“delete these clients”',
+  },
+];
+
+export const aiActionsFor = (can: (k: PermissionKey) => boolean, isSuperAdmin: boolean) =>
+  AI_ACTIONS.filter(a => can(a.perm) && (!a.superAdmin || isSuperAdmin));

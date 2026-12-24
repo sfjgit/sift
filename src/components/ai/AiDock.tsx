@@ -102,7 +102,9 @@ const pickOption = (said: string, options: string[]) => {
  */
 const pointTo = (p: { target: string; title: string; body: string }, afterNav: boolean) => {
   const show = () =>
-    useTourStore.getState().point({ id: 'point', target: p.target, title: p.title, body: p.body, optional: true });
+    useTourStore
+      .getState()
+      .point({ id: 'point', target: p.target, title: p.title, body: p.body, optional: true });
   if (afterNav) window.setTimeout(show, 400);
   else show();
 };
@@ -156,33 +158,34 @@ export function AiDock() {
         const r = await runAiAction(p);
         setCard(null);
         qc.invalidateQueries();
-        say({ type: 'clarify', message: `Done. ${p.title}.` });
-        toast.success(`Done — ${p.title}`, {
+        const partly = r.error
+          ? ` (${r.done} of ${r.total} — then: ${toApiError(r.error).message})`
+          : '';
+        say({ type: 'clarify', message: `Done. ${p.title}${partly}.` });
+        const undo = () =>
+          void Promise.all(r.batchIds.map(b => recycleApi.undoBatch(b)))
+            .then(us => {
+              qc.invalidateQueries();
+              const failed = us.reduce((n, u) => n + u.failed.length, 0);
+              toast.success(
+                failed ? `Undone (${failed} could not be)` : 'Undone — everything is back as it was'
+              );
+            })
+            .catch(e => toast.error(toApiError(e).message));
+        (r.error ? toast.warning : toast.success)(`Done — ${p.title}${partly}`, {
           duration: 15_000,
-          ...(r.batchId && {
-            action: {
-              label: 'Undo',
-              onClick: () =>
-                void recycleApi
-                  .undoBatch(r.batchId!)
-                  .then(u => {
-                    qc.invalidateQueries();
-                    toast.success(
-                      u.failed.length
-                        ? `Undone (${u.failed.length} could not be)`
-                        : 'Undone — everything is back as it was'
-                    );
-                  })
-                  .catch(e => toast.error(toApiError(e).message)),
-            },
-          }),
+          ...(r.batchIds.length && { action: { label: 'Undo', onClick: undo } }),
         });
+        // a new client / SPOC: open it
+        const newId = typeof r.data?.id === 'string' ? r.data.id : null;
+        if (p.openAfter === 'created' && newId && !r.error)
+          router.push(`/${p.type === 'create_client' ? 'clients' : 'spocs'}/${newId}`);
       } catch (e) {
         setCard(c => (c ? { ...c, running: false } : c));
         toast.error(toApiError(e).message);
       }
     },
-    [qc]
+    [qc, router]
   );
 
   /** answer without opening the workspace; it opens only if the answer is a report */
@@ -191,7 +194,17 @@ export function AiDock() {
       // an action waiting for a yes / no
       const pendingAction = cardRef.current?.proposal;
       if (pendingAction && !cardRef.current?.running) {
-        if (YES.test(said.trim().replace(/[.!]/g, ''))) return void confirmAction(pendingAction);
+        if (YES.test(said.trim().replace(/[.!]/g, ''))) {
+          // a delete is never confirmed by voice or a typed "yes": press the button
+          if (pendingAction.danger) {
+            say({
+              type: 'clarify',
+              message: `Press “${pendingAction.confirmLabel ?? 'Delete'}” to confirm.`,
+            });
+            return;
+          }
+          return void confirmAction(pendingAction);
+        }
         if (NO.test(said.trim().replace(/[.!]/g, ''))) {
           setCard(null);
           say({ type: 'clarify', message: 'Cancelled. Nothing was changed.' });
@@ -247,7 +260,9 @@ export function AiDock() {
         if (r.kind === 'action' && r.proposal) {
           say({
             type: 'clarify',
-            message: `${r.message ?? r.proposal.title} Say yes to do it, or no.`,
+            message: r.proposal.danger
+              ? `${r.message ?? r.proposal.title}`
+              : `${r.message ?? r.proposal.title} Say yes to do it, or no.`,
           });
           return setCard({ prompt, kind: 'action', message: r.message, proposal: r.proposal });
         }
@@ -392,7 +407,14 @@ export function AiDock() {
               </form>
             )}
             {!card.pending && card.proposal && (
-              <div className="mt-3 rounded-lg border border-primary/30 bg-primary/5 p-3">
+              <div
+                className={cn(
+                  'mt-3 rounded-lg border p-3',
+                  card.proposal.danger
+                    ? 'border-destructive/40 bg-destructive/5'
+                    : 'border-primary/30 bg-primary/5'
+                )}
+              >
                 <p className="text-[14px] font-semibold">{card.proposal.title}</p>
                 <p className="mt-0.5 text-xs text-muted-foreground">{card.proposal.detail}</p>
                 <ul className="mt-2 space-y-0.5 text-[13px]">
@@ -410,10 +432,12 @@ export function AiDock() {
                 <div className="mt-3 flex items-center gap-2">
                   <Button
                     size="sm"
+                    variant={card.proposal.danger ? 'destructive' : 'default'}
                     disabled={card.running}
                     onClick={() => void confirmAction(card.proposal!)}
                   >
-                    {card.running ? <Loader2 className="animate-spin" /> : <Check />} Yes, do it
+                    {card.running ? <Loader2 className="animate-spin" /> : <Check />}{' '}
+                    {card.proposal.confirmLabel ?? 'Yes, do it'}
                   </Button>
                   <Button
                     size="sm"

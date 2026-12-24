@@ -3,7 +3,8 @@
 //
 // Admin → AI assistant: system status, which modes are on, the monthly ₹
 // budget, per-day quotas (default / role / person), model pricing and the
-// learned command templates. The assistant itself is read-only for everyone.
+// learned command templates. The assistant writes nothing itself: it PROPOSES changes
+// within the person's own permissions; the person confirms and their login runs them.
 
 'use client';
 
@@ -790,12 +791,13 @@ function AiSettingsPage() {
     <div className="space-y-3">
       <PageHeader
         title="AI assistant"
-        description="Modes, budget, quotas and pricing for the read-only AI assistant."
+        description="Modes, budget, quotas and pricing for the AI assistant."
       />
       <p className="flex items-center gap-2 rounded-xl border bg-card px-4 py-3 text-[14px] text-muted-foreground shadow-card">
         <Sparkles className="size-4 shrink-0 text-primary" />
-        The assistant is read-only for every role: it opens pages, filters and reports — it can’t
-        change data.
+        The assistant opens pages, filters and reports. When someone gives it an instruction it
+        proposes the change — only what that person’s role allows — and nothing happens until they
+        confirm. Every change is tagged “by AI” in the Recycle bin and can be undone.
       </p>
 
       {q.isLoading ? (

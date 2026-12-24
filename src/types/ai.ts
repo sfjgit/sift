@@ -124,14 +124,39 @@ export type AiTurnKind =
   | 'new'
   | 'action';
 
+/** one call to the app's own API, made with my login (so my permissions apply) */
+export interface AiActionCall {
+  method: 'POST' | 'PATCH' | 'DELETE';
+  path: string;
+  body?: Record<string, unknown>;
+}
+
 /** an action the assistant proposes; it runs only when the person confirms */
 export interface AiActionProposal {
-  type: 'assign_clients' | 'reassign_spocs' | 'set_sales_status';
+  type:
+    | 'assign_clients'
+    | 'reassign_spocs'
+    | 'set_sales_status'
+    | 'update_spoc'
+    | 'update_client'
+    | 'add_note'
+    | 'create_task'
+    | 'create_spoc'
+    | 'create_client'
+    | 'delete_spocs'
+    | 'delete_clients';
   title: string;
   detail: string;
   count: number;
   sample: string[];
   body: Record<string, unknown>;
+  /** what confirming does, in order */
+  calls?: AiActionCall[];
+  /** a delete: confirmed with the button only, never a typed "yes" */
+  danger?: boolean;
+  confirmLabel?: string;
+  /** open the new record when it is done */
+  openAfter?: 'created';
 }
 
 export interface AiTurn {

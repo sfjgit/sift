@@ -1145,7 +1145,7 @@ export const SALES_PAGES: ManualPage[] = [
       },
     ],
     tips: [
-      'It is read-only: the AI cannot change, create or delete anything in the CRM.',
+      'The canvas is read-only: reports never change anything. To change records, give the assistant an instruction on the record’s page; it shows the change and waits for you to confirm.',
       'The AI only sees the list of available reports, never your data; the numbers come straight from the CRM and respect what you may see.',
       'Saved templates re-run without using an AI call, so they work even when AI calls run out.',
       'The same assistant opens as a side panel on other pages, so a conversation continues wherever you are.',

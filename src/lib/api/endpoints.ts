@@ -999,7 +999,7 @@ export const websiteApi = {
     api.post<{ alreadyAsked: boolean }>(`/website-suggestions/${runId}/request-admin`),
 };
 
-// ── AI assistant (read-only command + canvas) ────────────────────────────────
+// ── AI assistant (command + canvas; changes are proposals I confirm) ──────────
 
 /** save a server-made file (xlsx / pptx) the browser received as a blob */
 const saveBlob = (blob: Blob, fallbackName: string, disposition?: string) => {
@@ -1314,22 +1314,54 @@ export const recycleApi = {
   undoBatch: (batchId: string) => api.post<RestoreResult>(`/recycle-bin/batches/${batchId}/undo`),
 };
 
+/** the only endpoints an AI proposal may call (the server re-checks every one anyway) */
+const AI_CALL_PATHS = [
+  /^\/clients\/assign$/,
+  /^\/spocs\/bulk-(assign|update)$/,
+  /^\/(clients|spocs)$/,
+  /^\/(clients|spocs)\/[0-9a-f-]{36}$/,
+  /^\/clients\/[0-9a-f-]{36}\/(notes|tasks)$/,
+];
+
 /**
  * Run an action the assistant proposed — through the app's normal endpoints,
- * with my own permissions. Returns the undo id of the request (recycle bin).
+ * with my own permissions, one call after another. Returns the undo ids
+ * (recycle bin) of what got done; on a failure, what was done so far is kept
+ * and returned with the error so it can still be undone.
  */
 export const runAiAction = async (p: import('@/types/ai').AiActionProposal) => {
-  const call =
-    p.type === 'assign_clients'
-      ? http.post('/clients/assign', p.body, { headers: { 'x-ai-action': '1' } })
-      : p.type === 'reassign_spocs'
-        ? http.patch('/spocs/bulk-assign', p.body, { headers: { 'x-ai-action': '1' } })
-        : http.patch('/spocs/bulk-update', p.body, { headers: { 'x-ai-action': '1' } });
-  const res = await call;
-  return {
-    batchId: (res.headers['x-change-batch'] as string | undefined) ?? null,
-    data: res.data?.data as Record<string, unknown> | undefined,
-  };
+  const calls: import('@/types/ai').AiActionCall[] = p.calls?.length
+    ? p.calls
+    : [
+        p.type === 'assign_clients'
+          ? { method: 'POST', path: '/clients/assign', body: p.body }
+          : p.type === 'reassign_spocs'
+            ? { method: 'PATCH', path: '/spocs/bulk-assign', body: p.body }
+            : { method: 'PATCH', path: '/spocs/bulk-update', body: p.body },
+      ];
+  const batchIds: string[] = [];
+  let data: Record<string, unknown> | undefined;
+  let done = 0;
+  for (const c of calls) {
+    if (!AI_CALL_PATHS.some(re => re.test(c.path)))
+      throw new Error('The assistant proposed something this screen does not run.');
+    try {
+      const res = await http.request({
+        method: c.method,
+        url: c.path,
+        data: c.body,
+        headers: { 'x-ai-action': '1' },
+      });
+      const b = res.headers['x-change-batch'] as string | undefined;
+      if (b) batchIds.push(b);
+      data = res.data?.data as Record<string, unknown> | undefined;
+      done++;
+    } catch (e) {
+      if (!done) throw e;
+      return { batchIds, data, done, total: calls.length, error: e };
+    }
+  }
+  return { batchIds, data, done, total: calls.length, error: null as unknown };
 };
 
 // ── support tickets (report a problem / suggest a feature) ───────────────────
