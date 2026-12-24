@@ -89,6 +89,7 @@ import { Panel } from '@/components/common/Panel';
 import { DataTable, useTableState } from '@/components/data-table';
 import { fetchAllPages } from '@/lib/api/resource';
 import { SPOC_GRID_ORDER, spocGridColumns } from './spocGrid';
+import { SUMMARY_ORDER, summaryGridColumns } from './clientSummaryGrid';
 import { EmptyState } from '@/components/common/states';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -135,7 +136,7 @@ import {
   type SpocColumn,
   type SpocSort,
 } from './columns';
-import { ColumnChooser, WS_ACCESS_TABLE } from './ColumnChooser';
+import { WS_ACCESS_TABLE } from './ColumnChooser';
 import { useHiddenColumns } from '@/features/columnAccess/useHiddenColumns';
 import {
   DES_PRIORITY_TOKEN,
@@ -767,6 +768,12 @@ export function CommandView() {
     sort: u.sortBy ? { id: u.sortBy, desc: u.sortDir === 'desc' } : null,
     limit: 50,
   });
+  // the Clients view's own grid state (CASPA Summary): most SPOCs first
+  const cgrid = useTableState('dashboard-clients', [], {
+    syncUrl: false,
+    sort: { id: 'spocs', desc: true },
+    limit: 50,
+  });
   const chips: Chips = useMemo(
     () => ({
       missing: u.missing as GapKey[],
@@ -987,11 +994,13 @@ export function CommandView() {
   const sliceKey = JSON.stringify(facetParams);
   const lastSlice = useRef(sliceKey);
   const gridActions = grid.actions;
+  const cgridActions = cgrid.actions;
   useEffect(() => {
     if (lastSlice.current === sliceKey) return;
     lastSlice.current = sliceKey;
     gridActions.setPage(1);
-  }, [sliceKey, gridActions]);
+    cgridActions.setPage(1);
+  }, [sliceKey, gridActions, cgridActions]);
   const spocList = spocHooks.useList(spocParams, { enabled: view === 'spocs' && canSpocs });
   const [exporting, setExporting] = useState(false);
   const [coverage, setCoverage] = useState(false);
@@ -1037,11 +1046,19 @@ export function CommandView() {
     dir: 'desc',
   });
   const clientSumParams = useMemo(() => {
-    const { sortBy: _b, sortDir: _d, ...rest } = spocParams;
+    const { sortBy: _b, sortDir: _d, page: _p, limit: _l, ...rest } = spocParams;
     void _b;
     void _d;
-    return { ...rest, sortBy: csort.by, sortDir: csort.dir };
-  }, [spocParams, csort]);
+    void _p;
+    void _l;
+    return {
+      ...rest,
+      page: cgrid.state.page,
+      limit: cgrid.state.limit,
+      sortBy: (cgrid.state.sort?.id as ClientSummarySort | undefined) ?? csort.by,
+      sortDir: cgrid.state.sort ? (cgrid.state.sort.desc ? 'desc' : 'asc') : csort.dir,
+    };
+  }, [spocParams, csort, cgrid.state.page, cgrid.state.limit, cgrid.state.sort]);
   const clientList = useQuery({
     queryKey: ['spocs', 'client-summary', clientSumParams],
     queryFn: () => spocsApi.clientSummary(clientSumParams),
@@ -1318,6 +1335,41 @@ export function CommandView() {
       onSelect: () => router.push(`/clients/${c.id}?edit=1`),
     },
   ];
+  const clientMenuRef = useRef(clientMenu);
+  useEffect(() => {
+    clientMenuRef.current = clientMenu;
+  });
+  // Skilling / Placement counts open the client's programmes
+  const [progFor, setProgFor] = useState<{
+    id: string;
+    name: string;
+    kind: 'skilling' | 'placement';
+  } | null>(null);
+  const summaryRows = clientList.data?.rows;
+  const summaryAvailable = clientList.data?.available;
+  const summaryColumns = useMemo(
+    () =>
+      summaryGridColumns({
+        available: summaryAvailable,
+        showCapital: (summaryRows ?? []).some(
+          r => r.authorisedCapitalRs != null || r.authorisedCategory != null
+        ),
+        maxSpocs: (summaryRows ?? []).reduce((m, r) => Math.max(m, r.spocs), 0),
+        onProgrammes: (r, kind) => setProgFor({ id: r.id, name: r.name, kind }),
+        actions: r => (
+          <RowActionsButton items={menuItems(clientMenuRef.current, r)} label={r.name} />
+        ),
+      }),
+    [summaryRows, summaryAvailable]
+  );
+  // the summary answers { rows, totals }; the grid reads { data, meta }
+  const summaryQuery = {
+    data: clientList.data ? { data: clientList.data.rows, meta: clientList.data.meta } : undefined,
+    isLoading: clientList.isLoading,
+    isFetching: clientList.isFetching,
+    error: clientList.error,
+    refetch: clientList.refetch,
+  };
 
   // the buttons over the records (both views)
   const tableActions = (
@@ -1437,17 +1489,6 @@ export function CommandView() {
           }}
         >
           <Download /> {exporting ? 'Exporting…' : 'Export summary'}
-        </Button>
-      )}
-      {view === 'clients' && (
-        <Button
-          variant="outline"
-          size="icon-sm"
-          onClick={() => setTableFull(f => !f)}
-          aria-label={tableFull ? 'Exit full screen' : 'Full screen'}
-          title={tableFull ? 'Exit full screen (Esc)' : 'Full screen'}
-        >
-          {tableFull ? <Minimize2 /> : <Maximize2 />}
         </Button>
       )}
     </div>
@@ -2242,60 +2283,67 @@ export function CommandView() {
           }}
         />
       ) : (
-        <Panel
+        <DataTable<ClientSummaryRow>
+          id="dashboard-clients"
+          table={cgrid}
+          query={summaryQuery}
+          columns={summaryColumns}
+          defaultColumnOrder={SUMMARY_ORDER}
+          rowMenu={clientMenu}
+          rowLabel={r => r.name}
+          rowHref={r => `/clients/${r.id}`}
+          searchable={false}
           title="Clients"
-          description={
-            list.isLoading
-              ? 'Loading…'
-              : `${fmtNumber(total)} clients · ${fmtNumber(clientList.data?.totals.spocs ?? 0)} SPOCs in this slice, grouped by client · click a header to sort`
-          }
+          titleHint="CASPA's Summary: every client of this slice with its SPOC and reach counts — click a heading to sort"
           actions={tableActions}
-          className={cn(
-            'flex min-w-0 flex-col',
-            tableFull && 'fixed inset-0 z-50 m-0 min-h-0 flex-1 rounded-none bg-background p-3'
-          )}
-          // the sheet scrolls in its own box both ways (header sticks, columns slide under it);
-          // the page around it stays put
-          bodyClassName={
-            tableFull
-              ? 'min-h-0 flex-1 overflow-auto p-0'
-              : 'max-h-[calc(100svh-9rem)] overflow-auto p-0'
+          resetKey={sliceKey}
+          banner={
+            clientList.data?.totals && (
+              <p className="flex flex-wrap gap-x-4 gap-y-1 px-1 text-xs text-muted-foreground">
+                <span className="font-semibold text-foreground">
+                  All · {fmtNumber(clientList.data.totals.clients)} clients
+                </span>
+                <span>{fmtNumber(clientList.data.totals.spocs)} SPOCs</span>
+                <span>{fmtNumber(clientList.data.totals.withEmail)} with email</span>
+                <span>{fmtNumber(clientList.data.totals.withMobile)} with mobile</span>
+                <span>{fmtNumber(clientList.data.totals.withBoth)} with both</span>
+                <span>{fmtNumber(clientList.data.totals.campaigns)} campaigns</span>
+                <span>{fmtNumber(clientList.data.totals.whatsapp)} WhatsApp</span>
+              </p>
+            )
           }
-        >
-          {list.isLoading ? (
-            <div className="space-y-2 p-3">
-              {Array.from({ length: 8 }).map((_, i) => (
-                <Skeleton key={i} className="h-9 w-full" />
-              ))}
-            </div>
-          ) : !shown ? (
-            <EmptyState
-              compact
-              title="Nothing in this slice"
-              description={
-                mark !== 'none'
-                  ? 'No rows match this mark here. Clear the filter, or widen the owner to Everyone.'
-                  : chipsActive(chips)
-                    ? 'No rows match these chips. Clear them, or widen the owner to Everyone.'
-                    : 'Nothing for this owner, business unit or service line.'
-              }
-            />
-          ) : (
-            <ClientSummaryTable
-              rows={clientList.data?.rows ?? []}
-              totals={clientList.data?.totals}
-              menu={clientMenu}
-              sort={csort}
-              onSort={onClientSort}
-              showCapital={(clientList.data?.rows ?? []).some(
-                r => r.authorisedCapitalRs != null || r.authorisedCategory != null
-              )}
-              available={clientList.data?.available}
-            />
-          )}
-        </Panel>
+          fetchAll={async p => {
+            const out: ClientSummaryRow[] = [];
+            for (let pg = 1; pg <= 500; pg++) {
+              const d = await spocsApi.clientSummary({
+                ...clientSumParams,
+                ...p,
+                page: pg,
+                limit: 100,
+              });
+              out.push(...d.rows);
+              if (pg >= d.meta.pages) break;
+            }
+            return out;
+          }}
+          exportName="dashboard-clients"
+          savedViews
+          empty={{
+            title: 'Nothing in this slice',
+            description:
+              'No client has a SPOC under these filters. Clear a filter, or widen the owner to Everyone.',
+          }}
+        />
       )}
 
+      {progFor && (
+        <ClientProgrammesDialog
+          clientId={progFor.id}
+          name={progFor.name}
+          initial={progFor.kind}
+          onClose={() => setProgFor(null)}
+        />
+      )}
       {coverage && (
         <ProgrammeClientsDialog
           canDownload={isSuperAdmin || can('clients.assign')}
@@ -2400,18 +2448,6 @@ export function CommandView() {
           onClose={() => setWaFor(null)}
         />
       )}
-      {view === 'clients' && shown > 0 && (
-        <Pager
-          page={page}
-          pages={pages}
-          total={total}
-          limit={limit}
-          shown={shown}
-          busy={list.isFetching}
-          onPage={setPage}
-          onLimit={setLimit}
-        />
-      )}
     </div>
   );
 }
@@ -2483,149 +2519,6 @@ function RowContext({ items, children }: { items: RowMenuItem[]; children: React
   );
 }
 
-function SpocTable({
-  rows,
-  cols,
-  menu,
-  canEdit,
-  isSuperAdmin,
-  onEdited,
-  sort,
-  onSort,
-  picked,
-  onToggleRow,
-  onTogglePage,
-  onReorder,
-}: {
-  rows: Spoc[];
-  cols: SpocColumn[];
-  menu: RowMenu<Spoc>;
-  canEdit: boolean;
-  /** a filled value is a super admin's to change; an empty one is anyone's to fill */
-  isSuperAdmin: boolean;
-  onEdited: () => void;
-  sort: Sort;
-  onSort: (key: SpocSort) => void;
-  picked: Map<string, BasketRow>;
-  onToggleRow: (s: Spoc) => void;
-  onTogglePage: (rows: Spoc[]) => void;
-  /** drag a header onto another to reorder the shown columns */
-  onReorder?: (from: string, to: string) => void;
-}) {
-  const router = useRouter();
-  const onThisPage = rows.filter(r => picked.has(r.id)).length;
-  const allOn = rows.length > 0 && onThisPage === rows.length;
-  const dragKey = useRef<string | null>(null);
-  const [overKey, setOverKey] = useState<string | null>(null);
-  const dragProps = (key: string) =>
-    onReorder
-      ? {
-          draggable: true,
-          onDragStart: (e: React.DragEvent) => {
-            dragKey.current = key;
-            e.dataTransfer.effectAllowed = 'move';
-          },
-          onDragOver: (e: React.DragEvent) => {
-            e.preventDefault();
-            if (overKey !== key) setOverKey(key);
-          },
-          onDragLeave: () => setOverKey(o => (o === key ? null : o)),
-          onDrop: (e: React.DragEvent) => {
-            e.preventDefault();
-            if (dragKey.current) onReorder(dragKey.current, key);
-            dragKey.current = null;
-            setOverKey(null);
-          },
-          'data-over': overKey === key || undefined,
-          className: 'cursor-grab data-[over]:bg-primary/10',
-          title: 'Drag to reorder',
-        }
-      : {};
-  return (
-    <table className="crm-sheet w-full">
-      <thead className="sticky top-0 z-10 bg-background">
-        <tr>
-          <th scope="col" className="w-9">
-            <Checkbox
-              checked={allOn ? true : onThisPage > 0 ? 'indeterminate' : false}
-              onCheckedChange={() => onTogglePage(rows)}
-              aria-label={allOn ? 'Clear this page' : 'Select this page'}
-            />
-          </th>
-          {cols.map(c =>
-            c.sort ? (
-              <SortHeader
-                key={c.key}
-                col={c.sort}
-                label={c.label}
-                sort={sort}
-                onSort={onSort}
-                headerProps={dragProps(c.key)}
-              />
-            ) : (
-              <th key={c.key} scope="col" {...dragProps(c.key)}>
-                {c.label}
-              </th>
-            )
-          )}
-          <th scope="col" className="w-10" aria-label="Actions" />
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map(s => {
-          const items = menuItems(menu, s);
-          const name = [s.firstName, s.lastName].filter(Boolean).join(' ') || '—';
-          return (
-            <RowContext key={s.id} items={items}>
-              <tr
-                className={cn(
-                  'cursor-default hover:bg-muted/50',
-                  picked.has(s.id) && 'bg-primary/5'
-                )}
-                onDoubleClick={() => router.push(`/spocs/${s.id}`)}
-              >
-                <td data-no-row-click>
-                  <Checkbox
-                    checked={picked.has(s.id)}
-                    onCheckedChange={() => onToggleRow(s)}
-                    aria-label={`Select ${name}`}
-                  />
-                </td>
-                {cols.map(c => (
-                  <td key={c.key} className={c.className}>
-                    {c.edit ? (
-                      <InlineCell
-                        spoc={s}
-                        edit={c.edit}
-                        canEdit={canEdit}
-                        isSuperAdmin={isSuperAdmin}
-                        onSaved={onEdited}
-                      >
-                        {c.cell(s)}
-                      </InlineCell>
-                    ) : (
-                      c.cell(s)
-                    )}
-                    {/* the lead column doubles as the hint that the row has actions */}
-                    {c.key === 'lead' && s.leadStage === 'NONE' && !s.callPriority && (
-                      <span className="text-xs text-muted-foreground">
-                        {canEdit ? 'right-click →' : ''}
-                      </span>
-                    )}
-                  </td>
-                ))}
-                <td className="text-right">
-                  <RowActionsButton items={items} label={name} />
-                </td>
-              </tr>
-            </RowContext>
-          );
-        })}
-      </tbody>
-    </table>
-  );
-}
-
 const TEXT_SORTS = new Set<ClientSummarySort>([
   'clientId',
   'sales',
@@ -2673,304 +2566,8 @@ const SUMMARY_COLS: { key: ClientSummarySort; label: string; num?: boolean; titl
   { key: 'placement', label: 'Placement', num: true, title: 'Placement executions on record' },
 ];
 
-function ClientSummaryTable({
-  rows,
-  totals,
-  menu,
-  sort,
-  onSort,
-  showCapital,
-  available,
-}: {
-  rows: ClientSummaryRow[];
-  totals: ClientSummary['totals'] | undefined;
-  menu: RowMenu<ClientSummaryRow>;
-  sort: { by: ClientSummarySort; dir: 'asc' | 'desc' };
-  onSort: (by: ClientSummarySort) => void;
-  showCapital: boolean;
-  available: ClientSummary['available'] | undefined;
-}) {
-  const router = useRouter();
-  const [progFor, setProgFor] = useState<{
-    id: string;
-    name: string;
-    kind: 'skilling' | 'placement';
-  } | null>(null);
-  // CASPA shows a column only when there is data behind it
-  const cols = SUMMARY_COLS.filter(c =>
-    c.key === 'authorisedCapital'
-      ? showCapital
-      : c.key === 'itExpenses' || c.key === 'skilling' || c.key === 'placement'
-        ? !!available?.[c.key]
-        : true
-  );
-  const max = rows.reduce((m, r) => Math.max(m, r.spocs), 0) || 1;
-  const cell = (r: ClientSummaryRow, k: ClientSummarySort) => {
-    switch (k) {
-      case 'clientId':
-        return <span className="tabular text-muted-foreground">{r.caspaId ?? '—'}</span>;
-      case 'sales':
-        return r.sales.length ? (
-          r.sales.join(', ')
-        ) : (
-          <span className="text-muted-foreground">—</span>
-        );
-      case 'state':
-        return r.state ?? '—';
-      case 'baseLocation':
-        return r.baseLocation ?? '—';
-      case 'clientName':
-        return (
-          <Link
-            href={`/clients/${r.id}`}
-            className="font-medium hover:text-primary"
-            data-no-row-click
-          >
-            {r.name}
-          </Link>
-        );
-      case 'industry':
-        return r.industry ?? '—';
-      case 'category':
-        return r.category ?? '—';
-      case 'authorisedCapital': {
-        // CASPA stores a rupee figure as text; shown in crore like the other amounts
-        const n = r.authorisedCategory ? Number(r.authorisedCategory.replace(/[,\s]/g, '')) : NaN;
-        if (Number.isFinite(n)) return crore(n);
-        return (
-          r.authorisedCategory ??
-          (r.authorisedCapitalRs != null ? crore(r.authorisedCapitalRs) : '—')
-        );
-      }
-      case 'itExpenses':
-        return r.itExpenses ?? '—';
-      case 'skilling':
-        return r.skilling ? (
-          <button
-            type="button"
-            className="font-medium text-primary hover:underline"
-            onClick={() => setProgFor({ id: r.id, name: r.name, kind: 'skilling' })}
-          >
-            {fmtNumber(r.skilling)}
-          </button>
-        ) : (
-          <span className="text-muted-foreground">0</span>
-        );
-      case 'placement':
-        return r.placement ? (
-          <button
-            type="button"
-            className="font-medium text-primary hover:underline"
-            onClick={() => setProgFor({ id: r.id, name: r.name, kind: 'placement' })}
-          >
-            {fmtNumber(r.placement)}
-          </button>
-        ) : (
-          <span className="text-muted-foreground">0</span>
-        );
-      case 'spocs':
-        return (
-          <span className="flex items-center justify-end gap-1.5">
-            <span
-              className="h-1.5 rounded bg-primary/40"
-              style={{ width: `${Math.max(4, (r.spocs / max) * 48)}px` }}
-              aria-hidden
-            />
-            {fmtNumber(r.spocs)}
-          </span>
-        );
-      case 'withEmail':
-        return fmtNumber(r.withEmail);
-      case 'withMobile':
-        return fmtNumber(r.withMobile);
-      case 'withBoth':
-        return <span className="font-medium">{fmtNumber(r.withBoth)}</span>;
-      case 'campaigns':
-        return r.campaigns ? (
-          fmtNumber(r.campaigns)
-        ) : (
-          <span className="text-muted-foreground">0</span>
-        );
-      case 'whatsapp':
-        return r.whatsapp ? (
-          fmtNumber(r.whatsapp)
-        ) : (
-          <span className="text-muted-foreground">0</span>
-        );
-    }
-  };
-  const totalOf = (k: ClientSummarySort): string => {
-    if (!totals) return '';
-    const m: Partial<Record<ClientSummarySort, number>> = {
-      spocs: totals.spocs,
-      withEmail: totals.withEmail,
-      withMobile: totals.withMobile,
-      withBoth: totals.withBoth,
-      campaigns: totals.campaigns,
-      whatsapp: totals.whatsapp,
-      skilling: totals.skilling,
-      placement: totals.placement,
-    };
-    return m[k] != null ? fmtNumber(m[k]!) : '';
-  };
-  return (
-    <>
-      <table className="crm-sheet w-full">
-        <thead className="sticky top-0 z-10 bg-background">
-          <tr>
-            {cols.map(c => (
-              <th
-                key={c.key}
-                scope="col"
-                className={cn(c.num && 'text-right')}
-                title={c.title}
-                aria-sort={
-                  sort.by === c.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined
-                }
-              >
-                <button
-                  type="button"
-                  onClick={() => onSort(c.key)}
-                  className={cn(
-                    'inline-flex items-center gap-0.5 hover:text-foreground',
-                    sort.by === c.key && 'text-foreground'
-                  )}
-                >
-                  {c.label}
-                  <span className="text-[10px] text-muted-foreground">
-                    {sort.by === c.key ? (sort.dir === 'asc' ? '▲' : '▼') : '⇅'}
-                  </span>
-                </button>
-              </th>
-            ))}
-            <th scope="col" className="w-10" aria-label="Actions" />
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(r => {
-            const items = menuItems(menu, r);
-            return (
-              <RowContext key={r.id} items={items}>
-                <tr
-                  className="cursor-default hover:bg-muted/50"
-                  onDoubleClick={() => router.push(`/clients/${r.id}`)}
-                >
-                  {cols.map(c => (
-                    <td
-                      key={c.key}
-                      className={cn(
-                        c.num ? 'text-right tabular' : 'max-w-[14rem] truncate',
-                        !c.num && c.key !== 'clientName' && 'text-muted-foreground',
-                        c.key === 'clientName' && 'max-w-[18rem]'
-                      )}
-                    >
-                      {cell(r, c.key)}
-                    </td>
-                  ))}
-                  <td className="text-right">
-                    <RowActionsButton items={items} label={r.name} />
-                  </td>
-                </tr>
-              </RowContext>
-            );
-          })}
-        </tbody>
-        {totals && (
-          <tfoot className="sticky bottom-0 bg-muted/60 font-semibold">
-            <tr>
-              {cols.map((c, i) => (
-                <td key={c.key} className={cn(c.num && 'text-right tabular')}>
-                  {i === 0 ? `All · ${fmtNumber(totals.clients)} clients` : totalOf(c.key)}
-                </td>
-              ))}
-              <td />
-            </tr>
-          </tfoot>
-        )}
-      </table>
-      {progFor && (
-        <ClientProgrammesDialog
-          clientId={progFor.id}
-          name={progFor.name}
-          initial={progFor.kind}
-          onClose={() => setProgFor(null)}
-        />
-      )}
-    </>
-  );
-}
-
 /** an action pill: its live count, and it toggles the table filter */
 /** CASPA's footer: which rows these are, of how many, and how to reach the rest */
-
-/** CASPA's footer: which rows these are, of how many, and how to reach the rest */
-function Pager({
-  page,
-  pages,
-  total,
-  limit,
-  shown,
-  busy,
-  onPage,
-  onLimit,
-}: {
-  page: number;
-  pages: number;
-  total: number;
-  limit: number;
-  shown: number;
-  busy: boolean;
-  onPage: (p: number) => void;
-  onLimit: (n: number) => void;
-}) {
-  const first = total === 0 ? 0 : (page - 1) * limit + 1;
-  const last = (page - 1) * limit + shown;
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-muted-foreground">
-      <span aria-live="polite">
-        {busy ? 'Loading…' : `${fmtNumber(first)}–${fmtNumber(last)} of ${fmtNumber(total)}`}
-      </span>
-      <div className="flex items-center gap-2">
-        <label className="flex items-center gap-1.5">
-          <span>Rows</span>
-          <select
-            value={limit}
-            onChange={e => onLimit(Number(e.target.value))}
-            className="rounded-md border bg-card px-1.5 py-1 text-xs focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-            aria-label="Rows per page"
-          >
-            {PAGE_SIZES.map(n => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
-        </label>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => onPage(page - 1)}
-          disabled={page <= 1 || busy}
-          aria-label="Previous page"
-        >
-          <ChevronLeft />
-        </Button>
-        <span className="tabular">
-          {fmtNumber(page)} / {fmtNumber(pages)}
-        </span>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => onPage(page + 1)}
-          disabled={page >= pages || busy}
-          aria-label="Next page"
-        >
-          <ChevronRight />
-        </Button>
-      </div>
-    </div>
-  );
-}
 
 /** a compact filter chip with its live count — CASPA's .quick-chip */
 
