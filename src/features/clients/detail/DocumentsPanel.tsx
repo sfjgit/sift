@@ -6,6 +6,7 @@
 
 'use client';
 
+import { clientRelevance } from '@/features/clients/relevance';
 import { useRecordCan } from '@/components/record/RecordMode';
 import { useRef, useState } from 'react';
 import {
@@ -42,6 +43,18 @@ const ACCEPT = '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.txt,.png,.jpg,.jpeg,
 // CASPA "Saved attachments — by financial year": one column per report type.
 // BRSR applies to listed companies only.
 const YEAR_COLUMNS = ['BRSR', 'CSR_REPORT', 'IMPACT_REPORT', 'ANNUAL_REPORT', 'CSR_ACTION_PLAN'];
+// a college files NIRF / IQAC / placement reports, a ministry an annual report — not CSR ones
+const INSTITUTION_YEAR_COLUMNS = [
+  'NIRF_REPORT',
+  'IQAC_REPORT',
+  'ANNUAL_REPORT',
+  'PLACEMENT_REPORT',
+];
+const GOVT_YEAR_COLUMNS = ['ANNUAL_REPORT'];
+const yearColumnsFor = (c: ClientDetail) => {
+  const rel = clientRelevance(c);
+  return rel.csr ? YEAR_COLUMNS : rel.institution ? INSTITUTION_YEAR_COLUMNS : GOVT_YEAR_COLUMNS;
+};
 
 export function UploadDialog({
   client,
@@ -308,10 +321,13 @@ export function YearGrid({
   const docs = client.documents ?? [];
   const fin = client.csrFinancials;
   const hasBrsr = docs.some(d => d.type.code === 'BRSR');
-  const cols = YEAR_COLUMNS.filter(c => c !== 'BRSR' || client.isListed || hasBrsr)
+  const yearCols = yearColumnsFor(client);
+  const csr = yearCols === YEAR_COLUMNS;
+  const cols = yearCols
+    .filter(c => c !== 'BRSR' || client.isListed || hasBrsr)
     .map(code => types.find(t => t.code === code))
     .filter((t): t is { id: string; code: string; label: string } => !!t);
-  const others = docs.filter(d => !YEAR_COLUMNS.includes(d.type.code));
+  const others = docs.filter(d => !yearCols.includes(d.type.code));
   const years = [
     ...new Set([...docs.map(d => d.fy), ...(fin ?? []).map(f => f.fy), lastClosedFy()]),
   ].sort((a, b) => b.localeCompare(a));
@@ -319,9 +335,11 @@ export function YearGrid({
   return (
     <div className="space-y-2">
       <p className="text-xs text-muted-foreground">
-        {client.isListed
-          ? 'Listed company — BRSR applies.'
-          : 'BRSR applies to listed companies only (set “Listed” under Client information).'}
+        {!csr
+          ? 'Reports by year.'
+          : client.isListed
+            ? 'Listed company — BRSR applies.'
+            : 'BRSR applies to listed companies only (set “Listed” under Client information).'}
         {onUpload && ' Click + in a cell to upload that report for that year.'}
       </p>
       <div className="crm-box overflow-x-auto">

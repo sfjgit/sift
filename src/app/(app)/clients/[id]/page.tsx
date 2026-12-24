@@ -10,6 +10,7 @@
 
 'use client';
 
+import { clientRelevance } from '@/features/clients/relevance';
 import { ClientReport } from '@/features/clients/detail/ClientReport';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -313,6 +314,7 @@ function ClientPage() {
     [spocPage]
   );
 
+  const relevance = useMemo(() => (client ? clientRelevance(client) : null), [client]);
   const sections: SectionDef[] = useMemo(
     () =>
       client
@@ -344,6 +346,8 @@ function ClientPage() {
               count: client.csrPrograms?.length,
               hint: 'Attachments by year, programmes, add & import',
               steps: ['figures'],
+              // a university or ministry has no CSR spend — see relevance.ts
+              hidden: !relevance?.csr,
             },
             {
               id: 'csr',
@@ -351,6 +355,7 @@ function ClientPage() {
               icon: IndianRupee,
               count: client.csrFinancials?.length,
               hint: 'CSR spend per year and company financials',
+              hidden: !relevance?.csr,
             },
             {
               id: 'reports',
@@ -415,7 +420,7 @@ function ClientPage() {
             },
           ]
         : [],
-    [client, can, openTasks, meetingCount, showEngine]
+    [client, relevance, can, openTasks, meetingCount, showEngine]
   );
 
   const toggle = useCallback(
