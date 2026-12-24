@@ -44,6 +44,7 @@ import type { ApiError } from '@/lib/api/client';
 import { useIsPhone } from '@/hooks/useMediaQuery';
 import { cn } from '@/lib/utils';
 import { DishaCharacter, type DishaMood } from './DishaCharacter';
+import { manualFor } from '@/content/manual';
 import { ONBOARDING, guideFor } from './pageGuides';
 
 type Tab = 'page' | 'onboard' | 'work' | 'ask';
@@ -153,6 +154,19 @@ export function GuideDock() {
       : { left, top: pos.y + 72, bottom: 'auto' };
   };
   const guide = useMemo(() => guideFor(pathname), [pathname]);
+  // the manual's entry for this page: a fallback when there is no guide, and "Read the manual"
+  const man = useMemo(() => manualFor(pathname), [pathname]);
+  const manualHref = man ? `/manual#${man.slug}` : '/manual';
+
+  // "Ask Disha" buttons elsewhere (the manual) open the panel
+  useEffect(() => {
+    const onOpen = () => {
+      setHidden(false);
+      setOpen(true);
+    };
+    window.addEventListener('disha:open', onOpen);
+    return () => window.removeEventListener('disha:open', onOpen);
+  }, []);
 
   // ── voice ──
   const say = useCallback(
@@ -440,11 +454,22 @@ export function GuideDock() {
                   <Sparkles className="size-4" /> Show me
                 </button>
               </div>
+              <ManualLink href={manualHref} />
+            </div>
+          ) : man ? (
+            <div className="space-y-3">
+              <h3 className="text-[16px] font-bold">{man.title}</h3>
+              <p className="leading-relaxed text-foreground/85">{man.what}</p>
+              <p className="text-[13.5px] text-muted-foreground">{man.when}</p>
+              <ManualLink href={manualHref} />
             </div>
           ) : (
-            <p className="text-muted-foreground">
-              I don’t have a guide for this page yet — ask me anything in the Ask tab.
-            </p>
+            <div className="space-y-3">
+              <p className="text-muted-foreground">
+                I don’t have a guide for this page yet — ask me anything in the Ask tab.
+              </p>
+              <ManualLink href={manualHref} />
+            </div>
           ))}
 
         {tab === 'onboard' && (
@@ -546,11 +571,11 @@ export function GuideDock() {
                     <Volume2 className="size-4" /> Read it to me
                   </button>
                   <Link
-                    href="/dashboard?tab=today"
+                    href="/call-priority"
                     onClick={() => setOpen(false)}
                     className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-primary py-2 font-semibold text-primary-foreground hover:opacity-90"
                   >
-                    Open Today
+                    Open Call priority
                   </Link>
                 </div>
               </>
@@ -723,5 +748,17 @@ export function GuideDock() {
         </div>
       )}
     </div>
+  );
+}
+
+/** "Read the full manual for this page" — every button explained, and what your role allows */
+function ManualLink({ href }: { href: string }) {
+  return (
+    <Link
+      href={href}
+      className="flex items-center justify-center gap-1.5 rounded-lg border border-dashed py-2 text-[13.5px] font-semibold text-primary hover:border-primary"
+    >
+      <BookOpen className="size-4" /> Read the full manual for this page
+    </Link>
   );
 }

@@ -29,6 +29,7 @@ import {
   Sparkles,
   Sun,
   UserRound,
+  BookOpen,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -133,6 +134,11 @@ export function HelpMenu() {
             <Sparkles /> Tour this page
           </DropdownMenuItem>
         )}
+        <DropdownMenuItem asChild>
+          <Link href="/manual">
+            <BookOpen /> User manual — my guide
+          </Link>
+        </DropdownMenuItem>
         <DropdownMenuItem asChild>
           <Link href="/help">
             <LifeBuoy /> Help center & FAQs

@@ -164,6 +164,25 @@ export default function HelpPage() {
       </section>
 
       <Link
+        href="/manual"
+        className="group flex flex-wrap items-center gap-4 rounded-xl border bg-card p-4 shadow-card transition-colors hover:border-primary/40"
+      >
+        <span className="grid size-10 place-items-center rounded-lg bg-gradient-to-br from-indigo-500 to-fuchsia-600 text-white">
+          <BookOpen className="size-5" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold group-hover:text-primary">
+            User manual — your personal guide
+          </span>
+          <span className="block text-[14px] text-muted-foreground">
+            What every page and button does, your daily routine, and exactly what your role lets you
+            do.
+          </span>
+        </span>
+        <ArrowRight className="size-4 text-muted-foreground group-hover:text-primary" />
+      </Link>
+
+      <Link
         href="/help/pipeline"
         className="group flex flex-wrap items-center gap-4 rounded-xl border bg-card p-4 shadow-card transition-colors hover:border-primary/40"
       >

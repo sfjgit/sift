@@ -8,11 +8,10 @@ import { defineTour } from './defineTour';
 
 export const welcomeTour = defineTour({
   id: 'welcome',
-  version: 1,
+  version: 2,
   route: '/dashboard',
   title: 'Welcome to SFJBS CRM',
-  description:
-    'A two-minute lap around the workspace: navigation, search, quick add and your dashboard.',
+  description: 'A two-minute lap around the app: navigation, search, quick add and your dashboard.',
   steps: [
     {
       id: 'hello',
@@ -49,33 +48,26 @@ export const welcomeTour = defineTour({
       placement: 'bottom',
     },
     {
-      id: 'range',
-      target: 'dashboard-range',
-      title: 'Pick a period',
-      body: 'The “new” counts and the activity chart follow this range.',
+      id: 'toolbar',
+      target: 'ws-toolbar',
+      title: 'Choose what you are looking at',
+      body: 'SPOCs or Clients · Mine, My team or Everyone · a business unit (B2B, B2G, B2I) and a service line (CSR, KaaS…). Search finds a name, client, e-mail or phone. Filters opens every filter, by country, state, designation and more.',
       placement: 'bottom',
     },
     {
-      id: 'kpis',
-      target: 'dashboard-kpis',
-      title: 'Your numbers at a glance',
-      body: 'Click any card to open the matching list, already filtered.',
+      id: 'pills',
+      target: 'ws-pills',
+      title: 'Your work, one click away',
+      body: 'Call priority, Pre-MQL, MQL and SQL show live counts — click one to list just those SPOCs. Click it again to clear.',
       placement: 'bottom',
-    },
-    {
-      id: 'quality',
-      target: 'dashboard-quality',
-      title: 'Data quality',
-      body: 'How many SPOCs are ready to contact, need review, or aren’t usable — based on their validation score.',
-      placement: 'top',
       optional: true,
     },
     {
-      id: 'activity',
-      target: 'dashboard-activity',
-      title: 'What changed recently',
-      body: 'A live feed of notes, new SPOCs, reassignments and approvals across the clients you can see.',
-      placement: 'left',
+      id: 'figures',
+      target: 'ws-figures',
+      title: 'Every number opens its records',
+      body: 'Clients, SPOCs, unique e-mails and mobiles for exactly what you have filtered. Click a card to see those records.',
+      placement: 'bottom',
       optional: true,
     },
     {
