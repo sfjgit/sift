@@ -82,7 +82,7 @@ export const welcomeTour = defineTour({
 
 export const clientsTour = defineTour({
   id: 'clients',
-  version: 1,
+  version: 2,
   route: '/clients',
   title: 'Working with clients',
   description: 'Find, filter and save views of your client list, and add new clients.',
@@ -91,13 +91,6 @@ export const clientsTour = defineTour({
       id: 'intro',
       title: 'Your client list',
       body: 'Every company you work with. You see clients you created plus any where a SPOC is handled by someone in your scope.',
-    },
-    {
-      id: 'status',
-      target: 'clients-status',
-      title: 'Jump between statuses',
-      body: 'New clients start as Pending until someone with approval rights activates them.',
-      placement: 'bottom',
     },
     {
       id: 'search',
@@ -110,7 +103,7 @@ export const clientsTour = defineTour({
       id: 'filters',
       target: 'table-filters',
       title: 'Filter by anything',
-      body: 'Industry, category, business unit, service line, handler, state or city. Filters stack and show as chips.',
+      body: 'Industry, category, business unit, service line, handler, state, city — and status: new clients stay Pending until someone with approval rights activates them. Filters stack and show as chips.',
       placement: 'bottom',
     },
     {
@@ -148,7 +141,7 @@ export const clientsTour = defineTour({
 
 export const clientDetailTour = defineTour({
   id: 'client-detail',
-  version: 1,
+  version: 2,
   route: '/clients/[id]',
   title: 'A client’s profile',
   description:
@@ -157,8 +150,8 @@ export const clientDetailTour = defineTour({
     {
       id: 'header',
       target: 'client-header',
-      title: 'The essentials',
-      body: 'Name, status, industry and the quick facts. Website and LinkedIn open in a new tab.',
+      title: 'The client as a report',
+      body: 'Name, status, business unit, service lines and the quick facts, then CSR, programmes, offices and people — page by page. Fit / Grid / Pages change the layout; Edit (top right) turns it into a form.',
       placement: 'bottom',
     },
     {
@@ -179,8 +172,8 @@ export const clientDetailTour = defineTour({
     {
       id: 'note',
       target: 'client-note',
-      title: 'Leave a note',
-      body: 'Notes go on the timeline and notify every active SPOC handler on this client.',
+      title: 'Log your work',
+      body: 'Log a call, email or WhatsApp, leave a comment, book a meeting or add a task — it opens the form in the activity section below. Notes notify every active SPOC handler on this client.',
       placement: 'left',
       optional: true,
     },

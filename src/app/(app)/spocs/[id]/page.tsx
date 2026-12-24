@@ -479,14 +479,77 @@ function SpocPage() {
     },
   ];
 
+  /** daily work on this SPOC — in view mode too, never behind Edit */
+  const workButtons = (
+    <>
+      {seeActivity && can('client_notes.create') && (
+        <div className="flex overflow-hidden rounded-lg border">
+          {(
+            [
+              ['call', 'Call', Phone],
+              ['email', 'Email', Mail],
+              ['whatsapp', 'WhatsApp', MessageCircle],
+              ['comment', 'Comment', MessageSquareText],
+              ['meeting', 'Meeting', CalendarClock],
+              ['task', 'Task', ListTodo],
+            ] as const
+          ).map(([m, label, Icon]) => (
+            <button
+              key={m}
+              type="button"
+              title={`Log / add: ${label}`}
+              onClick={() => startCompose(m)}
+              className="inline-flex items-center gap-1.5 border-r px-2.5 py-1.5 text-[13px] font-medium text-muted-foreground last:border-r-0 hover:bg-muted hover:text-foreground"
+            >
+              <Icon className="size-3.5" /> {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {can('spocs.approve') && spoc.isActive && spoc.approvalStatus !== 'APPROVED' && (
+        <Button size="sm" disabled={decide.isPending} onClick={() => decide.mutate('APPROVED')}>
+          <BadgeCheck /> Approve
+        </Button>
+      )}
+      {can('spocs.approve') && spoc.isActive && spoc.approvalStatus === 'PENDING' && (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={decide.isPending}
+          onClick={() => decide.mutate('REJECTED')}
+        >
+          <CircleSlash /> Reject
+        </Button>
+      )}
+      {can('spocs.assign') && spoc.isActive && (
+        <Button variant="outline" size="sm" onClick={() => setAssigning(true)}>
+          <ArrowRightLeft /> Reassign
+        </Button>
+      )}
+    </>
+  );
+  const crumbs = (
+    <Breadcrumbs
+      crumbs={[
+        { label: 'SPOCs', href: '/spocs' },
+        { label: spoc.client.name, href: `/clients/${spoc.client.id}` },
+        { label: fullName(spoc) },
+      ]}
+    />
+  );
+
   return (
     <div className="space-y-3">
       {reporting ? (
-        <div className="flex justify-end print:hidden">
-          <RecordToolbar
-            canEdit={can('spocs.update')}
-            pdfName={`${fullName(spoc)} (${spoc.client.name}) – SPOC report`}
-          />
+        <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
+          {crumbs}
+          <div className="flex flex-wrap items-center gap-2">
+            {workButtons}
+            <RecordToolbar
+              canEdit={can('spocs.update')}
+              pdfName={`${fullName(spoc)} (${spoc.client.name}) – SPOC report`}
+            />
+          </div>
         </div>
       ) : record?.editing ? (
         // edit mode: one slim bar — the SPOC, More (approve / reassign / deactivate), Cancel / Save
@@ -628,54 +691,7 @@ function SpocPage() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                {seeActivity && can('client_notes.create') && (
-                  <div className="flex overflow-hidden rounded-lg border">
-                    {(
-                      [
-                        ['call', 'Call', Phone],
-                        ['email', 'Email', Mail],
-                        ['whatsapp', 'WhatsApp', MessageCircle],
-                        ['comment', 'Comment', MessageSquareText],
-                        ['meeting', 'Meeting', CalendarClock],
-                        ['task', 'Task', ListTodo],
-                      ] as const
-                    ).map(([m, label, Icon]) => (
-                      <button
-                        key={m}
-                        type="button"
-                        title={`Log / add: ${label}`}
-                        onClick={() => startCompose(m)}
-                        className="inline-flex items-center gap-1.5 border-r px-2.5 py-1.5 text-[13px] font-medium text-muted-foreground last:border-r-0 hover:bg-muted hover:text-foreground"
-                      >
-                        <Icon className="size-3.5" /> {label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {can('spocs.approve') && spoc.isActive && spoc.approvalStatus !== 'APPROVED' && (
-                  <Button
-                    size="sm"
-                    disabled={decide.isPending}
-                    onClick={() => decide.mutate('APPROVED')}
-                  >
-                    <BadgeCheck /> Approve
-                  </Button>
-                )}
-                {can('spocs.approve') && spoc.isActive && spoc.approvalStatus === 'PENDING' && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={decide.isPending}
-                    onClick={() => decide.mutate('REJECTED')}
-                  >
-                    <CircleSlash /> Reject
-                  </Button>
-                )}
-                {can('spocs.assign') && spoc.isActive && (
-                  <Button variant="outline" size="sm" onClick={() => setAssigning(true)}>
-                    <ArrowRightLeft /> Reassign
-                  </Button>
-                )}
+                {workButtons}
                 {/* Download PDF + Edit (the page turns into a form), or Cancel / Save while editing */}
                 <RecordToolbar
                   canEdit={can('spocs.update')}

@@ -565,7 +565,8 @@ function ClientPage() {
     <div className="space-y-4 pb-[20vh]">
       {/* view mode: the report only (it carries the name, status …) — one Edit button above it */}
       {reporting ? (
-        <div className="flex justify-end print:hidden">
+        <div className="flex items-center justify-between gap-3 print:hidden">
+          <Breadcrumbs crumbs={[{ label: 'Clients', href: '/clients' }, { label: client.name }]} />
           <RecordToolbar
             canEdit={can('clients.update')}
             pdfName={`${client.name} – Client report`}
@@ -582,9 +583,12 @@ function ClientPage() {
         </>
       )}
 
-      {/* quick log: opens the composer on that tab */}
-      {!reporting && !editingData && can('client_notes.create') && (
-        <div className="flex flex-wrap items-center gap-2 print:hidden">
+      {/* quick log: opens the composer on that tab (view mode too — daily work never needs Edit) */}
+      {!editingData && can('client_notes.create') && (
+        <div
+          className="flex flex-wrap items-center gap-2 print:hidden"
+          {...tourTarget('client-note')}
+        >
           <span className="text-xs font-medium text-muted-foreground">Log / add</span>
           <div className="flex overflow-hidden rounded-lg border bg-card">
             {(
@@ -650,7 +654,11 @@ function ClientPage() {
         </nav>
 
         <div className="min-w-0 space-y-3" {...tourTarget('client-tabs')}>
-          {reporting && <ClientReport client={client} />}
+          {reporting && (
+            <div {...tourTarget('client-header')}>
+              <ClientReport client={client} />
+            </div>
+          )}
           {visible.map(d => (
             <Section
               key={d.id}
