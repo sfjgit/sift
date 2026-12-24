@@ -872,12 +872,14 @@ export function CommandView() {
   const bus = useMasters('business-units').data ?? [];
   const sls = useMasters('service-lines').data ?? [];
 
-  // CASPA (L17921): for developers (usertype 35) on the Enterprise BU (= sift's CSR, L935) or none —
+  // CASPA (L17921): for developers (usertype 35) on the Enterprise BU (= sift's B2B, user-confirmed
+  // mapping 21 Dec — CSR is a SERVICE LINE, never a BU) or none —
   // the Designation filter starts on "Priority designations (P1–P4)". Only a default: they can
   // untick it, tick others beside it, or clear it (then desAll=1 keeps it cleared).
   const { user } = useAuth();
-  const buName = buId ? bus.find(b => b.id === buId)?.name : undefined;
-  const prioDefault = user?.caspaUserType === 35 && (!buId || buName === 'CSR');
+  const bu = buId ? bus.find(b => b.id === buId) : undefined;
+  const prioDefault =
+    user?.caspaUserType === 35 && (!buId || bu?.code === 'B2B' || bu?.name === 'B2B');
   // CASPA: the id upload is for admins and usertype 35 only
   const canIdList = isSuperAdmin || user?.caspaUserType === 35;
   useEffect(() => {

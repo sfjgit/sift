@@ -302,9 +302,11 @@ function LeadsPage() {
               <Plus /> Add Pre MQL
             </Button>
           )}
-          <Button size="sm" variant="outline" onClick={() => setAddingMql(true)}>
-            <Plus /> Add MQL
-          </Button>
+          {can('spocs.update') && (
+            <Button size="sm" variant="outline" onClick={() => setAddingMql(true)}>
+              <Plus /> Add MQL
+            </Button>
+          )}
           <Button
             size="sm"
             variant="ghost"

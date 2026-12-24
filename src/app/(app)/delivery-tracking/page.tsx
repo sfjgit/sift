@@ -17,6 +17,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  Loader2,
   PanelTopClose,
   PanelTopOpen,
   Pencil,
@@ -24,6 +25,8 @@ import {
   RotateCcw,
   Trash2,
 } from 'lucide-react';
+import { toast } from 'sonner';
+import { toApiError } from '@/lib/api/client';
 import { Button } from '@/components/ui/button';
 import { Segmented } from '@/components/ui/segmented';
 import { Pill } from '@/components/common/badges';
@@ -44,17 +47,20 @@ import {
   type StageCounts,
 } from '@/types/deliveryTracking';
 
-const MONTHS = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const thisYear = new Date().getFullYear();
 
 /** build a CSV and hand it to the browser as a download (opens in Excel) */
 function exportCsv(records: DeliveryRecord[]) {
   const head = [
-    'User', 'Week', 'Month', 'Year',
+    'User',
+    'Week',
+    'Month',
+    'Year',
     ...DELIVERY_STAGES.flatMap(s => [`${s.label} Planned`, `${s.label} Achieved`]),
-    'CRM Updated', 'Remarks', 'Updated At',
+    'CRM Updated',
+    'Remarks',
+    'Updated At',
   ];
   const rows = records.map(r => [
     fullName(r.user),
@@ -91,10 +97,7 @@ function StatCard({ total }: { total: DeliveryTotal }) {
       <span className="text-xs font-medium text-primary">Planned: {fmtNumber(total.planned)}</span>
       <span className="text-2xl font-bold text-success tabular">{fmtNumber(total.achieved)}</span>
       <span
-        className={cn(
-          'text-xs font-semibold tabular',
-          good ? 'text-success' : 'text-destructive'
-        )}
+        className={cn('text-xs font-semibold tabular', good ? 'text-success' : 'text-destructive')}
       >
         {good ? '+' : ''}
         {fmtNumber(total.variance)}
@@ -156,6 +159,24 @@ function DeliveryTrackingPage() {
   });
 
   const data = report.data;
+  // every matching record, not just this page (the API gives up to 500 a page)
+  const [exporting, setExporting] = useState(false);
+  const exportAll = async () => {
+    setExporting(true);
+    try {
+      const all: DeliveryRecord[] = [];
+      for (let p = 1; ; p++) {
+        const r = await deliveryTrackingApi.report({ ...params, page: p, limit: 500 });
+        all.push(...r.records);
+        if (!r.records.length || all.length >= r.count) break;
+      }
+      exportCsv(all);
+    } catch (e) {
+      toast.error(toApiError(e).message);
+    } finally {
+      setExporting(false);
+    }
+  };
   const totalPages = data ? Math.max(1, Math.ceil(data.count / LIMIT)) : 1;
   const setFilter = <K extends keyof typeof EMPTY_FILTERS>(k: K, v: (typeof EMPTY_FILTERS)[K]) => {
     setFilters(f => ({ ...f, [k]: v }));
@@ -275,11 +296,12 @@ function DeliveryTrackingPage() {
 
               {/* stat cards */}
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
-                {(data?.totals ?? DELIVERY_STAGES.map(s => ({ stage: s.key, planned: 0, achieved: 0, variance: 0 }))).map(
-                  t => (
-                    <StatCard key={t.stage} total={t as DeliveryTotal} />
-                  )
-                )}
+                {(
+                  data?.totals ??
+                  DELIVERY_STAGES.map(s => ({ stage: s.key, planned: 0, achieved: 0, variance: 0 }))
+                ).map(t => (
+                  <StatCard key={t.stage} total={t as DeliveryTotal} />
+                ))}
               </div>
             </>
           )}
@@ -298,10 +320,10 @@ function DeliveryTrackingPage() {
             <Button
               size="xs"
               variant="outline"
-              disabled={!data?.records.length}
-              onClick={() => data && exportCsv(data.records)}
+              disabled={!data?.records.length || exporting}
+              onClick={() => void exportAll()}
             >
-              <Download /> Export to Excel
+              {exporting ? <Loader2 className="animate-spin" /> : <Download />} Export to Excel
             </Button>
           </div>
 
@@ -379,14 +401,22 @@ function DeliveryTrackingPage() {
                           {r.crmUpdated ? 'Yes' : 'No'}
                         </Pill>
                       </td>
-                      <td className="max-w-56 truncate text-[13px] text-muted-foreground" title={r.remarks ?? ''}>
+                      <td
+                        className="max-w-56 truncate text-[13px] text-muted-foreground"
+                        title={r.remarks ?? ''}
+                      >
                         {r.remarks || '—'}
                       </td>
                       <td className="whitespace-nowrap text-[12px] text-muted-foreground">
                         {fmtDateTime(r.updatedAt)}
                       </td>
                       <td className="whitespace-nowrap text-right">
-                        <Button size="icon-xs" variant="ghost" aria-label="Edit" onClick={() => openForm(r)}>
+                        <Button
+                          size="icon-xs"
+                          variant="ghost"
+                          aria-label="Edit"
+                          onClick={() => openForm(r)}
+                        >
                           <Pencil />
                         </Button>
                         <Button

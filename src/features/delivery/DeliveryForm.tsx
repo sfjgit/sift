@@ -28,8 +28,18 @@ import {
 } from '@/types/deliveryTracking';
 
 const MONTHS = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
 ];
 
 /** current ISO week + month + year, matching the backend's week numbering */
@@ -122,7 +132,7 @@ export function DeliveryForm({
             disabled={editing}
           />
         </Field>
-        <Field label="Week (ISO)">
+        <Field label="Week of the month">
           <Combobox
             value={String(week)}
             onChange={v => setWeek(Number(v) || start.week)}

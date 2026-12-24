@@ -556,7 +556,7 @@ function SalesReviewPage() {
               />
             )}
             <MultiPick
-              label="Service line (BU)"
+              label="Service line"
               value={draft.bu}
               options={d.options.serviceLine.map(s => ({ id: s, label: s }))}
               onChange={v => setDraft(x => ({ ...x, bu: v }))}

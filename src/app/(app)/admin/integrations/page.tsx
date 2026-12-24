@@ -463,7 +463,7 @@ function IntegrationsPage() {
         <EmptyState
           icon={Cable}
           title="No pipeline connected"
-          description="Run npm run seed:pipeline in crm-core-service to register the CSR pipeline."
+          description="The CSR data pipeline isn’t registered yet. Your system administrator connects it; it then shows here with its runs and health."
         />
       )}
     </div>
