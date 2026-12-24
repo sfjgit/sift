@@ -747,11 +747,21 @@ export const meetingsApi = {
    * Book it and fill it in with one save. SPOC first: name the person and the client follows
    * from them. Returns the meeting it created, so the form carries straight on editing it.
    */
-  create: (body: MeetingInput & { title: string; spocId?: string | null; clientId?: string }) =>
-    api.post<{ taskId: string; clientId: string; meeting: MeetingResponse['meeting'] }>(
-      '/meetings',
-      body
-    ),
+  /** `ai`: booked from the assistant — the change is tagged "by AI" (recycle bin) */
+  create: (
+    body: MeetingInput & { title: string; spocId?: string | null; clientId?: string },
+    opts?: { ai?: boolean }
+  ) =>
+    opts?.ai
+      ? http
+          .post<{
+            data: { taskId: string; clientId: string; meeting: MeetingResponse['meeting'] };
+          }>('/meetings', body, { headers: { 'x-ai-action': '1' } })
+          .then(r => r.data.data)
+      : api.post<{ taskId: string; clientId: string; meeting: MeetingResponse['meeting'] }>(
+          '/meetings',
+          body
+        ),
 
   /** the full meeting behind one MEETING task, plus this tenant's pick lists */
   get: (clientId: string, taskId: string) =>

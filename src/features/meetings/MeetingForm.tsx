@@ -22,6 +22,9 @@ import { fmtRelative, fullName } from '@/lib/format';
 import type { MeetingFileKind } from '@/types/meetings';
 import type { Spoc } from '@/types/crm';
 import { MeetingFields } from './MeetingFields';
+import { ScheduleFields, scheduleMissing } from './ScheduleFields';
+import { useAuth } from '@/features/auth/AuthProvider';
+import { cn } from '@/lib/utils';
 import { blankMeeting, toBody, toForm, validate, type MeetingFormState } from './meetingForm';
 import {
   useCreateMeeting,
@@ -138,6 +141,11 @@ function useLocate(set: (lat: string, lng: string) => void) {
 // NEW — one save writes the task and the meeting together
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** what the assistant understood — the person checks it and fills the rest (AiDock) */
+export interface MeetingDraft extends Partial<MeetingFormState> {
+  spocLabel?: string;
+}
+
 export function NewMeetingForm({
   clientId,
   clientName,
@@ -145,6 +153,8 @@ export function NewMeetingForm({
   spocLabel,
   onCreated,
   onClose,
+  draft,
+  aiAction,
 }: {
   /** a client's or SPOC's own page already knows these */
   clientId?: string;
@@ -153,33 +163,69 @@ export function NewMeetingForm({
   spocLabel?: string;
   onCreated: (r: { taskId: string; clientId: string }) => void;
   onClose: () => void;
+  /** filled by the assistant; a newer draft fills only what the person hasn't touched */
+  draft?: MeetingDraft;
+  /** saved from the assistant — tagged "by AI" in the recycle bin */
+  aiAction?: boolean;
 }) {
   const panel = useRef<HTMLElement>(null);
   const options = useMeetingOptions();
   const create = useCreateMeeting();
-  const [form, setForm] = useState<MeetingFormState>(() =>
-    blankMeeting({ clientId, clientName, spocId })
-  );
+  const { user } = useAuth();
+  // booking ahead is the everyday case; logging a past meeting needs the full form
+  const [kind, setKind] = useState<'schedule' | 'log'>('schedule');
+  const [form, setForm] = useState<MeetingFormState>(() => ({
+    ...blankMeeting({ clientId, clientName, spocId }),
+    // you are going, unless you say otherwise
+    sfjAttendeeIds: user?.id ? [user.id] : [],
+  }));
   const [picked, setPicked] = useState<string | undefined>(spocLabel);
-  const set = <K extends keyof MeetingFormState>(k: K, v: MeetingFormState[K]) =>
+  const touched = useRef(new Set<string>());
+  const [aiFilled, setAiFilled] = useState<Set<string>>(new Set());
+  const set = <K extends keyof MeetingFormState>(k: K, v: MeetingFormState[K]) => {
+    touched.current.add(k);
+    setAiFilled(a => (a.has(k) ? new Set([...a].filter(x => x !== k)) : a));
     setForm(p => ({ ...p, [k]: v }));
+  };
   const { locating, locate } = useLocate((lat, lng) =>
     setForm(p => ({ ...p, visitLat: lat, visitLng: lng }))
   );
+
+  // the assistant's draft (and each refinement: "make it 4 pm") — never over the person's own edits
+  useEffect(() => {
+    if (!draft) return;
+    const { spocLabel: label, ...fields } = draft;
+    const take = Object.entries(fields).filter(
+      ([k, v]) => v !== undefined && v !== null && v !== '' && !touched.current.has(k)
+    );
+    if (!take.length && !label) return;
+    setForm(p => ({ ...p, ...Object.fromEntries(take) }));
+    setAiFilled(a => new Set([...a, ...take.map(([k]) => k)]));
+    if (label && !touched.current.has('spocId')) setPicked(label);
+  }, [draft]);
 
   useEffect(() => {
     panel.current?.focus({ preventScroll: true });
   }, []);
 
+  const missing = kind === 'schedule' ? scheduleMissing(form) : [];
   const submit = () => {
+    if (missing.length) return toast.error(`Still needed: ${missing.join(', ')}`);
     const problem = validate(form);
     if (problem) return toast.error(problem);
     create.mutate(
-      { ...toBody(form), clientId: form.clientId ?? undefined },
+      {
+        ...toBody({
+          ...form,
+          meetingStatus: kind === 'schedule' ? 'Meeting Scheduled' : form.meetingStatus,
+        }),
+        clientId: form.clientId ?? undefined,
+        ...(aiAction && { _ai: true }),
+      },
       {
         onSuccess: r => {
           toast.success(
-            form.meetingStatus === 'Completed'
+            kind === 'log' && form.meetingStatus === 'Completed'
               ? 'Meeting saved — sent to your lead for approval'
               : 'Meeting booked'
           );
@@ -204,43 +250,95 @@ export function NewMeetingForm({
       </Panel>
     );
 
+  const onPickSpoc = (s: Spoc | null) => {
+    touched.current.add('spocId');
+    setAiFilled(a => new Set([...a].filter(x => x !== 'spocId')));
+    setPicked(s ? fullName(s) : undefined);
+    setForm(p => ({
+      ...p,
+      spocId: s?.id ?? null,
+      // the whole point of SPOC-first: the client is never typed
+      clientId: s?.client?.id ?? clientId ?? null,
+      clientName: s?.client?.name ?? clientName ?? '',
+      // and a sensible title beats an empty box you have to think about
+      ...(s && !p.title.trim() ? { title: `Meeting with ${fullName(s)}` } : null),
+    }));
+  };
+
   return (
     <Panel onClose={onClose} focusRef={panel}>
       <Bar
-        title="New meeting"
+        title={kind === 'schedule' ? 'Schedule a meeting' : 'Log a meeting that happened'}
         saving={create.isPending}
-        saveLabel={form.meetingStatus === 'Completed' ? 'Save & send' : 'Save meeting'}
+        saveLabel={
+          kind === 'schedule'
+            ? 'Book meeting'
+            : form.meetingStatus === 'Completed'
+              ? 'Save & send'
+              : 'Save meeting'
+        }
         onSave={submit}
         onClose={onClose}
         subtitle={
-          form.clientName
-            ? `with ${form.clientName}`
-            : 'Pick who you are meeting — the client fills itself in'
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="inline-flex overflow-hidden rounded-md border text-[12px]">
+              {(
+                [
+                  ['schedule', 'Schedule'],
+                  ['log', 'Log one that happened'],
+                ] as const
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => {
+                    setKind(k);
+                    if (k === 'log' && form.meetingStatus === 'Meeting Scheduled')
+                      setForm(p => ({ ...p, meetingStatus: 'Completed' }));
+                  }}
+                  className={cn(
+                    'px-2.5 py-1 font-medium',
+                    kind === k ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </span>
+            {kind === 'schedule' &&
+              (missing.length ? (
+                <span className="text-amber-700">Still needed: {missing.join(' · ')}</span>
+              ) : (
+                <span className="text-emerald-700">Ready to book</span>
+              ))}
+          </span>
         }
       />
-      <div className="px-4 py-3">
-        <MeetingFields
-          form={form}
-          set={set}
-          options={options.data}
-          spocLabel={picked}
-          lockClient={!!clientId}
-          clientId={clientId}
-          onPickSpoc={(s: Spoc | null) => {
-            setPicked(s ? fullName(s) : undefined);
-            setForm(p => ({
-              ...p,
-              spocId: s?.id ?? null,
-              // the whole point of SPOC-first: the client is never typed
-              clientId: s?.client?.id ?? clientId ?? null,
-              clientName: s?.client?.name ?? clientName ?? '',
-              // and a sensible title beats an empty box you have to think about
-              ...(s && !p.title.trim() ? { title: `Meeting with ${fullName(s)}` } : null),
-            }));
-          }}
-          locating={locating}
-          onLocate={locate}
-        />
+      <div className="px-4 py-4">
+        {kind === 'schedule' ? (
+          <ScheduleFields
+            form={form}
+            set={set}
+            options={options.data}
+            spocLabel={picked}
+            lockClient={!!clientId}
+            clientId={clientId}
+            onPickSpoc={onPickSpoc}
+            aiFilled={aiFilled}
+          />
+        ) : (
+          <MeetingFields
+            form={form}
+            set={set}
+            options={options.data}
+            spocLabel={picked}
+            lockClient={!!clientId}
+            clientId={clientId}
+            onPickSpoc={onPickSpoc}
+            locating={locating}
+            onLocate={locate}
+          />
+        )}
       </div>
     </Panel>
   );

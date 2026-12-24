@@ -144,7 +144,8 @@ export interface AiActionProposal {
     | 'create_spoc'
     | 'create_client'
     | 'delete_spocs'
-    | 'delete_clients';
+    | 'delete_clients'
+    | 'schedule_meeting';
   title: string;
   detail: string;
   count: number;
@@ -157,6 +158,10 @@ export interface AiActionProposal {
   confirmLabel?: string;
   /** open the new record when it is done */
   openAfter?: 'created';
+  /** schedule_meeting: what the assistant could fill in — the meeting form opens with it */
+  draft?: Record<string, unknown>;
+  /** schedule_meeting: mandatory fields still empty, in plain words */
+  missing?: string[];
 }
 
 export interface AiTurn {

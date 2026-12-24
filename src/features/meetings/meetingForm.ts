@@ -67,16 +67,13 @@ export function blankMeeting(seed: {
   clientName?: string;
   spocId?: string;
 }): MeetingFormState {
-  const next = new Date();
-  next.setMinutes(0, 0, 0);
-  next.setHours(next.getHours() + 1);
   return {
     title: '',
     spocId: seed.spocId ?? null,
     clientId: seed.clientId ?? null,
     clientName: seed.clientName ?? '',
-    // the next full hour: almost always right, and always easier than an empty box
-    when: localDateTime(next.toISOString()),
+    // no silent default (it booked "1:00 am" after midnight): the person picks the date and time
+    when: '',
     mode: null,
     link: '',
     categoryId: null,
@@ -156,7 +153,7 @@ export function toBody(f: MeetingFormState): MeetingInput & { title: string } {
   return {
     title: f.title.trim() || 'Meeting',
     spocId: f.spocId,
-    dueAt: f.when ? new Date(f.when).toISOString() : null,
+    dueAt: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(f.when) ? new Date(f.when).toISOString() : null,
     mode: (f.mode as MeetingInput['mode']) ?? null,
     link: trimmed(f.link),
     categoryId: f.categoryId,
@@ -193,6 +190,6 @@ export function toBody(f: MeetingFormState): MeetingInput & { title: string } {
 export function validate(f: MeetingFormState): string | null {
   if (!f.title.trim()) return 'Say what the meeting is about';
   if (!f.clientId) return 'Say who you are meeting';
-  if (f.mode === 'virtual' && !f.link.trim()) return 'A virtual meeting needs its link';
+  // a link is "if you have it": CASPA had one on only 6 % of virtual meetings
   return null;
 }

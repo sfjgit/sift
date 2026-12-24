@@ -131,8 +131,13 @@ export const AI_ACTIONS: AiAction[] = [
   },
   {
     perm: 'client_notes.create',
-    does: 'Create a task, call or meeting',
+    does: 'Create a task or a call reminder',
     say: '“remind me to call him on Friday”',
+  },
+  {
+    perm: 'client_notes.create',
+    does: 'Book a meeting — it opens the form filled in and asks for anything missing (who, date, time, virtual or in person)',
+    say: '“set up a meeting with him tomorrow 3 pm, online”',
   },
   {
     perm: 'spocs.create',

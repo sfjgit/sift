@@ -51,6 +51,7 @@ import { toApiError } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import type { AiActionProposal, AiCanvasResult, AiTurnKind } from '@/types/ai';
 import { useReport } from '@/features/support/ReportProblem';
+import { NewMeetingForm, type MeetingDraft } from '@/features/meetings/MeetingForm';
 
 interface Card {
   prompt: string;
@@ -62,7 +63,12 @@ interface Card {
   /** a failed request: its words, editable */
   edit?: string;
   running?: boolean;
+  /** a meeting form is open in the card and a follow-up ("tomorrow 3 pm") is being read */
+  refining?: boolean;
 }
+
+/** the booking form lives in the card; a typed "yes" never books it */
+const isForm = (p?: AiActionProposal) => p?.type === 'schedule_meeting';
 
 const YES =
   /^(yes|yeah|yep|ok|okay|confirm|confirmed|do it|go ahead|go|sure|proceed|haan|ha|han)( please| do it| go ahead)?$/i;
@@ -194,6 +200,13 @@ export function AiDock() {
       // an action waiting for a yes / no
       const pendingAction = cardRef.current?.proposal;
       if (pendingAction && !cardRef.current?.running) {
+        if (isForm(pendingAction) && YES.test(said.trim().replace(/[.!]/g, ''))) {
+          say({
+            type: 'clarify',
+            message: 'Check the form, then press “Book meeting” — I don’t book it on a yes.',
+          });
+          return;
+        }
         if (YES.test(said.trim().replace(/[.!]/g, ''))) {
           // a delete is never confirmed by voice or a typed "yes": press the button
           if (pendingAction.danger) {
@@ -219,7 +232,10 @@ export function AiDock() {
       const picked = last?.options.length ? pickOption(said, last.options) : null;
       const prompt = picked ?? said;
       const run = ++runRef.current;
-      setCard({ prompt, pending: true });
+      // a booking form is open: keep it (and what they typed in it) while the answer is read
+      const refining = isForm(cardRef.current?.proposal);
+      if (refining) setCard(c => (c ? { ...c, refining: true } : c));
+      else setCard({ prompt, pending: true });
       try {
         const threadId = readActive(area);
         const r = await aiApi.assist({
@@ -256,6 +272,21 @@ export function AiDock() {
           setCard(null);
           setIncoming(null);
           return setOpen(true);
+        }
+        if (r.kind === 'action' && r.proposal && isForm(r.proposal)) {
+          // the form opens with what was understood; what's still missing is asked for —
+          // anything said next refines the same form
+          asked.current = {
+            prompt: last && !picked ? last.prompt : prompt,
+            question: r.message ?? '',
+            options: [],
+          };
+          say({ type: 'clarify', message: spokenOf(r.message) });
+          return setCard(c =>
+            refining && c && isForm(c.proposal)
+              ? { ...c, message: r.message, proposal: r.proposal, refining: false }
+              : { prompt, kind: 'action', message: r.message, proposal: r.proposal }
+          );
         }
         if (r.kind === 'action' && r.proposal) {
           say({
@@ -342,7 +373,12 @@ export function AiDock() {
         <aside
           role="status"
           aria-label="Assistant answer"
-          className="fixed right-5 bottom-[calc(6rem+var(--mobile-nav-h))] z-[55] flex max-h-[70vh] w-[min(460px,calc(100vw-2.5rem))] flex-col overflow-hidden rounded-xl border bg-card shadow-2xl print:hidden"
+          className={cn(
+            'fixed right-5 bottom-[calc(6rem+var(--mobile-nav-h))] z-[55] flex flex-col overflow-hidden rounded-xl border bg-card shadow-2xl print:hidden',
+            isForm(card.proposal)
+              ? 'max-h-[85vh] w-[min(600px,calc(100vw-2.5rem))]'
+              : 'max-h-[70vh] w-[min(460px,calc(100vw-2.5rem))]'
+          )}
         >
           <header className="flex shrink-0 items-center gap-2 border-b bg-surface px-3 py-2">
             <Sparkles className="size-4 shrink-0 text-primary" />
@@ -406,7 +442,31 @@ export function AiDock() {
                 </div>
               </form>
             )}
-            {!card.pending && card.proposal && (
+            {!card.pending && card.proposal && isForm(card.proposal) && (
+              <div className="mt-3">
+                {card.refining && (
+                  <p className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
+                    <Loader2 className="size-3.5 animate-spin" /> Adding that to the form…
+                  </p>
+                )}
+                <NewMeetingForm
+                  draft={card.proposal.draft as MeetingDraft | undefined}
+                  aiAction
+                  onCreated={r => {
+                    setCard(null);
+                    asked.current = null;
+                    qc.invalidateQueries();
+                    say({ type: 'clarify', message: 'Meeting booked.' });
+                    router.push(`/clients/${r.clientId}`);
+                  }}
+                  onClose={() => {
+                    setCard(null);
+                    asked.current = null;
+                  }}
+                />
+              </div>
+            )}
+            {!card.pending && card.proposal && !isForm(card.proposal) && (
               <div
                 className={cn(
                   'mt-3 rounded-lg border p-3',
@@ -471,11 +531,13 @@ export function AiDock() {
           {!card.pending && (
             <footer className="flex shrink-0 items-center justify-between gap-2 border-t px-3 py-2">
               <span className="text-[11px] text-muted-foreground">
-                {card.kind === 'action'
-                  ? 'Say “yes” to do it, or “no”.'
-                  : card.kind === 'clarify'
-                    ? 'Just answer — or say “the first one”.'
-                    : 'Keep talking, or say “close”.'}
+                {isForm(card.proposal)
+                  ? 'Fill it in, or tell me the rest — “tomorrow 3 pm, online”.'
+                  : card.kind === 'action'
+                    ? 'Say “yes” to do it, or “no”.'
+                    : card.kind === 'clarify'
+                      ? 'Just answer — or say “the first one”.'
+                      : 'Keep talking, or say “close”.'}
               </span>
               <Button
                 size="sm"
