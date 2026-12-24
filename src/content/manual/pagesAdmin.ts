@@ -1511,8 +1511,8 @@ export const ADMIN_PAGES: ManualPage[] = [
     route: '/notifications',
     title: 'Notifications',
     group: 'Help',
-    what: 'Your full inbox of alerts — assignments, notes on your records and pipeline results.',
-    when: 'Everyone; open it from the bell when you want to see older notifications or clean up.',
+    what: 'Your full inbox of alerts — assignments, notes on your records, pipeline results and notices from your managers. A MUST READ notice opens in a pop-up when you log in and stays until you press “Got it”; your other unread notifications show once per login, where you can open, ignore or ignore them all.',
+    when: 'Everyone; open it from the bell when you want to see older notifications or clean up. Managers and admins also send notices from here.',
     howTo: [
       {
         task: 'Catch up on what you missed',
@@ -1520,6 +1520,17 @@ export const ADMIN_PAGES: ManualPage[] = [
           'Click the Unread tab.',
           'Click a notification — it is marked read and opens the record.',
           'Click Mark all read when you are done.',
+        ],
+      },
+      {
+        task: 'Send a notice to your team (managers and admins)',
+        perm: 'notices.send',
+        steps: [
+          'Click Send a notice.',
+          'Choose who gets it: My team, People, A role or Everyone.',
+          'Write a title and, if needed, a message.',
+          'Switch on Must read only for what truly matters — it opens at their next login and can’t be closed until they press “Got it”.',
+          'Click Send.',
         ],
       },
       {
@@ -1533,7 +1544,11 @@ export const ADMIN_PAGES: ManualPage[] = [
     controls: [
       {
         label: 'Mark all read',
-        does: 'Marks every notification as read.',
+        does: 'Marks every notification as read — except MUST READ notices, which you acknowledge one by one with “Got it”.',
+      },
+      {
+        label: 'Send a notice',
+        does: 'Managers and admins: sends a notice to people, your team, a role or everyone; “Must read” makes it a pop-up they can’t skip.',
       },
       {
         label: 'Clear read',

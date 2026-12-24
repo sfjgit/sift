@@ -12,6 +12,7 @@
 
 'use client';
 
+import { MustRead } from '@/components/shell/MustRead';
 import {
   useEffect,
   useState,
@@ -346,6 +347,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       <VoiceAssistant />
       <AiDock />
       <SupportRoot />
+      {/* must-read notices (can't be skipped) + unread notifications once per login */}
+      <MustRead />
       <CopyGuard />
       <ScreenGuard />
       <ShortcutsLayer />

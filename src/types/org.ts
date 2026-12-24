@@ -182,7 +182,12 @@ export type NotificationType =
   | 'STEP_RUN_FINISHED'
   | 'STEP_RUN_FAILED'
   | 'SPOC_APPROVAL_NEEDED'
-  | 'SYSTEM_ALERT';
+  | 'SYSTEM_ALERT'
+  | 'CLIENT_ASSIGNED'
+  | 'TICKET_UPDATE'
+  | 'HANDOVER_NEEDED'
+  | 'HANDOVER_DONE'
+  | 'NOTICE';
 
 export type NotificationSeverity = 'INFO' | 'SUCCESS' | 'WARNING' | 'ERROR';
 
@@ -195,10 +200,33 @@ export interface AppNotification {
   /** in-app path to open, e.g. /clients/<id>?tab=pipeline */
   link: string | null;
   referenceId: string;
-  referenceType: 'CLIENT' | 'SPOC' | 'STEP_RUN' | 'SYSTEM_ALERT';
+  referenceType: 'CLIENT' | 'SPOC' | 'STEP_RUN' | 'SYSTEM_ALERT' | 'TICKET' | 'USER';
   isRead: boolean;
   readAt: string | null;
+  /** must-read: a pop-up at login until "Got it"; never cleared by "mark all read" */
+  priority?: boolean;
+  /** a notice's sender (must-read endpoint only) */
+  from?: string | null;
   createdAt: string;
+}
+
+/** what the login pop-up shows */
+export interface MustRead {
+  priority: AppNotification[];
+  latest: AppNotification[];
+  /** unread notifications that are not must-read */
+  unread: number;
+}
+
+export interface NoticeInput {
+  title: string;
+  body?: string;
+  priority: boolean;
+  to:
+    | { kind: 'people'; userIds: string[] }
+    | { kind: 'team' }
+    | { kind: 'role'; roleIds: string[] }
+    | { kind: 'everyone' };
 }
 
 export type AuthLogType =

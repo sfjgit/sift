@@ -525,6 +525,11 @@ export const notificationsApi = {
     }>,
   markRead: (id: string) => api.patch<void>(`/notifications/${id}/read`),
   markAllRead: () => api.patch<void>('/notifications/read-all'),
+  /** the login pop-up: unread must-read notices + the latest others */
+  mustRead: () => api.get<import('@/types/org').MustRead>('/notifications/must-read'),
+  /** notices.send */
+  sendNotice: (body: import('@/types/org').NoticeInput) =>
+    api.post<{ sent: number }>('/notifications/notices', body),
   remove: (id: string) => api.delete(`/notifications/${id}`),
   clearRead: () => api.delete('/notifications'),
 };

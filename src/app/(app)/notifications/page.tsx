@@ -9,7 +9,9 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, CheckCheck, ChevronLeft, ChevronRight, Trash2, X } from 'lucide-react';
+import { Bell, CheckCheck, ChevronLeft, ChevronRight, Megaphone, Trash2, X } from 'lucide-react';
+import { usePermissions } from '@/features/auth/usePermissions';
+import { SendNoticeDialog } from '@/features/notifications/SendNoticeDialog';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -31,6 +33,8 @@ export default function NotificationsPage() {
   const confirm = useConfirm();
   const [tab, setTab] = useState<Tab>('all');
   const [page, setPage] = useState(1);
+  const [noticeOpen, setNoticeOpen] = useState(false);
+  const { can } = usePermissions();
 
   const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: [...notificationKeys.all, 'page', tab, page],
@@ -81,6 +85,11 @@ export default function NotificationsPage() {
         description="Assignments, notes on your records and pipeline results."
         actions={
           <>
+            {can('notices.send') && (
+              <Button size="sm" onClick={() => setNoticeOpen(true)}>
+                <Megaphone /> Send a notice
+              </Button>
+            )}
             <Button
               variant="outline"
               size="sm"
@@ -163,16 +172,19 @@ export default function NotificationsPage() {
                 <div className="pr-10">
                   <NotificationItem n={n} onOpen={open} />
                 </div>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="absolute top-2 right-1.5 opacity-60 group-hover:opacity-100 focus-visible:opacity-100"
-                  aria-label={`Delete notification: ${n.title}`}
-                  disabled={remove.isPending && remove.variables === n.id}
-                  onClick={() => remove.mutate(n.id)}
-                >
-                  <X />
-                </Button>
+                {/* a must-read is acknowledged with "Got it" in its pop-up, not deleted unread */}
+                {!(n.priority && !n.isRead) && (
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="absolute top-2 right-1.5 opacity-60 group-hover:opacity-100 focus-visible:opacity-100"
+                    aria-label={`Delete notification: ${n.title}`}
+                    disabled={remove.isPending && remove.variables === n.id}
+                    onClick={() => remove.mutate(n.id)}
+                  >
+                    <X />
+                  </Button>
+                )}
               </li>
             ))}
           </ul>
@@ -206,6 +218,7 @@ export default function NotificationsPage() {
           </div>
         )}
       </div>
+      <SendNoticeDialog open={noticeOpen} onOpenChange={setNoticeOpen} />
     </div>
   );
 }
