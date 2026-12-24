@@ -131,7 +131,7 @@ export const AI_ACTIONS: AiAction[] = [
   },
   {
     perm: 'client_notes.create',
-    does: 'Create a task or a call reminder',
+    does: 'Create a task or a call reminder — asks when it is due',
     say: '“remind me to call him on Friday”',
   },
   {
@@ -146,7 +146,7 @@ export const AI_ACTIONS: AiAction[] = [
   },
   {
     perm: 'clients.create',
-    does: 'Create a new client',
+    does: 'Create a new client — asks whether it is a company, government body or college (that sets its business unit)',
     say: '“create a client called Acme Industries”',
   },
   {
