@@ -11,7 +11,7 @@
 import { Children, Fragment, isValidElement, type ReactElement, type ReactNode } from 'react';
 import type { DataColumn, GroupTone } from '@/components/data-table';
 import type { Spoc } from '@/types/crm';
-import { ALL_COLUMNS, DEFAULT_COLUMNS, type SpocColumn } from './columns';
+import { ALL_COLUMNS, DEFAULT_COLUMNS, fitsView, type SpocColumn } from './columns';
 import { InlineCell } from './InlineEdit';
 
 const TONE: Record<SpocColumn['group'], GroupTone> = {
@@ -49,6 +49,7 @@ export function spocGridColumns({
   onEdited,
   actions,
   roleHidden,
+  groups,
 }: {
   canEdit: boolean;
   /** a filled value is a super admin's to change; an empty one is anyone's to fill */
@@ -57,6 +58,8 @@ export function spocGridColumns({
   actions: (s: Spoc) => ReactNode;
   /** columns this role may not see (Column access) */
   roleHidden: string[];
+  /** the business unit + service line view's groups: other columns fold away (relevance) */
+  groups?: readonly string[];
 }): DataColumn<Spoc>[] {
   return [
     ...ALL_COLUMNS.filter(c => !roleHidden.includes(c.key)).map(
@@ -70,7 +73,8 @@ export function spocGridColumns({
             sortKey: c.sort,
             group: c.group,
             groupTone: TONE[c.group],
-            defaultHidden: !DEFAULT_COLUMNS.includes(c.key),
+            defaultHidden: !DEFAULT_COLUMNS.includes(c.key) || !fitsView(c.key, groups),
+            otherView: !fitsView(c.key, groups) || undefined,
             locked: c.key === 'name' || undefined,
             sticky: c.key === 'name' || undefined,
             exportValue: s => nodeText(c.cell(s)) || null,

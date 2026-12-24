@@ -92,6 +92,16 @@ const COLS: {
   },
 ];
 
+/** which clients-list view group a summary column belongs to (see clients/businessViews.ts) */
+const SUMMARY_TOPIC: Partial<Record<string, string>> = {
+  industry: 'Company',
+  category: 'CSR',
+  authorisedCapital: 'Company financials',
+  itExpenses: 'Company financials',
+  skilling: 'CSR',
+  placement: 'CSR',
+};
+
 export const SUMMARY_ORDER = [...COLS.map(c => c.key as string), '__actions'];
 
 const dash = <span className="text-muted-foreground">—</span>;
@@ -138,6 +148,7 @@ export function summaryGridColumns({
   maxSpocs,
   onProgrammes,
   actions,
+  groups,
 }: {
   available: { itExpenses?: boolean; skilling?: boolean; placement?: boolean } | undefined;
   showCapital: boolean;
@@ -145,7 +156,10 @@ export function summaryGridColumns({
   maxSpocs: number;
   onProgrammes: (r: ClientSummaryRow, kind: 'skilling' | 'placement') => void;
   actions: (r: ClientSummaryRow) => React.ReactNode;
+  /** the business unit + service line view's groups (relevance): other columns fold away */
+  groups?: readonly string[];
 }): DataColumn<ClientSummaryRow>[] {
+  const fits = (k: string) => !groups || !SUMMARY_TOPIC[k] || groups.includes(SUMMARY_TOPIC[k]!);
   const shownByData = (k: ClientSummarySort) =>
     k === 'authorisedCapital'
       ? showCapital
@@ -222,7 +236,8 @@ export function summaryGridColumns({
             align: c.num ? 'right' : undefined,
             group: c.group,
             groupTone: TONE[c.group],
-            defaultHidden: !shownByData(c.key),
+            defaultHidden: !shownByData(c.key) || !fits(c.key),
+            otherView: !fits(c.key) || undefined,
             locked: c.key === 'clientName' || undefined,
             sticky: c.key === 'clientName' || undefined,
             exportValue: r => plain(r, c.key),

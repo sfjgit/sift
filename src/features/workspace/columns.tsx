@@ -442,6 +442,21 @@ export const ALL_COLUMNS: SpocColumn[] = [
 
 export const COLUMN_BY_KEY = new Map(ALL_COLUMNS.map(c => [c.key, c]));
 
+/**
+ * Relevance (25 Dec 2026): the clients-list group a client column belongs to. A view whose
+ * business unit + service line has no such group (B2I, B2G, KaaS / TaaS / OEM … — see
+ * clients/businessViews.ts resolveView) folds the column under "From other views".
+ */
+export const COLUMN_TOPIC: Record<string, string> = {
+  industry: 'Company', category: 'Company', empSize: 'Company', group: 'Company', listed: 'Company', yearInc: 'Company',
+  revenue: 'Company financials', itExpenses: 'Company financials',
+  csrSpent: 'CSR', csrFy: 'CSR', csrCategory: 'CSR', authorisedCategory: 'CSR', csrEligible: 'CSR',
+  skilling: 'CSR', placement: 'CSR',
+};
+/** does this column belong to the view with these groups (none given = every view) */
+export const fitsView = (key: string, groups?: readonly string[]) =>
+  !groups || !COLUMN_TOPIC[key] || groups.includes(COLUMN_TOPIC[key]!);
+
 /** what the roster opens with — CASPA's default spread, in its order */
 export const DEFAULT_COLUMNS = [
   'name', 'client', 'designation', 'email', 'phone', 'linkedin', 'state', 'pincode', 'distance',

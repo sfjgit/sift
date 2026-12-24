@@ -20,6 +20,7 @@
 
 'use client';
 
+import { resolveView } from '@/features/clients/businessViews';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { CALL_STATUS_LABEL, type CallStatus } from '@/types/callPriority';
@@ -878,6 +879,17 @@ export function CommandView() {
   // untick it, tick others beside it, or clear it (then desAll=1 keeps it cleared).
   const { user } = useAuth();
   const bu = buId ? bus.find(b => b.id === buId) : undefined;
+  // relevance: the columns of this business unit + service line, as the clients list has them
+  const slPicked = slId ? sls.find(x => x.id === slId) : undefined;
+  const buCode = (['B2B', 'B2G', 'B2I'] as const).find(c => c === bu?.code || c === bu?.name);
+  const viewGroups = useMemo(
+    () =>
+      resolveView(
+        buCode ?? 'ALL',
+        slPicked?.code ? { code: slPicked.code, name: slPicked.name } : null
+      ).groups,
+    [buCode, slPicked?.code, slPicked?.name]
+  );
   const prioDefault =
     user?.caspaUserType === 35 && (!buId || bu?.code === 'B2B' || bu?.name === 'B2B');
   // CASPA: the id upload is for admins and usertype 35 only
@@ -1284,6 +1296,7 @@ export function CommandView() {
         canEdit: canEditSpocs,
         isSuperAdmin,
         roleHidden,
+        groups: viewGroups,
         // an edit can move a gap chip (a blank e-mail just got filled), so the counts are
         // refreshed — never the list, which InlineCell patches in place (page and ticks survive)
         onEdited: () => void qc.invalidateQueries({ queryKey: ['coverage'] }),
@@ -1294,7 +1307,7 @@ export function CommandView() {
           />
         ),
       }),
-    [canEditSpocs, isSuperAdmin, roleHidden, qc]
+    [canEditSpocs, isSuperAdmin, roleHidden, viewGroups, qc]
   );
   // the dashboard's basket keeps the ticks (survives paging and Back; its bar acts on them)
   const basketOf = (r: Spoc): BasketRow => ({
@@ -1358,11 +1371,12 @@ export function CommandView() {
         ),
         maxSpocs: (summaryRows ?? []).reduce((m, r) => Math.max(m, r.spocs), 0),
         onProgrammes: (r, kind) => setProgFor({ id: r.id, name: r.name, kind }),
+        groups: viewGroups,
         actions: r => (
           <RowActionsButton items={menuItems(clientMenuRef.current, r)} label={r.name} />
         ),
       }),
-    [summaryRows, summaryAvailable]
+    [summaryRows, summaryAvailable, viewGroups]
   );
   // the summary answers { rows, totals }; the grid reads { data, meta }
   const summaryQuery = {
@@ -1551,6 +1565,7 @@ export function CommandView() {
           open={filterDlg.open}
           onOpenChange={open => setFilterDlg(d => ({ ...d, open, ...(!open && { focus: null }) }))}
           focusKey={filterDlg.focus}
+          viewGroups={viewGroups}
           idList={
             canIdList ? (
               <IdListFilter value={u.idset} onChange={idset => setSlice({ idset })} />
