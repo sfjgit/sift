@@ -53,7 +53,26 @@ import {
   Download,
   MessageCircle,
   Route,
+  Zap,
+  ChevronDown,
+  BarChart3,
+  Building,
+  UserX,
+  Users,
+  Mail,
+  Smartphone,
+  UserCheck,
+  PhoneCall,
+  Shapes,
+  type LucideIcon,
+  MailCheck,
+  Send,
+  FileStack,
+  Activity,
+  Compass,
+  IndianRupee,
 } from 'lucide-react';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -716,6 +735,24 @@ export function CommandView() {
   const worked = u.worked;
   const wa = u.wa;
   const prog = u.prog;
+  // charts & breakdowns under the cards: folded unless opened (remembered)
+  const [insights, setInsights] = useState(() => {
+    try {
+      return localStorage.getItem('ws:insights') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleInsights = () => {
+    setInsights(f => {
+      try {
+        localStorage.setItem('ws:insights', f ? '0' : '1');
+      } catch {
+        /* not remembered */
+      }
+      return !f;
+    });
+  };
   const sort: Sort = useMemo(
     () => ({ by: u.sortBy as SpocSort, dir: u.sortDir as SortDir }),
     [u.sortBy, u.sortDir]
@@ -760,6 +797,52 @@ export function CommandView() {
       dupMobile: c.dupMobile,
     });
   };
+
+  // the quick filters that are on, as removable chips beside the Quick filters button
+  const GAP_NAME: Record<GapKey, string> = {
+    email: 'email',
+    phone: 'mobile',
+    linkedin: 'LinkedIn',
+  };
+  const quickOn: { label: string; clear: () => void }[] = [
+    ...chips.missing.map(k => ({
+      label: `No ${GAP_NAME[k]}`,
+      clear: () => setChips(c => toggleGap(c, 'missing', k)),
+    })),
+    ...chips.has.map(k => ({
+      label: `Has ${GAP_NAME[k]}`,
+      clear: () => setChips(c => toggleGap(c, 'has', k)),
+    })),
+    ...(chips.anyGap
+      ? [{ label: 'Any gap', clear: () => setChips(c => ({ ...c, anyGap: false })) }]
+      : []),
+    ...(chips.dupEmail
+      ? [{ label: 'Duplicate email', clear: () => setChips(c => ({ ...c, dupEmail: false })) }]
+      : []),
+    ...(chips.dupMobile
+      ? [{ label: 'Repeated mobile', clear: () => setChips(c => ({ ...c, dupMobile: false })) }]
+      : []),
+    ...(worked
+      ? [
+          {
+            label: WORKED_CHIPS.find(c => c.value === worked)?.label ?? 'Worked',
+            clear: () => setSlice({ worked: '' }),
+          },
+        ]
+      : []),
+    ...(wa
+      ? [
+          {
+            label: wa === 'sent' ? 'WhatsApp sent' : 'WhatsApp not sent',
+            clear: () => setSlice({ wa: '' }),
+          },
+        ]
+      : []),
+    ...prog.map(v => ({
+      label: PROG_CHIPS.find(c => c.value === v)?.label ?? v,
+      clear: () => toggleProg(v),
+    })),
+  ];
 
   // the box types locally and the URL catches up, so a keystroke is not a history write
   const [text, setText] = useState(u.q);
@@ -1433,6 +1516,256 @@ export function CommandView() {
 
             <span className="mx-1 h-5 w-px bg-border" aria-hidden />
 
+            {/* quick filters: CASPA's two chip rows (data gaps · worked · programmes · duplicates),
+                folded into one button on 24 Dec — the page was rows of chips before the table */}
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  variant={quickOn.length ? 'secondary' : 'outline'}
+                  size="sm"
+                  title="Missing / has e-mail · mobile · LinkedIn, worked or not, programmes, duplicates, WhatsApp"
+                >
+                  <Zap /> Quick filters
+                  {quickOn.length > 0 && (
+                    <span className="rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground tabular">
+                      {quickOn.length}
+                    </span>
+                  )}
+                  <ChevronDown className="opacity-60" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent
+                align="start"
+                className="flex w-[min(880px,calc(100vw-2rem))] flex-col gap-3 p-3"
+              >
+                {/* ── CASPA's chip row: data gaps, with live counts ── */}
+                {
+                  <div
+                    className="flex flex-wrap items-center gap-1.5"
+                    role="group"
+                    aria-label="Filter by data gaps"
+                  >
+                    <span className="text-xs font-medium text-muted-foreground">Missing</span>
+                    <Chip
+                      label="No email"
+                      count={d?.reach.noEmail}
+                      loading={summary.isLoading}
+                      active={chips.missing.includes('email')}
+                      onClick={() => setChips(c => toggleGap(c, 'missing', 'email'))}
+                      tone="danger"
+                    />
+                    <Chip
+                      label="No mobile"
+                      count={d?.reach.noMobile}
+                      loading={summary.isLoading}
+                      active={chips.missing.includes('phone')}
+                      onClick={() => setChips(c => toggleGap(c, 'missing', 'phone'))}
+                      tone="danger"
+                    />
+                    <Chip
+                      label="No LinkedIn"
+                      count={d?.reach.noLinkedin}
+                      loading={summary.isLoading}
+                      active={chips.missing.includes('linkedin')}
+                      onClick={() => setChips(c => toggleGap(c, 'missing', 'linkedin'))}
+                      tone="danger"
+                    />
+                    <Chip
+                      label="Any gap"
+                      count={d?.reach.anyGap}
+                      loading={summary.isLoading}
+                      active={chips.anyGap}
+                      onClick={() =>
+                        setChips(c => ({
+                          ...NO_CHIPS,
+                          dupEmail: c.dupEmail,
+                          dupMobile: c.dupMobile,
+                          anyGap: !c.anyGap,
+                        }))
+                      }
+                      tone="danger"
+                    />
+
+                    <span className="mx-1 h-4 w-px bg-border" aria-hidden />
+                    <span className="text-xs font-medium text-muted-foreground">Has</span>
+                    <Chip
+                      label="Email"
+                      count={d?.reach.email}
+                      loading={summary.isLoading}
+                      active={chips.has.includes('email')}
+                      onClick={() => setChips(c => toggleGap(c, 'has', 'email'))}
+                      tone="success"
+                    />
+                    <Chip
+                      label="Mobile"
+                      count={d?.reach.mobile}
+                      loading={summary.isLoading}
+                      active={chips.has.includes('phone')}
+                      onClick={() => setChips(c => toggleGap(c, 'has', 'phone'))}
+                      tone="success"
+                    />
+                    <Chip
+                      label="LinkedIn"
+                      count={d?.reach.linkedin}
+                      loading={summary.isLoading}
+                      active={chips.has.includes('linkedin')}
+                      onClick={() => setChips(c => toggleGap(c, 'has', 'linkedin'))}
+                      tone="success"
+                    />
+                    <Chip
+                      label="Email & mobile"
+                      count={d?.reach.emailAndMobile}
+                      loading={summary.isLoading}
+                      active={chips.has.includes('email') && chips.has.includes('phone')}
+                      onClick={() => setChips(toggleHasBoth)}
+                      tone="success"
+                    />
+
+                    <Chip
+                      label="WhatsApp sent"
+                      count={d?.reach.waSent}
+                      loading={summary.isLoading}
+                      active={wa === 'sent'}
+                      onClick={() => pick('wa', 'sent')}
+                      tone="success"
+                    />
+                    <Chip
+                      label="Not sent"
+                      count={d?.reach.waNotSent}
+                      loading={summary.isLoading}
+                      active={wa === 'not'}
+                      onClick={() => pick('wa', 'not')}
+                      tone="danger"
+                    />
+                    <Button
+                      variant={showWaRow ? 'secondary' : 'ghost'}
+                      size="xs"
+                      onClick={() => setWaOpen(o => !o)}
+                      title="Show / hide the WhatsApp filter: status, message, sent dates"
+                    >
+                      💬 WhatsApp filter {showWaRow ? '▾' : '▸'}
+                    </Button>
+                  </div>
+                }
+
+                {/* ── CASPA's second chip row: who has been worked, and what they run ── */}
+                {
+                  <div
+                    className="flex flex-wrap items-center gap-1.5"
+                    role="group"
+                    aria-label="Filter by work done and programmes"
+                  >
+                    <span className="text-xs font-medium text-muted-foreground">Worked</span>
+                    {WORKED_CHIPS.map(c => (
+                      <Chip
+                        key={c.value}
+                        label={c.label}
+                        count={
+                          c.value === 'cyes'
+                            ? d?.worked.clients
+                            : c.value === 'cno'
+                              ? d?.worked.notWorked
+                              : c.value === 'yes'
+                                ? d?.worked.spocs
+                                : d?.worked.spocsNotWorked
+                        }
+                        loading={summary.isLoading}
+                        active={worked === c.value}
+                        onClick={() => pick('worked', c.value)}
+                        tone={c.value === 'yes' || c.value === 'cyes' ? 'success' : 'danger'}
+                        title={c.title}
+                      />
+                    ))}
+
+                    <span className="mx-1 h-4 w-px bg-border" aria-hidden />
+                    <span className="text-xs font-medium text-muted-foreground">
+                      Programs (clients)
+                    </span>
+                    {PROG_CHIPS.map(c => (
+                      <Chip
+                        key={c.value}
+                        label={c.label}
+                        count={d?.programs[c.of]}
+                        loading={summary.isLoading}
+                        active={prog.includes(c.value)}
+                        onClick={() => toggleProg(c.value)}
+                        tone="info"
+                        title={c.title}
+                      />
+                    ))}
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      onClick={() => setCoverage(true)}
+                      title="CASPA Programs coverage: every CSR-list client with / without Skilling or Placement, with download"
+                    >
+                      🎯 Coverage list
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      onClick={() => setSpocSummaryOpen(true)}
+                      title="CASPA SPOC Summary: SPOCs per designation or role, with email / mobile / LinkedIn gaps, with download"
+                    >
+                      📊 SPOC Summary
+                    </Button>
+
+                    <span className="mx-1 h-4 w-px bg-border" aria-hidden />
+                    <Chip
+                      label="Duplicate email"
+                      count={d?.spocs.duplicateEmails}
+                      loading={summary.isLoading}
+                      active={chips.dupEmail}
+                      onClick={() => setChips(c => ({ ...c, dupEmail: !c.dupEmail }))}
+                      tone="warning"
+                      title={`${fmtNumber(d?.spocs.duplicateRows ?? 0)} SPOC rows share ${fmtNumber(d?.spocs.duplicateEmails ?? 0)} addresses`}
+                    />
+                    <Chip
+                      label="Repeated mobile"
+                      count={d?.spocs.duplicateMobiles}
+                      loading={summary.isLoading}
+                      active={chips.dupMobile}
+                      onClick={() => setChips(c => ({ ...c, dupMobile: !c.dupMobile }))}
+                      tone="warning"
+                      title={`${fmtNumber(d?.spocs.duplicateMobileRows ?? 0)} SPOC rows share ${fmtNumber(d?.spocs.duplicateMobiles ?? 0)} mobile numbers`}
+                    />
+
+                    {(chipsActive(chips) || worked || wa || prog.length > 0) && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() =>
+                          setSlice({
+                            missing: [],
+                            has: [],
+                            anyGap: false,
+                            dupEmail: false,
+                            dupMobile: false,
+                            worked: '',
+                            wa: '',
+                            prog: [],
+                          })
+                        }
+                      >
+                        Clear chips
+                      </Button>
+                    )}
+                  </div>
+                }
+              </PopoverContent>
+            </Popover>
+            {quickOn.map(q => (
+              <button
+                key={q.label}
+                type="button"
+                onClick={q.clear}
+                title="Remove this quick filter"
+                className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary hover:bg-primary/20"
+              >
+                {q.label} <X className="size-3" />
+              </button>
+            ))}
+
             {/* the rest of CASPA's toolbar — real surfaces we already have */}
             <Button asChild variant="outline" size="sm" title="Approvals queue">
               <Link href="/spoc-releases">
@@ -1455,219 +1788,6 @@ export function CommandView() {
             )}
           </div>
 
-          {/* ── CASPA's chip row: data gaps, with live counts ── */}
-          {
-            <div
-              className="flex flex-wrap items-center gap-1.5"
-              role="group"
-              aria-label="Filter by data gaps"
-            >
-              <span className="text-xs font-medium text-muted-foreground">Missing</span>
-              <Chip
-                label="No email"
-                count={d?.reach.noEmail}
-                loading={summary.isLoading}
-                active={chips.missing.includes('email')}
-                onClick={() => setChips(c => toggleGap(c, 'missing', 'email'))}
-                tone="danger"
-              />
-              <Chip
-                label="No mobile"
-                count={d?.reach.noMobile}
-                loading={summary.isLoading}
-                active={chips.missing.includes('phone')}
-                onClick={() => setChips(c => toggleGap(c, 'missing', 'phone'))}
-                tone="danger"
-              />
-              <Chip
-                label="No LinkedIn"
-                count={d?.reach.noLinkedin}
-                loading={summary.isLoading}
-                active={chips.missing.includes('linkedin')}
-                onClick={() => setChips(c => toggleGap(c, 'missing', 'linkedin'))}
-                tone="danger"
-              />
-              <Chip
-                label="Any gap"
-                count={d?.reach.anyGap}
-                loading={summary.isLoading}
-                active={chips.anyGap}
-                onClick={() =>
-                  setChips(c => ({
-                    ...NO_CHIPS,
-                    dupEmail: c.dupEmail,
-                    dupMobile: c.dupMobile,
-                    anyGap: !c.anyGap,
-                  }))
-                }
-                tone="danger"
-              />
-
-              <span className="mx-1 h-4 w-px bg-border" aria-hidden />
-              <span className="text-xs font-medium text-muted-foreground">Has</span>
-              <Chip
-                label="Email"
-                count={d?.reach.email}
-                loading={summary.isLoading}
-                active={chips.has.includes('email')}
-                onClick={() => setChips(c => toggleGap(c, 'has', 'email'))}
-                tone="success"
-              />
-              <Chip
-                label="Mobile"
-                count={d?.reach.mobile}
-                loading={summary.isLoading}
-                active={chips.has.includes('phone')}
-                onClick={() => setChips(c => toggleGap(c, 'has', 'phone'))}
-                tone="success"
-              />
-              <Chip
-                label="LinkedIn"
-                count={d?.reach.linkedin}
-                loading={summary.isLoading}
-                active={chips.has.includes('linkedin')}
-                onClick={() => setChips(c => toggleGap(c, 'has', 'linkedin'))}
-                tone="success"
-              />
-              <Chip
-                label="Email & mobile"
-                count={d?.reach.emailAndMobile}
-                loading={summary.isLoading}
-                active={chips.has.includes('email') && chips.has.includes('phone')}
-                onClick={() => setChips(toggleHasBoth)}
-                tone="success"
-              />
-
-              <Chip
-                label="WhatsApp sent"
-                count={d?.reach.waSent}
-                loading={summary.isLoading}
-                active={wa === 'sent'}
-                onClick={() => pick('wa', 'sent')}
-                tone="success"
-              />
-              <Chip
-                label="Not sent"
-                count={d?.reach.waNotSent}
-                loading={summary.isLoading}
-                active={wa === 'not'}
-                onClick={() => pick('wa', 'not')}
-                tone="danger"
-              />
-              <Button
-                variant={showWaRow ? 'secondary' : 'ghost'}
-                size="xs"
-                onClick={() => setWaOpen(o => !o)}
-                title="Show / hide the WhatsApp filter: status, message, sent dates"
-              >
-                💬 WhatsApp filter {showWaRow ? '▾' : '▸'}
-              </Button>
-            </div>
-          }
-
-          {/* ── CASPA's second chip row: who has been worked, and what they run ── */}
-          {
-            <div
-              className="flex flex-wrap items-center gap-1.5"
-              role="group"
-              aria-label="Filter by work done and programmes"
-            >
-              <span className="text-xs font-medium text-muted-foreground">Worked</span>
-              {WORKED_CHIPS.map(c => (
-                <Chip
-                  key={c.value}
-                  label={c.label}
-                  count={
-                    c.value === 'cyes'
-                      ? d?.worked.clients
-                      : c.value === 'cno'
-                        ? d?.worked.notWorked
-                        : c.value === 'yes'
-                          ? d?.worked.spocs
-                          : d?.worked.spocsNotWorked
-                  }
-                  loading={summary.isLoading}
-                  active={worked === c.value}
-                  onClick={() => pick('worked', c.value)}
-                  tone={c.value === 'yes' || c.value === 'cyes' ? 'success' : 'danger'}
-                  title={c.title}
-                />
-              ))}
-
-              <span className="mx-1 h-4 w-px bg-border" aria-hidden />
-              <span className="text-xs font-medium text-muted-foreground">Programs (clients)</span>
-              {PROG_CHIPS.map(c => (
-                <Chip
-                  key={c.value}
-                  label={c.label}
-                  count={d?.programs[c.of]}
-                  loading={summary.isLoading}
-                  active={prog.includes(c.value)}
-                  onClick={() => toggleProg(c.value)}
-                  tone="info"
-                  title={c.title}
-                />
-              ))}
-              <Button
-                variant="ghost"
-                size="xs"
-                onClick={() => setCoverage(true)}
-                title="CASPA Programs coverage: every CSR-list client with / without Skilling or Placement, with download"
-              >
-                🎯 Coverage list
-              </Button>
-              <Button
-                variant="ghost"
-                size="xs"
-                onClick={() => setSpocSummaryOpen(true)}
-                title="CASPA SPOC Summary: SPOCs per designation or role, with email / mobile / LinkedIn gaps, with download"
-              >
-                📊 SPOC Summary
-              </Button>
-
-              <span className="mx-1 h-4 w-px bg-border" aria-hidden />
-              <Chip
-                label="Duplicate email"
-                count={d?.spocs.duplicateEmails}
-                loading={summary.isLoading}
-                active={chips.dupEmail}
-                onClick={() => setChips(c => ({ ...c, dupEmail: !c.dupEmail }))}
-                tone="warning"
-                title={`${fmtNumber(d?.spocs.duplicateRows ?? 0)} SPOC rows share ${fmtNumber(d?.spocs.duplicateEmails ?? 0)} addresses`}
-              />
-              <Chip
-                label="Repeated mobile"
-                count={d?.spocs.duplicateMobiles}
-                loading={summary.isLoading}
-                active={chips.dupMobile}
-                onClick={() => setChips(c => ({ ...c, dupMobile: !c.dupMobile }))}
-                tone="warning"
-                title={`${fmtNumber(d?.spocs.duplicateMobileRows ?? 0)} SPOC rows share ${fmtNumber(d?.spocs.duplicateMobiles ?? 0)} mobile numbers`}
-              />
-
-              {(chipsActive(chips) || worked || wa || prog.length > 0) && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() =>
-                    setSlice({
-                      missing: [],
-                      has: [],
-                      anyGap: false,
-                      dupEmail: false,
-                      dupMobile: false,
-                      worked: '',
-                      wa: '',
-                      prog: [],
-                    })
-                  }
-                >
-                  Clear chips
-                </Button>
-              )}
-            </div>
-          }
-
           {/* ── CASPA's WhatsApp filter row, and the summary bar for the SPOCs in view ── */}
           {(showWaRow || wa === 'sent') && (
             <div className="flex flex-col gap-2">
@@ -1685,7 +1805,7 @@ export function CommandView() {
 
           {/* ── headline cards (every number opens those records), then CASPA's breakdown cards ── */}
           <div
-            className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8"
+            className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5 2xl:grid-cols-9"
             {...tourTarget('ws-figures')}
           >
             <Figure
@@ -1769,89 +1889,106 @@ export function CommandView() {
               href="/category-report"
             />
           </div>
-          {!!d?.breakdowns.byCallStatus?.length && (
-            <div className="flex flex-wrap items-center gap-1.5 text-xs">
-              <span className="text-muted-foreground">Call outcomes:</span>
-              {d.breakdowns.byCallStatus.map(b => (
-                <Link
-                  key={b.key}
-                  href={hrefWith({ view: 'spocs', callStatus: [b.key], page: 1 })}
-                  className="rounded-full border px-2 py-0.5 hover:bg-muted"
-                  title={`${fmtNumber(b.clients)} clients`}
-                >
-                  {CALL_STATUS_LABEL[b.key as CallStatus] ?? b.key}{' '}
-                  <span className="font-semibold tabular">{fmtNumber(b.spocs)}</span>
-                </Link>
-              ))}
-            </div>
-          )}
-          <div className="grid items-start gap-2 lg:grid-cols-2">
-            <SwitchBreakdown
-              field={brkA}
-              onField={setBrkA}
-              summaryRows={d?.breakdowns ?? {}}
-              summaryLoading={summary.isLoading}
-              params={summaryParams}
-              drillParams={drillParams}
-              u={u}
-              hrefWith={hrefWith}
+          {/* ── charts & breakdowns: folded by default (remembered) so the table sits near the top ── */}
+          <button
+            type="button"
+            onClick={toggleInsights}
+            aria-expanded={insights}
+            className="flex w-fit items-center gap-1.5 rounded-md px-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+          >
+            <BarChart3 className="size-3.5" />
+            {insights ? 'Hide charts & breakdowns' : 'Show charts & breakdowns'}
+            <ChevronDown
+              className={cn('size-3.5 transition-transform', insights && 'rotate-180')}
             />
-            <SwitchBreakdown
-              field={brkB}
-              onField={setBrkB}
-              summaryRows={d?.breakdowns ?? {}}
-              summaryLoading={summary.isLoading}
-              params={summaryParams}
-              drillParams={drillParams}
-              u={u}
-              hrefWith={hrefWith}
-            />
-          </div>
+          </button>
+          {insights && (
+            <>
+              {!!d?.breakdowns.byCallStatus?.length && (
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <span className="text-muted-foreground">Call outcomes:</span>
+                  {d.breakdowns.byCallStatus.map(b => (
+                    <Link
+                      key={b.key}
+                      href={hrefWith({ view: 'spocs', callStatus: [b.key], page: 1 })}
+                      className="rounded-full border px-2 py-0.5 hover:bg-muted"
+                      title={`${fmtNumber(b.clients)} clients`}
+                    >
+                      {CALL_STATUS_LABEL[b.key as CallStatus] ?? b.key}{' '}
+                      <span className="font-semibold tabular">{fmtNumber(b.spocs)}</span>
+                    </Link>
+                  ))}
+                </div>
+              )}
+              <div className="grid items-start gap-2 lg:grid-cols-2">
+                <SwitchBreakdown
+                  field={brkA}
+                  onField={setBrkA}
+                  summaryRows={d?.breakdowns ?? {}}
+                  summaryLoading={summary.isLoading}
+                  params={summaryParams}
+                  drillParams={drillParams}
+                  u={u}
+                  hrefWith={hrefWith}
+                />
+                <SwitchBreakdown
+                  field={brkB}
+                  onField={setBrkB}
+                  summaryRows={d?.breakdowns ?? {}}
+                  summaryLoading={summary.isLoading}
+                  params={summaryParams}
+                  drillParams={drillParams}
+                  u={u}
+                  hrefWith={hrefWith}
+                />
+              </div>
 
-          {/* ── charts row: trends we actually hold (CASPA's "Messages sent" / activity) ── */}
-          <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-4">
-            <ChartCard title="Messages sent" hint="campaign sends · last 45 days">
-              <TrendChart
-                data={trends.data?.messagesByDay ?? []}
-                series={[{ key: 'value', label: 'Messages' }]}
-                variant="area"
-                height={150}
-                xFormatter={dayLabel}
-              />
-            </ChartCard>
-            <ChartCard title="Meetings" hint="held / booked · by month">
-              <ColumnChart
-                data={(trends.data?.meetingsByMonth ?? []).map(b => ({
-                  label: b.bucket,
-                  value: b.value,
-                }))}
-                series={[{ key: 'value', label: 'Meetings' }]}
-                xFormatter={monthLabel}
-                height={150}
-              />
-            </ChartCard>
-            <ChartCard title="SPOCs added" hint="pipeline growth · by month">
-              <ColumnChart
-                data={(trends.data?.spocsByMonth ?? []).map(b => ({
-                  label: b.bucket,
-                  value: b.value,
-                }))}
-                series={[{ key: 'value', label: 'SPOCs' }]}
-                xFormatter={monthLabel}
-                height={150}
-              />
-            </ChartCard>
-            <ChartCard title="Financial profile" hint="clients per CSR-spend band">
-              <ColumnChart
-                data={(trends.data?.financialBands ?? []).map(b => ({
-                  label: b.bucket,
-                  value: b.value,
-                }))}
-                series={[{ key: 'value', label: 'Clients' }]}
-                height={150}
-              />
-            </ChartCard>
-          </div>
+              {/* ── charts row: trends we actually hold (CASPA's "Messages sent" / activity) ── */}
+              <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-4">
+                <ChartCard title="Messages sent" hint="campaign sends · last 45 days">
+                  <TrendChart
+                    data={trends.data?.messagesByDay ?? []}
+                    series={[{ key: 'value', label: 'Messages' }]}
+                    variant="area"
+                    height={150}
+                    xFormatter={dayLabel}
+                  />
+                </ChartCard>
+                <ChartCard title="Meetings" hint="held / booked · by month">
+                  <ColumnChart
+                    data={(trends.data?.meetingsByMonth ?? []).map(b => ({
+                      label: b.bucket,
+                      value: b.value,
+                    }))}
+                    series={[{ key: 'value', label: 'Meetings' }]}
+                    xFormatter={monthLabel}
+                    height={150}
+                  />
+                </ChartCard>
+                <ChartCard title="SPOCs added" hint="pipeline growth · by month">
+                  <ColumnChart
+                    data={(trends.data?.spocsByMonth ?? []).map(b => ({
+                      label: b.bucket,
+                      value: b.value,
+                    }))}
+                    series={[{ key: 'value', label: 'SPOCs' }]}
+                    xFormatter={monthLabel}
+                    height={150}
+                  />
+                </ChartCard>
+                <ChartCard title="Financial profile" hint="clients per CSR-spend band">
+                  <ColumnChart
+                    data={(trends.data?.financialBands ?? []).map(b => ({
+                      label: b.bucket,
+                      value: b.value,
+                    }))}
+                    series={[{ key: 'value', label: 'Clients' }]}
+                    height={150}
+                  />
+                </ChartCard>
+              </div>
+            </>
+          )}
         </>
       )}
 
@@ -1916,99 +2053,71 @@ export function CommandView() {
                 <Download /> {exporting ? 'Exporting…' : 'Export'}
               </Button>
             )}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setMailStatusOpen(true)}
-              title="CASPA Mail Status + Coverage: who got First Contact / Follow-ups, and which clients are done"
-            >
-              📧 Mail Status
-            </Button>
-            <Button
-              size="sm"
-              onClick={() => setHubOpen(true)}
-              title="CASPA 📣 Campaigns: every campaign pane in one place — e-mail, WhatsApp, both, LinkedIn — following these filters"
-            >
-              📣 Campaigns
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setCreateOpen(true)}
-              title="CASPA Create Campaign: tick SPOCs (or Auto 25 / 50), pick date and mails, assign to your sender mailboxes and send for approval"
-            >
-              ➕ Create Campaign
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setHistoryOpen(true)}
-              title="CASPA Campaign History: every email campaign with its clients, SPOCs, mails sent and pending"
-            >
-              📜 Campaign History
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setSenderOpen(true)}
-              title="CASPA Sender Report: mails by sender domain / email — delivered, opened, clicked, bounced, dropped"
-            >
-              📤 Sender Report
-            </Button>
-            <Button variant="outline" size="sm" asChild>
-              <Link
-                href="/campaign-approvals"
-                title="CASPA Campaign Approvals: e-mail campaigns waiting for your approval"
-              >
-                ✅ Campaign Approvals
-              </Link>
-            </Button>
-            {(isSuperAdmin || user?.caspaUserType === 8) && (
-              <Button variant="outline" size="sm" asChild>
-                <Link
-                  href="/sales-review"
-                  title="CASPA SPOC Sales Review: sales person × sales status, meetings, proposals"
-                >
-                  📈 Sales Report
-                </Link>
-              </Button>
-            )}
-            <Button variant="outline" size="sm" asChild>
-              <Link
-                href="/spoc-activity"
-                title="CASPA SPOC Activity: calls, comments, tasks, mails and meetings logged against SPOCs"
-              >
-                📋 SPOC Activity
-              </Link>
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setSavedTplOpen(true)}
-              title="CASPA Templates tab: the personalised mails already written per SPOC — view, delete, back up"
-            >
-              🗂 Saved Templates
-            </Button>
-            {(isSuperAdmin || can('clients.assign')) && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setAssignedRep(true)}
-                title="CASPA Assigned Report: Sales Person × Client Category × Developer for these filters"
-              >
-                🧭 Assigned Report
-              </Button>
-            )}
-            {can('client_financials.read') && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setCsrList(true)}
-                title="CASPA CSR Spent list: the clients behind these filters with their CSR spent (CSR FY filter, else latest)"
-              >
-                💰 CSR Spent
-              </Button>
-            )}
+            {/* CASPA's campaign + report buttons, folded into two menus (24 Dec declutter) */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button size="sm">
+                  <Megaphone /> Campaigns <ChevronDown className="opacity-70" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-64">
+                <DropdownMenuItem onSelect={() => setHubOpen(true)}>
+                  <Megaphone /> All campaign panes
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setCreateOpen(true)}>
+                  <Plus /> Create campaign
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setHistoryOpen(true)}>
+                  <History /> Campaign history
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setMailStatusOpen(true)}>
+                  <MailCheck /> Mail status & coverage
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setSenderOpen(true)}>
+                  <Send /> Sender report
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setSavedTplOpen(true)}>
+                  <FileStack /> Saved templates
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem asChild>
+                  <Link href="/campaign-approvals">
+                    <CheckCheck /> Campaign approvals
+                  </Link>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm">
+                  <BarChart3 /> Reports <ChevronDown className="opacity-70" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-64">
+                <DropdownMenuItem asChild>
+                  <Link href="/spoc-activity">
+                    <Activity /> SPOC activity
+                  </Link>
+                </DropdownMenuItem>
+                {(isSuperAdmin || user?.caspaUserType === 8) && (
+                  <DropdownMenuItem asChild>
+                    <Link href="/sales-review">
+                      <TrendingUp /> Sales report
+                    </Link>
+                  </DropdownMenuItem>
+                )}
+                {(isSuperAdmin || can('clients.assign')) && (
+                  <DropdownMenuItem onSelect={() => setAssignedRep(true)}>
+                    <Compass /> Assigned report
+                  </DropdownMenuItem>
+                )}
+                {can('client_financials.read') && (
+                  <DropdownMenuItem onSelect={() => setCsrList(true)}>
+                    <IndianRupee /> CSR spent list
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
             {view === 'clients' && can('spocs.export') && (
               <Button
                 variant="outline"
@@ -2790,6 +2899,25 @@ function Pager({
  * point of this screen is that the cards, the chips, the breakdowns and the first rows of the
  * grid are visible at once, without scrolling.
  */
+// each headline card's icon (by its label) and the icon badge's colour (by the card's tone)
+const FIGURE_ICON: Record<string, LucideIcon> = {
+  'Total clients': Building2,
+  Clients: Building,
+  'Clients without SPOC': UserX,
+  SPOCs: Users,
+  'Unique emails': Mail,
+  'Unique mobiles': Smartphone,
+  'Assigned clients': UserCheck,
+  'Call status set': PhoneCall,
+  Categories: Shapes,
+};
+const FIGURE_BADGE: Record<'success' | 'danger' | 'info' | 'none', string> = {
+  success: 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400',
+  danger: 'bg-rose-500/12 text-rose-600 dark:text-rose-400',
+  info: 'bg-sky-500/12 text-sky-600 dark:text-sky-400',
+  none: 'bg-indigo-500/12 text-indigo-600 dark:text-indigo-400',
+};
+
 function Figure({
   label,
   value,
@@ -2818,49 +2946,71 @@ function Figure({
         : tone === 'info'
           ? 'text-info'
           : 'text-foreground';
+  const Icon = FIGURE_ICON[label];
+  const badge = Icon && (
+    <span
+      className={cn(
+        'grid size-8 shrink-0 place-items-center rounded-lg',
+        FIGURE_BADGE[tone ?? 'none']
+      )}
+      aria-hidden
+    >
+      <Icon className="size-4" />
+    </span>
+  );
   const body = (
     <>
-      <span className="truncate text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
-        {label}
-      </span>
-      {loading ? (
-        <Skeleton className="my-0.5 h-6 w-16" />
-      ) : (
-        <span className={cn('text-xl leading-tight font-semibold tabular', colour)}>
-          {fmtNumber(value ?? 0)}
-        </span>
-      )}
-      {sub && <span className="truncate text-[10px] text-muted-foreground">{sub}</span>}
-    </>
-  );
-  const cls =
-    'flex min-w-0 flex-col justify-center rounded-lg border border-border bg-card px-2.5 py-2';
-  if (subHref)
-    return (
-      <div className={cls}>
+      {badge}
+      <span className="flex min-w-0 flex-col">
         <span className="truncate text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
           {label}
         </span>
         {loading ? (
           <Skeleton className="my-0.5 h-6 w-16" />
         ) : (
-          <Link
-            href={href ?? '#'}
-            className={cn(
-              'w-fit text-xl leading-tight font-semibold tabular hover:underline',
-              colour
-            )}
-          >
+          <span className={cn('text-xl leading-tight font-semibold tabular', colour)}>
             {fmtNumber(value ?? 0)}
-          </Link>
+          </span>
         )}
-        <Link
-          href={subHref}
-          title={subTitle}
-          className="w-fit truncate text-[10px] text-muted-foreground hover:text-foreground hover:underline"
-        >
-          {sub}
-        </Link>
+        {sub && (
+          <span className="truncate text-[10px] text-muted-foreground" title={sub}>
+            {sub}
+          </span>
+        )}
+      </span>
+    </>
+  );
+  const cls =
+    'flex min-w-0 items-center gap-2.5 rounded-lg border border-border bg-card px-2.5 py-2';
+  if (subHref)
+    return (
+      <div className={cls}>
+        {badge}
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+            {label}
+          </span>
+          {loading ? (
+            <Skeleton className="my-0.5 h-6 w-16" />
+          ) : (
+            <Link
+              href={href ?? '#'}
+              className={cn(
+                'w-fit text-xl leading-tight font-semibold tabular hover:underline',
+                colour
+              )}
+            >
+              {fmtNumber(value ?? 0)}
+            </Link>
+          )}
+          <Link
+            href={subHref}
+            title={subTitle}
+            className="w-fit truncate text-[10px] text-muted-foreground hover:text-foreground hover:underline"
+          >
+            {sub}
+          </Link>
+        </span>
       </div>
     );
   return href ? (
