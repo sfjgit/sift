@@ -186,15 +186,7 @@ function ClientsPage() {
         }),
         { defaults: view.columns, clientLabel: view.noun }
       ),
-    [
-      rowActions,
-      runHandler,
-      techCategories,
-      documentTypes,
-      canEditClients,
-      projectLabels,
-      view,
-    ]
+    [rowActions, runHandler, techCategories, documentTypes, canEditClients, projectLabels, view]
   );
   const defaultOrder = useMemo(() => [...view.columns], [view]);
   const { hidden: roleHidden } = useHiddenColumns('clients');
@@ -209,7 +201,11 @@ function ClientsPage() {
           if (id === '__actions' || c.meta?.locked) return c;
           const mine =
             view.groups.includes(columnGroupOf(id)) &&
-            !(id.startsWith('doc_') && view.documents && !view.documents.includes(id.slice(4)));
+            !(
+              id.startsWith('doc_') &&
+              ((view.documents && !view.documents.includes(id.slice(4))) ||
+                view.hiddenDocuments?.includes(id.slice(4)))
+            );
           return mine ? c : { ...c, meta: { ...c.meta, otherView: true, defaultHidden: true } };
         }),
     [allColumns, roleHidden, view]
@@ -237,6 +233,7 @@ function ClientsPage() {
               params={statsParams}
               filters={table.state.filters as Record<string, string>}
               setFilter={table.actions.setFilter}
+              groups={view.groups}
             />
           )
         }

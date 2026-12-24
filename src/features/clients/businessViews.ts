@@ -43,6 +43,8 @@ export interface BusinessViewDef {
   groups: readonly string[];
   /** attachment columns (DOCUMENT_TYPE codes) that belong; undefined = all */
   documents?: readonly string[];
+  /** with `documents` undefined: the ones that still don't belong */
+  hiddenDocuments?: readonly string[];
   /** the standard columns, in order */
   columns: readonly string[];
 }
@@ -67,6 +69,10 @@ const CSR_DOCS = [
   'PROGRAMS_EXCEL',
   'OTHER',
 ];
+/** the CSR attachments nobody else files (annual report and "other" belong to everyone) */
+const CSR_ONLY_DOCS: readonly string[] = CSR_DOCS.filter(
+  d => d !== 'ANNUAL_REPORT' && d !== 'OTHER'
+);
 const B2I_DOCS = [
   'NIRF_REPORT',
   'IQAC_REPORT',
@@ -213,9 +219,12 @@ export const BUSINESS_UNIT_ORDER: BusinessUnitCode[] = ['ALL', 'B2B', 'B2G', 'B2
 
 // ── axis 2: service line — what we sell them ─────────────────────────────────
 //
-// A service line with no entry here only narrows the list (KaaS, TaaS and anything an admin
-// adds later: they appear in the switch straight from the masters, no code change). CSR brings
-// its figures, programmes and reports along, so it adds groups, documents and columns.
+// A service line with no entry here narrows the list and puts CSR away (KaaS, TaaS, OEM and
+// anything an admin adds later: they appear in the switch straight from the masters, no code
+// change) — CSR spend is nothing to a KaaS conversation (user, 25 Dec 2026). CSR brings its
+// figures, programmes and reports along, so it adds groups, documents and columns — but only
+// where those figures exist: companies. Government bodies and institutions carry the CSR
+// service line as a line of work, never CSR spend (0 of 38,893 have any), so there it narrows.
 
 interface ServiceLineOverlay {
   /** extra column groups this service line puts on the table */
@@ -225,10 +234,18 @@ interface ServiceLineOverlay {
   /** columns added to the standard set, straight after `after` */
   columns?: readonly string[];
   after?: string;
+  /** column groups this service line takes away (folded under "From other views") */
+  drop?: readonly string[];
+  /** the business units it adds anything to; elsewhere it only narrows */
+  addsIn?: readonly BusinessUnitCode[];
 }
+
+/** every service line without an entry of its own: KaaS, TaaS, OEM … */
+const OTHER_LINE: ServiceLineOverlay = { drop: ['CSR'] };
 
 export const SERVICE_LINE_OVERLAYS: Record<string, ServiceLineOverlay> = {
   CSR: {
+    addsIn: ['ALL', 'B2B'],
     groups: ['CSR', 'Company financials'],
     documents: CSR_DOCS,
     after: 'keyAccount',
@@ -271,7 +288,12 @@ export function resolveView(
   sl: { code: string; name: string } | null
 ): BusinessViewDef {
   const base = BUSINESS_UNITS[bu];
-  const overlay = sl ? SERVICE_LINE_OVERLAYS[sl.code] : undefined;
+  const own = sl ? (SERVICE_LINE_OVERLAYS[sl.code] ?? OTHER_LINE) : undefined;
+  // what it removes always applies; what it adds only where that data exists
+  const overlay = own && (!own.addsIn || own.addsIn.includes(bu)) ? own : undefined;
+  const drop = new Set(own?.drop ?? []);
+  const noCsrDocs = (ds: readonly string[]) =>
+    drop.has('CSR') ? ds.filter(d => !CSR_ONLY_DOCS.includes(d)) : [...ds];
   const slName = sl ? (sl.code === 'CSR' ? 'CSR' : sl.name) : null;
   return {
     key: sl ? `${bu}:${sl.code}` : bu,
@@ -281,14 +303,18 @@ export function resolveView(
     noun: base.noun,
     title: slName ? `${base.title} · ${slName}` : base.title,
     search: base.search,
-    groups: overlay?.groups ? uniq([...base.groups, ...overlay.groups]) : base.groups,
+    groups: (overlay?.groups ? uniq([...base.groups, ...overlay.groups]) : base.groups).filter(
+      g => !drop.has(g)
+    ),
     // a business unit with no list of its own already shows every document type, so there is
     // nothing for a service line to add to it
     documents: !base.documents
       ? undefined
-      : overlay?.documents
-        ? uniq([...base.documents, ...overlay.documents])
-        : base.documents,
+      : noCsrDocs(
+          overlay?.documents ? uniq([...base.documents, ...overlay.documents]) : base.documents
+        ),
+    // "All business units" lists every document type; a non-CSR line still puts CSR's away
+    ...(!base.documents && drop.has('CSR') && { hiddenDocuments: CSR_ONLY_DOCS }),
     columns: overlay?.columns ? merge(base.columns, overlay.columns, overlay.after) : base.columns,
   };
 }

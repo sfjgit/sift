@@ -718,6 +718,8 @@ const GROUPS: { label: string; tone: GroupTone; test: (id: string) => boolean }[
         'csrObligation',
         'csrBudget',
         'csrUnspent',
+        // the pipeline step that reads CSR spend — a CSR column, not a general one
+        'step_figures',
       ].includes(id),
   },
   {
