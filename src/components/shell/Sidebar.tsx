@@ -82,7 +82,7 @@ const ordered = (items: NavItem[], pins: string[]) => {
 };
 
 // each group's colour: a badge for its icon, the line its pages hang from
-const TONE: Record<
+export const TONE: Record<
   NonNullable<NavSection['tone']>,
   { badge: string; border: string; dot: string; line: string }
 > = {

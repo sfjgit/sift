@@ -12,6 +12,7 @@ import {
   ArchiveRestore,
   ArrowRightLeft,
   BookOpenCheck,
+  BookOpen,
   ClipboardCheck,
   Gauge,
   Globe2,
@@ -489,6 +490,21 @@ export const NAV_SECTIONS: NavSection[] = [
     icon: LifeBuoy,
     tone: 'slate',
     items: [
+      {
+        label: 'User manual',
+        href: '/manual',
+        icon: BookOpen,
+        keywords: [
+          'manual',
+          'guide',
+          'how to',
+          'documentation',
+          'what can i do',
+          'my role',
+          'tutorial',
+          'learn',
+        ],
+      },
       {
         label: 'Support tickets',
         href: '/support',

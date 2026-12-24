@@ -21,15 +21,16 @@ export const PAGE_GUIDES: PageGuide[] = [
     route: '/dashboard',
     title: 'Dashboard',
     purpose:
-      'Your workspace. Today shows your overdue, today and next-week tasks, calls and meetings across every client. Overview, Pipeline and Activity are the tabs for figures, sales status and what happened lately.',
+      'Your one working screen: every SPOC or client you are allowed to see, with live counts. Choose SPOCs or Clients, Mine / My team / Everyone, a business unit and a service line, then filter — every number and the table follow.',
     dos: [
-      'Start the day on Today: clear the red Overdue lane first.',
-      'Tick ✓ on a task the moment it is done.',
-      'Click a client name to open it and log what happened.',
+      'Start on Call priority (the first pill) and work down the list.',
+      'Use Filters for country, state, designation and more — the chips above the table show what is on; click one to change it.',
+      'Click any number card to open exactly those records.',
+      'Right-click a row for everything you can do with that SPOC or client.',
     ],
     donts: [
-      'Don’t leave calls without a date — they pile up under Next 7 days.',
-      'Don’t use the dashboard to find a client — use Clients and its search.',
+      'Don’t forget a filter is on — check the chips if the numbers look small.',
+      'Don’t add a SPOC before searching; they may already exist.',
     ],
     tourId: 'welcome',
   },

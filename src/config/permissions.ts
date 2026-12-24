@@ -350,6 +350,8 @@ export const SCOPE_DESCRIPTIONS = {
   DEPARTMENT: 'Everyone in my department',
   BU: 'Everyone in my business units',
   ALL: 'All records',
+  ASSIGNED_CLIENTS:
+    'CASPA Associate: every SPOC of the clients assigned to me (CSR line, validated e-mail)',
 } as const;
 
 // Keys renamed or split from the previous registry — used by
@@ -403,6 +405,7 @@ export const PERMISSION_SCOPES = [
   'DEPARTMENT',
   'BU',
   'ALL',
+  'ASSIGNED_CLIENTS',
 ] as const;
 export type PermissionScope = (typeof PERMISSION_SCOPES)[number];
 
@@ -414,4 +417,5 @@ export const SCOPE_LABELS: Record<PermissionScope, string> = {
   DEPARTMENT: 'Department',
   BU: 'Business unit',
   ALL: 'Everyone',
+  ASSIGNED_CLIENTS: 'Assigned clients',
 };

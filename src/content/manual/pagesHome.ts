@@ -1,0 +1,1249 @@
+// File: pagesHome.ts
+// Path: src/content/manual/pagesHome.ts
+//
+// User manual — the app shell (every page) and the "Home" group of the sidebar: Dashboard,
+// Presentation, Category Report, Call priority, Leads, SPOC sales review, SPOC activity,
+// Replies, My WhatsApp. Written from the page code; keep in step with it.
+
+import type { ManualPage } from './types';
+
+export const HOME_PAGES: ManualPage[] = [
+  // ───────────────────────────── the shell: on every page ─────────────────────────────
+  {
+    route: '*',
+    title: 'Everywhere (top bar & sidebar)',
+    group: 'Basics',
+    what: 'The frame around every page: the sidebar menu on the left, the top bar with search and your account, and Disha the guide in the bottom-left corner.',
+    when: 'Everyone, all day. Read this first if you are new — it explains how to move around and where help is.',
+    tourId: 'welcome',
+    howTo: [
+      {
+        task: 'Find the menu and the top bar on a computer',
+        steps: [
+          'On a big screen the sidebar and top bar hide themselves to give the page more room.',
+          'Rest the mouse on the far LEFT edge of the window — the sidebar slides in.',
+          'Rest the mouse on the TOP edge — the top bar slides in.',
+          'Click the pin button on a bar to keep it always visible. Click it again to let it hide.',
+        ],
+      },
+      {
+        task: 'Open any page fast',
+        steps: [
+          'Type in “Search the menu…” at the top of the sidebar, e.g. “call” or “mql”.',
+          'Press Enter to open the first match, or click any match.',
+          'Or press Ctrl K (⌘K on a Mac) and type the page name.',
+        ],
+      },
+      {
+        task: 'Find a client, SPOC or colleague by name',
+        steps: [
+          'Click the search box in the top bar, or press Ctrl K.',
+          'Type at least two letters of the name.',
+          'Pick the result under Clients, SPOCs or People to open it.',
+        ],
+      },
+      {
+        task: 'Get help when you are stuck',
+        steps: [
+          'Click Disha (bottom-left) and open the “This page” tab for what the page is for.',
+          'Click “Show me” to play the guided tour of the page, if it has one.',
+          'Use the “Ask” tab to type a how-to question in plain words.',
+          'Or open the ? Help menu in the top bar → Help center & FAQs.',
+        ],
+      },
+      {
+        task: 'Report something that is broken',
+        steps: [
+          'Click “Report bug” in the top bar (or press Ctrl Shift B).',
+          'The screen is captured for you — describe what went wrong.',
+          'Send it. Track it later under ? Help → My tickets.',
+        ],
+      },
+    ],
+    controls: [
+      {
+        label: 'Search the menu… (sidebar)',
+        does: 'Filters the sidebar to the pages whose name, group or keywords match what you type; Enter opens the first match, Esc clears it.',
+      },
+      {
+        label: 'Pin / Unpin on a sidebar page',
+        does: 'Moves that page into the “Pinned” list at the top of the sidebar (remembered on this computer); Clients, SPOCs, Leads and Call priority are pinned for you at first.',
+      },
+      {
+        label: 'Sidebar group headings (Accounts, Sales flow, Insights …)',
+        does: 'Fold or unfold that group of pages; a folded group shows how many pages it holds, and the group you are in opens by itself.',
+      },
+      {
+        label: 'Collapse (bottom of sidebar)',
+        does: 'Shrinks the sidebar to a thin strip of icons; click again to expand it. Hover an icon to see its name.',
+      },
+      {
+        label: 'Pin sidebar / Pin top bar',
+        does: 'On a computer, keeps that bar on screen instead of hiding until you move the mouse to the window edge.',
+      },
+      {
+        label: 'Notifications and Help center (sidebar footer)',
+        does: 'Open the full notifications list (the number is how many are unread) and the help center.',
+      },
+      {
+        label: 'Search box in the top bar (Ctrl K / ⌘K)',
+        does: 'Opens one search box that finds clients, SPOCs and people, lists pages to jump to, and offers quick actions; with AI on, a longer question is handed to the assistant.',
+      },
+      {
+        label: 'Quick actions inside the search box',
+        does: 'New client, New SPOC (if your role allows), Tour this page, switch light/dark theme, show keyboard shortcuts, and Sign out.',
+      },
+      {
+        label: 'Company badge (next to search)',
+        does: 'Shows which company workspace you are signed in to; it is information only.',
+      },
+      {
+        label: 'Ask AI',
+        does: 'Opens the search box ready for a question to the AI assistant; only shown when AI is switched on for you.',
+      },
+      {
+        label: 'Canvas',
+        does: 'Opens the AI side panel that builds read-only reports and keeps your conversation as you move between pages; only shown when Canvas is on for you.',
+      },
+      {
+        label: 'AI assistant mode (▾ / “AI off”)',
+        does: 'Lets you turn the AI assistant Off, to Command, or to Canvas (within what your role allows) and shows how many AI questions you have left; hidden when AI is not allowed for you.',
+      },
+      {
+        label: '+ New',
+        does: 'Menu to create a Client or a SPOC; each opens the full create page.',
+        anyPerm: ['clients.create', 'spocs.create'],
+      },
+      {
+        label: 'Report bug',
+        does: 'Opens the problem-report form with a screenshot of the page already attached (shortcut Ctrl Shift B).',
+      },
+      {
+        label: '? Help menu',
+        does: 'Tour this page (when the page has a tour), Help center & FAQs, Keyboard shortcuts, Report a problem, Suggest a feature, My tickets, and Replay all tours.',
+      },
+      {
+        label: 'Red “N CSR campaigns send within X h — approve now”',
+        does: 'Appears only when CSR e-mail campaigns waiting for YOUR approval go out soon; click to open Campaign approvals.',
+      },
+      {
+        label: '🔔 N waiting (amber button)',
+        does: 'Lists what is waiting for you — campaigns to approve (e-mail and WhatsApp), replies to answer, SPOCs to call from yesterday’s campaigns, overdue tasks — and each line opens its page; hidden when nothing waits.',
+        perm: 'spocs.read',
+      },
+      {
+        label: 'Bell (Notifications)',
+        does: 'Shows your latest notifications; clicking one marks it read and opens what it is about. “Mark all read” clears the count, “View all notifications” opens the full list.',
+      },
+      {
+        label: 'Your name / photo (Account menu)',
+        does: 'Shows your role, and opens Profile & password, Preferences, Theme (Light / Dark / System), accent Colour, and Sign out.',
+      },
+      {
+        label: 'Back bar (under the top bar)',
+        does: 'Appears when you came from the Dashboard or another list and takes you back to that exact view — same filters, page and ticked rows.',
+      },
+      {
+        label: 'Handover strip (top of page)',
+        does: 'For team leads and managers: shows while people who left the company still hold clients or SPOCs, until all their work has a new owner.',
+        perm: 'clients.assign',
+      },
+      {
+        label: 'Disha (character, bottom-left)',
+        does: 'Opens your guide; drag her to move her, right-click to tuck her away into a small tab on the left edge.',
+      },
+      {
+        label: 'Disha → This page',
+        does: 'Explains what the current page is for with Do / Don’t tips; “Tell me” reads it aloud and “Show me” plays the page tour.',
+      },
+      {
+        label: 'Disha → Onboard me',
+        does: 'A path through the main pages for new joiners; each step opens the page and plays its tour, and is ticked when finished.',
+      },
+      {
+        label: 'Disha → My work',
+        does: 'Counts your Overdue, Today and This-week work and can read a short summary aloud.',
+      },
+      {
+        label: 'Disha → Ask',
+        does: 'Answers how-to questions with AI (daily / monthly limits apply); when the limit is used up it searches the help center instead.',
+      },
+      {
+        label: 'Disha → Hide / sound / ✕',
+        does: 'Hide tucks Disha to the left edge, the speaker turns her voice on or off (remembered), ✕ closes the panel.',
+      },
+      {
+        label: 'Running jobs window (bottom-right)',
+        does: 'Shows jobs you started that are still running, with progress and time left; click one to see its details or results. Hidden when nothing runs.',
+      },
+      {
+        label: 'Phone: bottom tab bar and ☰ Menu',
+        does: 'On a phone the most-used pages sit at the bottom of the screen and “Menu” opens the full sidebar.',
+      },
+      {
+        label: 'Keyboard: Ctrl K',
+        does: 'Opens the search / command box from anywhere.',
+      },
+      {
+        label: 'Keyboard: Ctrl J',
+        does: 'Opens the AI assistant for typing (when AI is on for you).',
+      },
+      {
+        label: 'Keyboard: G then D / C / S / R / H',
+        does: 'Jumps to Dashboard, Clients, SPOCs, Reports or Help (press G, then the letter within a second).',
+      },
+      {
+        label: 'Keyboard: ? and Esc',
+        does: '? shows the list of shortcuts; Esc closes dialogs and menus.',
+      },
+    ],
+    tips: [
+      'You only see the pages and buttons your role allows. If a page someone mentions is missing for you, ask your admin.',
+      'Pin the pages you use daily — the pinned list sits above everything else in the sidebar.',
+      'Most lists keep their filters in the web address, so you can copy the link and send a colleague the exact same view.',
+      'If the screen looks empty on a computer, move the mouse to the left or top edge — the menu and top bar are hiding, not gone.',
+    ],
+  },
+
+  // ───────────────────────────── /dashboard ─────────────────────────────
+  {
+    route: '/dashboard',
+    title: 'Dashboard',
+    group: 'Home',
+    what: 'The main working screen: every SPOC (or client) you can see, with live counts, quick filters, charts and the full SPOC table with every row action — all on one page.',
+    when: 'Sales people, Associates and CSR callers start the day here to work their own list; team leads and managers use My team / Everyone to review coverage and plan campaigns.',
+    tourId: 'welcome',
+    howTo: [
+      {
+        task: 'Show only my own SPOCs',
+        steps: [
+          'At the top left, keep the table on “SPOCs”.',
+          'Click “Mine” in the Mine / My team / Everyone switch.',
+          'Every number, chip and the table now count only SPOCs you own.',
+          'Switch to “My team” to include the people who report to you.',
+        ],
+      },
+      {
+        task: 'See every SPOC and client in one country',
+        steps: [
+          'Click “Everyone” (or Mine / My team) to choose whose records to look at.',
+          'Click “Filters”, type “country” in the “Find a filter” box.',
+          'Under “Where the client is”, open Country and tick the country.',
+          'Click Done. The table shows the SPOCs; switch the top-left toggle to “Clients” to see one row per client.',
+        ],
+      },
+      {
+        task: 'Find SPOCs who are missing an email or mobile',
+        steps: [
+          'In the “Missing” chip row click “No email” (or “No mobile”, “No LinkedIn”).',
+          'Pick two chips to get SPOCs missing both. “Any gap” shows SPOCs missing at least one.',
+          'Fill a blank cell straight in the table (click the empty cell, type, press Enter).',
+          'Click “Clear chips” when done.',
+        ],
+        perm: 'spocs.update',
+      },
+      {
+        task: 'Change, add or reorder the table columns',
+        steps: [
+          'Click “Columns” above the table.',
+          'Tick a column to add it (it appears at the right end); untick to remove it.',
+          'Drag a column header onto another header to move it.',
+          'Click “Reset” in the Columns list to go back to the standard set.',
+        ],
+      },
+      {
+        task: 'Start a campaign for a list of SPOCs',
+        steps: [
+          'Narrow the table with the switches, chips and Filters until it shows the right people.',
+          'Tick the rows you want (the top checkbox ticks the whole page; ticks survive paging).',
+          'In the bar that appears, click “New campaign for these”.',
+          'Finish the campaign on the campaign page, then use the Back bar to return here.',
+        ],
+        perm: 'outreach.manage',
+      },
+      {
+        task: 'Save a view you use often',
+        steps: [
+          'Set the switches, filters and columns the way you like.',
+          'Click “Views” → “Save current view…” and give it a name.',
+          'Next time, click Views and pick the name to get it back.',
+        ],
+      },
+    ],
+    controls: [
+      {
+        label: 'Help (?) next to the greeting',
+        does: 'Opens quick answers about the Dashboard in a side panel.',
+      },
+      {
+        label: 'Add client',
+        does: 'Opens the full page to create a new client.',
+        perm: 'clients.create',
+      },
+      {
+        label: 'Add SPOC',
+        does: 'Opens the full page to create a new SPOC.',
+        perm: 'spocs.create',
+      },
+      {
+        label: 'SPOCs / Clients switch',
+        does: 'Flips the table between one row per SPOC and one row per client (the client summary of the same SPOCs); every filter carries over.',
+      },
+      {
+        label: 'Mine / My team / Everyone',
+        does: 'Chooses whose records the whole screen counts: yours, your team’s, or everyone you are allowed to see. It starts on Everyone for super admins and for people who own nothing yet.',
+      },
+      {
+        label: 'All business units',
+        does: 'Limits the screen to one business unit (B2B Enterprise, B2I or B2G); the ✕ clears it.',
+      },
+      {
+        label: 'All service lines',
+        does: 'Limits the screen to one service line (KaaS, TaaS, CSR or OEM); the ✕ clears it.',
+      },
+      {
+        label: 'Search name, client… / Search client…',
+        does: 'Searches the table by person, e-mail or client name (in Clients view, by client name); the counts follow the search.',
+      },
+      {
+        label: 'Filters (with a number when some are on)',
+        does: 'Opens the big filter window: about forty filters in groups (who owns it, the client, where the client is, technographics, where the SPOC is, the person, sales & source); each list shows only values still left, with SPOC counts, and applies as you pick.',
+      },
+      {
+        label: 'Filters → Find a filter',
+        does: 'Type a word such as “country”, “designation” or “call status” to show only the matching filters.',
+      },
+      {
+        label: 'Filters → group buttons on the left',
+        does: 'Jump to that group of filters; the number shows how many filters are on in it.',
+      },
+      {
+        label: 'Filters → ★ Priority designations',
+        does: 'In the Designation filter, picks the priority designations (marked ★) for the chosen service line in one tick. Developers (Associates) on CSR or no business unit start with it ticked — untick or clear it to see everyone.',
+      },
+      {
+        label: 'Filters → Modified (Today, Yesterday, This week, This month, Last 30 days, dates)',
+        does: 'Shows SPOCs changed in that period; “Any time” removes it.',
+      },
+      {
+        label: 'Filters → Client / SPOC IDs (upload)',
+        does: 'Upload an .xlsx or .csv with a “clientid” and/or “spocid” column to narrow the whole screen to exactly those clients and SPOCs (kept for a day). Only super admins and developers see it.',
+      },
+      {
+        label: 'Filters → Clear all / Done',
+        does: 'Clear all removes every filter in the window; Done closes it.',
+      },
+      {
+        label: 'Views',
+        does: 'Save the current screen under a name, re-open a saved one, or delete it with the ✕; saved on this computer only.',
+      },
+      {
+        label: 'Focus table / Show stats',
+        does: 'Hides the pills, chips, cards and charts so the table moves to the top (remembered); click again to bring them back.',
+      },
+      {
+        label: '“N filters on” row (filter chips)',
+        does: 'Shows each filter that is on; click a chip to open Filters at that filter, click its ✕ to remove only that one, or “Clear filters” to remove them all.',
+      },
+      {
+        label: 'Segment tabs: All / IT / Non-IT / Implementor / Donor',
+        does: 'Narrow to one kind of client, each with its count; a greyed tab has nothing behind it.',
+      },
+      {
+        label: 'IT-Expenses tab',
+        does: 'Shows only clients with IT expenses on record.',
+        superAdmin: true,
+      },
+      {
+        label: 'TOTAL / FILTERED',
+        does: 'Total is everything you could see; Filtered is what the table shows now (it turns blue when a filter is cutting the list).',
+      },
+      {
+        label: 'Call priority / Pre-MQL / MQL / SQL pills (“My …” when on Mine)',
+        does: 'Each shows a live count and filters the table to SPOCs flagged to call today, or at that lead stage; click again or “Clear filter” to undo.',
+      },
+      {
+        label: 'Approvals',
+        does: 'Opens the SPOC releases page (requests to release or move SPOCs that need a decision).',
+      },
+      {
+        label: 'Campaigns',
+        does: 'Opens the list of e-mail and WhatsApp campaigns.',
+      },
+      {
+        label: 'New campaign for these',
+        does: 'Opens the new-campaign page pre-filled with the business unit, service line and filters on this screen.',
+        perm: 'outreach.manage',
+      },
+      {
+        label: 'Missing chips: No email / No mobile / No LinkedIn / Any gap',
+        does: 'Filter to SPOCs missing that detail (several chips = missing all of them; Any gap = missing at least one), each with its count.',
+      },
+      {
+        label: 'Has chips: Email / Mobile / LinkedIn / Email & mobile',
+        does: 'Filter to SPOCs that have that detail; picking “Has” clears the matching “Missing” chip and the other way round.',
+      },
+      {
+        label: 'WhatsApp sent / Not sent',
+        does: 'Filter to SPOCs who have, or have not, been sent a WhatsApp.',
+      },
+      {
+        label: '💬 WhatsApp filter ▸',
+        does: 'Shows a row to filter by WhatsApp status, message and sent dates, plus a clickable summary bar of sent / delivered / read / replied / failed.',
+      },
+      {
+        label:
+          'Worked chips: Worked clients / Not worked clients / Worked SPOCs / Not worked SPOCs',
+        does: 'Filter by whether sales has worked the SPOC (a call status, comment, task or call logged) — the client chips show all SPOCs of those clients.',
+      },
+      {
+        label: 'Programs (clients) chips: Has / No Skilling, Placement, Tech Stack, Job Stack',
+        does: 'Filter to clients with or without that programme data or report on file.',
+      },
+      {
+        label: '🎯 Coverage list',
+        does: 'Opens the list of CSR clients with and without Skilling or Placement data (super admins and people with assign rights can download it).',
+      },
+      {
+        label: '📊 SPOC Summary',
+        does: 'Opens SPOC counts per designation or role with their email / mobile / LinkedIn gaps, with download.',
+      },
+      {
+        label: 'Duplicate email / Repeated mobile',
+        does: 'Filter to SPOCs whose e-mail or mobile number is shared with another SPOC — useful for cleaning data.',
+      },
+      {
+        label: 'Clear chips',
+        does: 'Turns off every chip in the chip rows at once.',
+      },
+      {
+        label:
+          'Headline cards (Total clients, Clients, Clients without SPOC, SPOCs, Unique emails, Unique mobiles, Assigned clients, Call status set, Categories)',
+        does: 'Each shows a count for the current view; click the number to open those records (some open Clients, Assignments or the Category Report), and the small line under some cards opens the repeated ones.',
+      },
+      {
+        label: 'Call outcomes row',
+        does: 'One link per call status with its SPOC count; click to filter the table to that outcome.',
+      },
+      {
+        label: 'Breakdown panels (two, with a “Choose breakdown” list)',
+        does: 'Show SPOCs by Client category, State, CSR category, Designation or Sales status — pick the field in each panel, and click any number to open those records.',
+      },
+      {
+        label: 'Charts row',
+        does: 'Messages sent (last 45 days), Meetings by month, SPOCs added by month, and clients per CSR-spend band — for the whole company, not filtered.',
+      },
+      {
+        label: 'Columns',
+        does: 'Tick which columns the SPOC table shows (grouped as SPOC, Contact, Client, Sales, Data quality), or Reset to the standard set; your choice stays in the page link.',
+      },
+      {
+        label: 'Columns → Access',
+        does: 'Choose which roles may not see which table columns; hidden columns are also left out of exports.',
+        perm: 'roles.assign_permissions',
+      },
+      {
+        label: 'Export (SPOCs view)',
+        does: 'Downloads every row of the current view as a CSV file for Excel (up to 50,000 rows).',
+        perm: 'spocs.export',
+      },
+      {
+        label: 'Export summary (Clients view)',
+        does: 'Downloads every client of the current view, in the shown order, as CSV.',
+        perm: 'spocs.export',
+      },
+      {
+        label: '📧 Mail Status',
+        does: 'Shows who got the first mail and each follow-up and which clients are done; clicking a stage filters the table to it (shows as a “Mail status” chip).',
+      },
+      {
+        label: '📣 Campaigns (hub)',
+        does: 'Opens every campaign pane in one window — e-mail, WhatsApp, both, LinkedIn — following the filters on screen.',
+      },
+      {
+        label: '➕ Create Campaign',
+        does: 'Tick SPOCs (or Auto 25 / 50), choose the date and mails, assign them to your sender mailboxes and send for approval.',
+      },
+      {
+        label: '📜 Campaign History',
+        does: 'Lists every e-mail campaign with its clients, SPOCs, mails sent and pending.',
+      },
+      {
+        label: '📤 Sender Report',
+        does: 'Shows mails by sender domain or address: delivered, opened, clicked, bounced, dropped.',
+      },
+      {
+        label: '✅ Campaign Approvals',
+        does: 'Opens the e-mail campaigns waiting for your approval.',
+      },
+      {
+        label: '📈 Sales Report',
+        does: 'Opens the SPOC sales review page; this button shows for super admins and sales-report users only.',
+      },
+      {
+        label: '📋 SPOC Activity',
+        does: 'Opens the SPOC activity page (calls, comments, tasks, mails, meetings).',
+      },
+      {
+        label: '🗂 Saved Templates',
+        does: 'Shows the personalised mails already written per SPOC — view, delete, back up, or use them to create a campaign.',
+      },
+      {
+        label: '🧭 Assigned Report',
+        does: 'Shows Sales person × Client category × Developer for the current filters.',
+        perm: 'clients.assign',
+      },
+      {
+        label: '💰 CSR Spent',
+        does: 'Lists the clients behind the current filters with their CSR spent (the CSR FY filter, else the latest year).',
+        perm: 'client_financials.read',
+      },
+      {
+        label: 'Full screen (⤢)',
+        does: 'Spreads the table over the whole window; press Esc or click again to leave.',
+      },
+      {
+        label: 'Sort by clicking a column header',
+        does: 'Sorts all matching rows (not just this page); click again to reverse the order.',
+      },
+      {
+        label: 'Drag a column header',
+        does: 'Moves that column to where you drop it.',
+      },
+      {
+        label: 'Row checkbox / top checkbox',
+        does: 'Tick one row, or the whole page; ticks are kept when you change page.',
+      },
+      {
+        label: 'Click an empty cell (pencil)',
+        does: 'Type into the table like a spreadsheet: Enter saves, Esc cancels. Anyone with edit rights can fill an EMPTY field; only a super admin can change a field that already has a value.',
+        perm: 'spocs.update',
+      },
+      {
+        label: 'Double-click a row',
+        does: 'Opens that SPOC (or, in Clients view, that client).',
+      },
+      {
+        label: 'Right-click a row, or its ⋯ button',
+        does: 'Opens the row’s actions: Open SPOC, Open client, Lead journey, Client & SPOC history, Campaign messages, and the actions below that your role allows.',
+      },
+      {
+        label: '⋯ → Send WhatsApp',
+        does: 'Sends an approved WhatsApp message to this one SPOC (only when the SPOC has a mobile).',
+        perm: 'spocs.update',
+      },
+      {
+        label: '⋯ → Mark Pre-MQL / MQL / SQL, Clear lead stage',
+        does: 'Sets or clears the SPOC’s lead stage by hand.',
+        perm: 'spocs.update',
+      },
+      {
+        label: '⋯ → Flag to call today / Clear call-today',
+        does: 'Puts the SPOC on (or takes it off) the call-today list counted by the Call priority pill.',
+        perm: 'spocs.update',
+      },
+      {
+        label: '⋯ → Star / Unstar key account',
+        does: 'Marks the SPOC’s client as your key account (or removes the mark).',
+        perm: 'spocs.update',
+      },
+      {
+        label: '⋯ → New campaign for client / New campaign',
+        does: 'Opens the new-campaign page for that client.',
+        perm: 'outreach.manage',
+      },
+      {
+        label: '⋯ → Add another SPOC here / Add SPOC',
+        does: 'Opens the new-SPOC page with this client already chosen.',
+        perm: 'spocs.create',
+      },
+      {
+        label: '⋯ → Edit (Clients view)',
+        does: 'Opens the client page ready to edit.',
+        perm: 'clients.update',
+      },
+      {
+        label: 'Clients view: Skilling / Placement numbers',
+        does: 'Open the programme records of that client.',
+      },
+      {
+        label: 'Ticked-rows bar → Mark lead',
+        does: 'Marks all ticked SPOCs Pre-MQL, MQL, SQL or none, or flags / clears “call today” for all of them.',
+        perm: 'spocs.update',
+      },
+      {
+        label: 'Ticked-rows bar → Reassign',
+        does: 'Gives all ticked SPOCs a new owner.',
+        perm: 'spocs.assign',
+      },
+      {
+        label: 'Ticked-rows bar → Export selected',
+        does: 'Downloads only the ticked SPOCs as CSV.',
+        perm: 'spocs.export',
+      },
+      {
+        label: 'Ticked-rows bar → WhatsApp selected',
+        does: 'Sends an approved WhatsApp message to everyone ticked.',
+        perm: 'spocs.update',
+      },
+      {
+        label: 'Ticked-rows bar → New campaign for these / Clear',
+        does: 'Starts a campaign with the ticked SPOCs (needs campaign rights), or un-ticks everything.',
+      },
+      {
+        label: 'Rows per page / ‹ › (bottom)',
+        does: 'Show 25, 50 or 100 rows a page and move between pages.',
+      },
+    ],
+    tips: [
+      'Every filter moves every number: the cards, chips and pills always count the same people the table shows.',
+      'Too much on screen? Click “Focus table” — the table jumps to the top and the counts fold away.',
+      'Copy the page link to send a colleague your exact view, filters and columns included.',
+      'A table that suddenly looks empty usually has a filter or chip on — look for the “N filters on” row and “Clear chips”.',
+    ],
+  },
+
+  // ───────────────────────────── /presentation ─────────────────────────────
+  {
+    route: '/presentation',
+    title: 'Presentation',
+    group: 'Home',
+    perm: 'clients.read',
+    what: 'A slide deck about the CRM itself — what is built, live figures, how it compares to CASPA, and what is next — with links to open each feature live.',
+    when: 'Managers and leads, when showing progress to the CEO or a visitor in a meeting.',
+    howTo: [
+      {
+        task: 'Present the deck in a meeting',
+        steps: [
+          'Open Presentation from the sidebar.',
+          'Press F (or the ⤢ button) for full screen.',
+          'Use → or Space for the next slide, ← for the previous one.',
+          'Click an “Open …” button on a slide to show that feature live, then come back.',
+          'Press Esc to leave full screen.',
+        ],
+      },
+    ],
+    controls: [
+      {
+        label: '‹ Previous slide / Next slide ›',
+        does: 'Move one slide back or forward (also ← and → or Space on the keyboard).',
+      },
+      {
+        label: 'Slide dots',
+        does: 'Jump straight to that slide.',
+      },
+      {
+        label: 'Full screen (⤢)',
+        does: 'Shows the deck over the whole screen (also the F key); Esc leaves.',
+      },
+      {
+        label: '“By the numbers” slide',
+        does: 'Live figures from the CRM: clients, SPOCs, CSR spend tracked, meetings, key accounts, campaigns, e-mail reach, unique e-mails.',
+      },
+      {
+        label: 'See the full comparison',
+        does: 'Opens the docs page with the full CASPA comparison.',
+      },
+      {
+        label: 'Open … buttons on area slides',
+        does: 'Open the page that slide talks about.',
+      },
+    ],
+    tips: [
+      'The numbers are live — they change as the data changes, so check them just before the meeting.',
+    ],
+  },
+
+  // ───────────────────────────── /category-report ─────────────────────────────
+  {
+    route: '/category-report',
+    title: 'Category Report',
+    group: 'Home',
+    perm: 'clients.read',
+    what: 'A table of clients and SPOCs per client category (or per business unit, service line or state), with how many have e-mail, mobile and LinkedIn.',
+    when: 'Managers and data teams, weekly, to see which categories lack SPOCs or contact details.',
+    howTo: [
+      {
+        task: 'See which categories have clients with no SPOC',
+        steps: [
+          'Choose Mine / My team / Everyone.',
+          'Keep “Client Category” in the grouping list on the right.',
+          'Read the red “No SPOC” column.',
+          'Click a number to open exactly those clients.',
+        ],
+      },
+      {
+        task: 'Compare business units or states',
+        steps: [
+          'Open the grouping list above the table (it says “Client Category”).',
+          'Pick Business Unit, Service Line or State.',
+          'The rows change to that grouping; the last row “All” is the total.',
+        ],
+      },
+      {
+        task: 'Download the report for Excel',
+        steps: [
+          'Set the switches and grouping you want.',
+          'Click Export — a CSV file with the total row downloads.',
+        ],
+      },
+    ],
+    controls: [
+      {
+        label: 'Mine / My team / Everyone',
+        does: 'Counts only your clients, your team’s, or everyone you may see (starts on Everyone).',
+      },
+      {
+        label: 'All business units',
+        does: 'Limits the report to one business unit (B2B Enterprise, B2I or B2G).',
+      },
+      {
+        label: 'All service lines',
+        does: 'Limits the report to one service line (KaaS, TaaS, CSR or OEM).',
+      },
+      {
+        label: 'Search client…',
+        does: 'Counts only clients whose name matches.',
+      },
+      {
+        label: 'Grouping list (Client Category / Business Unit / Service Line / State)',
+        does: 'Chooses what each row stands for.',
+      },
+      {
+        label: 'Export',
+        does: 'Downloads the table, with the “All” total row, as CSV.',
+      },
+      {
+        label: 'Any number in the table',
+        does: 'Opens those records — client columns open the Clients list, SPOC columns open the Dashboard table — already filtered.',
+      },
+    ],
+    tips: [
+      'By Service Line, a client in two service lines is counted in both, so the All row can be more than the real number of clients.',
+      'By State, rows use the client’s main office; the SPOC numbers open SPOCs located in that state.',
+    ],
+  },
+
+  // ───────────────────────────── /call-priority ─────────────────────────────
+  {
+    route: '/call-priority',
+    title: 'Call priority',
+    group: 'Home',
+    perm: 'spocs.read',
+    what: 'Your call list for today: SPOCs a campaign mailed on the previous working day, that you own, whose client has an Assigned Sales and who have a 10-digit mobile.',
+    when: 'Associates and CSR / sales callers every morning — call each SPOC, then update the row. On Monday it shows Friday’s campaigns.',
+    howTo: [
+      {
+        task: 'Work today’s call list',
+        steps: [
+          'Open Call priority — it opens on the previous working day.',
+          'Click “Not called” to see who is left.',
+          'Tap the mobile number to call (on a phone it dials).',
+          'Click the ▸ arrow at the start of the row.',
+          'Pick the Call status, optionally the SPOC sales status and remarks, then Save.',
+        ],
+      },
+      {
+        task: 'Set a follow-up call',
+        steps: [
+          'Open the row with ▸.',
+          'Choose a status such as “Connected - Ask to Call Later”.',
+          'Pick the follow-up date and time (required for “call again” statuses).',
+          'Save — a call task is created for that time.',
+        ],
+      },
+      {
+        task: 'Look at an older campaign day',
+        steps: [
+          'In the “Campaign day” strip, click the count under a date (last 10 working days).',
+          'Or pick a date in the date box.',
+          'Click Reset to go back to the previous working day.',
+        ],
+      },
+    ],
+    controls: [
+      {
+        label: 'Person picker (Me / Everyone)',
+        does: 'Shows another person’s call list, or “My whole team”; clear it to go back to your own.',
+        perm: 'clients.assign',
+      },
+      {
+        label: 'Campaign day (date box)',
+        does: 'Shows the SPOCs mailed on the date you pick.',
+      },
+      {
+        label: 'Reset',
+        does: 'Goes back to the previous working day, your own list, All, and an empty search.',
+      },
+      {
+        label: 'Campaign day strip (counts under each date)',
+        does: 'Shows how many SPOCs each of the last 10 working days put on the list; click a count to open that day.',
+      },
+      {
+        label: 'To call / Called / Connected / Meeting fixed / No 10-digit mobile',
+        does: 'Totals for the day; “No 10-digit mobile” are SPOCs mailed but left off the list because they have no usable mobile.',
+      },
+      {
+        label: 'All / Not called / Called / Connected',
+        does: 'Filter the rows: Called = a call logged on or after the campaign day; Connected = a connected, meeting-fixed or proposal-requested call.',
+      },
+      {
+        label: 'Search SPOC, client, campaign…',
+        does: 'Narrows the rows by name, client, e-mail, mobile, designation or campaign.',
+      },
+      {
+        label: 'Export',
+        does: 'Downloads the rows on screen as CSV.',
+      },
+      {
+        label: '▸ (start of row) — Update after the call',
+        does: 'Opens the call form (Call status *, SPOC sales status, Remarks, Follow-up date and time, Save) and the last 10 calls for that SPOC.',
+      },
+      {
+        label: 'Client / SPOC / Campaign names',
+        does: 'Open that client, SPOC or campaign.',
+      },
+      {
+        label: 'Mobile number',
+        does: 'Starts a phone call (on a phone or a computer with a calling app).',
+      },
+    ],
+    tips: [
+      'Save right after each call — the counts at the top and the 🔔 waiting number update from it.',
+      'If a SPOC you expected is missing, check that the client has an Assigned Sales and the SPOC has a 10-digit mobile.',
+      'A follow-up date turns into a call task, so you will be reminded.',
+    ],
+  },
+
+  // ───────────────────────────── /leads ─────────────────────────────
+  {
+    route: '/leads',
+    title: 'Leads',
+    group: 'Home',
+    perm: 'spocs.read',
+    what: 'Every SPOC who replied to a campaign (e-mail or WhatsApp) or was marked by hand, sorted into Pre MQL → MQL → SQL from their replies, meetings and deals.',
+    when: 'Sales people and managers daily, to follow up replies, log calls and see which leads have a meeting or a deal.',
+    howTo: [
+      {
+        task: 'Follow up a lead who replied',
+        steps: [
+          'Click the number under “🎯 Pre MQL” in the funnel table.',
+          'Read the “Last reply” column, or open the row with ▸ to read the whole reply.',
+          'Call them, then fill the call form in the open row and Save.',
+          'Click “Journey” under the SPOC name to see everything that happened with them.',
+        ],
+      },
+      {
+        task: 'Record a lead who came back by phone, WhatsApp or LinkedIn',
+        steps: [
+          'Click “+ Add Pre MQL”.',
+          'Type the SPOC’s e-mail and look them up (only an existing SPOC can be added).',
+          'Choose how they came back and when, add remarks, optionally who handles it.',
+          'Save — the lead shows under “📞 Added”.',
+        ],
+        perm: 'clients.assign',
+      },
+      {
+        task: 'Record an MQL with its PDF',
+        steps: [
+          'Click “+ Add MQL”.',
+          'Look up the SPOC by e-mail and pick them.',
+          'Set the date the lead was received, who works it, and attach the PDF (up to 10 MB).',
+          'Save — the SPOC moves to MQL and the record shows under “📄 MQL + PDF”.',
+        ],
+      },
+      {
+        task: 'Give a lead an Assigned Sales person',
+        steps: [
+          'Click the number under “No assigned sales”.',
+          'In a row, click “Assign sales” under the Assigned sales column.',
+          'Pick the person and save.',
+        ],
+        perm: 'clients.assign',
+      },
+    ],
+    controls: [
+      {
+        label: 'Person picker (Me / Every SPOC By)',
+        does: 'Shows another person’s leads, or “My whole team”; clear it to see your own again.',
+        perm: 'clients.assign',
+      },
+      {
+        label: 'Last contact (from / to dates)',
+        does: 'Shows only leads last contacted between the two dates.',
+      },
+      {
+        label: '+ Add Pre MQL',
+        does: 'Records a SPOC who came back by call, WhatsApp or LinkedIn without replying to a campaign.',
+        perm: 'clients.assign',
+      },
+      {
+        label: '+ Add MQL',
+        does: 'Records an MQL with its PDF, the date it came in and who works it; the SPOC moves to MQL.',
+      },
+      {
+        label: 'Reset',
+        does: 'Clears the person, dates, search and goes back to All leads.',
+      },
+      {
+        label:
+          'Funnel table numbers (All leads, Pre MQL, MQL, SQL, Email replies, WhatsApp replies, Added, MQL + PDF, Stage by hand, Not called, No assigned sales, No SPOC By)',
+        does: 'Click a number to show only those leads below; hover a heading to read what it means.',
+      },
+      {
+        label: 'Search SPOC, client, owner…',
+        does: 'Narrows the list by SPOC, client, e-mail, mobile, designation or owner.',
+      },
+      {
+        label: 'Export',
+        does: 'Downloads the leads shown as CSV (not available on the Added and MQL + PDF tabs).',
+      },
+      {
+        label: '▸ (start of row) — Log a call',
+        does: 'Shows their last reply and any “added by hand” notes, the call form (status, sales status, remarks, follow-up) and the call history.',
+      },
+      {
+        label: 'Journey (under the SPOC name)',
+        does: 'Opens the SPOC’s full lead journey — mails, replies, calls, meetings.',
+      },
+      {
+        label: 'Assign sales / Change (Assigned sales column)',
+        does: 'Adds or changes the Assigned Sales people of that client.',
+        perm: 'clients.assign',
+      },
+      {
+        label: '📞 Added tab: edit / delete',
+        does: 'Edit or remove a Pre MQL entry that was added by hand.',
+        perm: 'clients.assign',
+      },
+      {
+        label: '📄 MQL + PDF tab: Mine / All I can see',
+        does: 'Switch between MQL records assigned to you and all you may see; open the PDF from a row.',
+      },
+    ],
+    tips: [
+      'Stages are worked out for you: a reply makes Pre MQL, a booked meeting makes MQL, a closed deal or signed MOU makes SQL.',
+      'Check “Not called” and “No assigned sales” every day — those leads are going cold.',
+    ],
+  },
+
+  // ───────────────────────────── /sales-review ─────────────────────────────
+  {
+    route: '/sales-review',
+    title: 'SPOC sales review',
+    group: 'Home',
+    perm: 'spocs.read',
+    what: 'A report of each sales person × SPOC sales status, with the meetings and proposals they created, plus TaaS cards for updated and not-updated SPOCs.',
+    when: 'Sales managers and team leads in weekly or monthly reviews of their people.',
+    howTo: [
+      {
+        task: 'Review one month for my team',
+        steps: [
+          'Click “Show Filters”.',
+          'Set Period to Month and pick the month and year.',
+          'Optionally pick Sales person, Sales status or Client category.',
+          'Click “Apply filters”.',
+          'Click any number in the table to see the SPOCs or meetings behind it.',
+        ],
+      },
+      {
+        task: 'See which TaaS SPOCs were not updated',
+        steps: [
+          'Set the period in Show Filters and apply.',
+          'Click the red “Un-Updated SPOCs” card.',
+          'In the list, click a client’s history icon to see what happened.',
+        ],
+      },
+    ],
+    controls: [
+      {
+        label: 'Show Filters / Hide Filters',
+        does: 'Opens or closes the filter form.',
+      },
+      {
+        label: 'Show Graph / Hide Graph',
+        does: 'Shows a bar chart of SPOCs by sales status; click a bar to list those SPOCs.',
+      },
+      {
+        label: 'Employee status (Active / Inactive)',
+        does: 'Counts active or former staff; shown only to people who can see everyone.',
+      },
+      {
+        label: 'Period (All / Date / Month / Duration)',
+        does: 'Limits counts to SPOCs last worked on a date, in a month, or between two dates.',
+      },
+      {
+        label: 'Manager',
+        does: 'Shows only the people under the chosen managers; shown only to people who can see everyone.',
+      },
+      {
+        label: 'Sales person',
+        does: 'Shows only the chosen sales people.',
+      },
+      {
+        label: 'Service line (BU)',
+        does: 'Shows only SPOCs of the chosen service lines.',
+      },
+      {
+        label: 'Sales status / Client category',
+        does: 'Shows only SPOCs with those sales statuses or client categories.',
+      },
+      {
+        label: 'Reset / Apply filters',
+        does: 'Reset clears every filter; Apply filters runs the report with the chosen ones.',
+      },
+      {
+        label: 'Cards: Total Clients, Total TaaS SPOCs, Updated SPOCs, Un-Updated SPOCs',
+        does: 'Click a card to list the clients or SPOCs it counts.',
+      },
+      {
+        label: 'Numbers in the Sales Person table',
+        does: 'Open the SPOCs (or meetings and proposals) behind that number, with a Client & SPOC history button per row.',
+      },
+    ],
+    tips: [
+      'A SPOC counts for every sales person assigned to its client (or for whoever added it, if nobody is assigned), so the person totals can add up to more than the SPOC total.',
+      'Dates follow when each SPOC was last worked, not when it was created.',
+    ],
+  },
+
+  // ───────────────────────────── /spoc-activity ─────────────────────────────
+  {
+    route: '/spoc-activity',
+    title: 'SPOC activity',
+    group: 'Home',
+    perm: 'spocs.read',
+    what: 'Everything logged against the SPOCs you can see — calls, comments, tasks, e-mails and meetings — by service line, person and call status, with the SPOC table below.',
+    when: 'Callers to find who to call back; team leads and managers to check who is working their SPOCs and how calls are going.',
+    howTo: [
+      {
+        task: 'Call back people who did not pick up',
+        steps: [
+          'Click the “🔔 Call back” button (top right) — it shows only when someone is waiting.',
+          'The list shows No Answer / Busy / Switched Off SPOCs, longest waiting first.',
+          'Call them, then click “✎ Update” on the row and save the new call status.',
+        ],
+      },
+      {
+        task: 'Find SPOCs with a positive call outcome',
+        steps: [
+          'Click the “Positive outcome” card (or a bar in “SPOCs by Call Status”).',
+          'The SPOC table below shows only those SPOCs.',
+          'Click a client name to open the client, or the history icon for the client & SPOC history.',
+        ],
+      },
+      {
+        task: 'Look at one service line only',
+        steps: [
+          'Click the service-line button at the top (e.g. CSR, TaaS).',
+          'All cards, charts and the table now count only that service line.',
+          'Click “All service lines” to go back.',
+        ],
+      },
+    ],
+    controls: [
+      {
+        label: '↻ Refresh now',
+        does: 'Recounts the figures straight away (they are otherwise refreshed every 15 minutes).',
+      },
+      {
+        label: '🔔 Call back (with a count)',
+        does: 'Lists your No Answer, Busy and Switched Off SPOCs waiting longest first, each with ✎ Update; shown only when some are waiting.',
+      },
+      {
+        label: 'Clear filters',
+        does: 'Removes every filter except the service line.',
+      },
+      {
+        label: 'Export CSV',
+        does: 'Downloads the SPOC table for the current filters.',
+        superAdmin: true,
+      },
+      {
+        label: 'Service-line buttons (All service lines, KaaS, TaaS, CSR, …)',
+        does: 'Limit the whole page to one service line; hidden when the page was opened locked to one line from the Dashboard.',
+      },
+      {
+        label:
+          'Activity cards (Total clients, Total SPOCs in scope, SPOCs with activity, Comments, Open tasks, In progress, Closed tasks, Emails logged, No activity yet, Call status set, Meetings logged)',
+        does: 'Each shows a count; click to filter the SPOC table to it (Total clients opens a list of clients with / without SPOCs).',
+      },
+      {
+        label:
+          'Call outcome cards (Positive outcome, Follow-up / call later, Not reached, Not interested / not relevant)',
+        does: 'Filter the table to SPOCs whose call status falls in that group.',
+      },
+      {
+        label:
+          'Section headers (Charts, Activity by Person, SPOCs by Call Status, Call Status Change History, Emails Sent, Emp-wise SPOC Call Status)',
+        does: 'Fold or unfold each section; bars and numbers inside can be clicked to list those SPOCs.',
+      },
+      {
+        label:
+          'Filter form (Service line, Added by, SPOC status, Activity, Client category, SPOC state, SPOC role, Call status, Designation, Last activity from / to, Search)',
+        does: 'Set any of them and click “Apply filters” to narrow the cards and the table; Reset clears the form.',
+      },
+      {
+        label:
+          'Sortable headings (SPOC, Client, Client category, Industry, Service line, SPOC status, Call status, Comments, Tasks, Emails, Meetings, Last activity)',
+        does: 'Click to sort the table by that column; click again to reverse.',
+      },
+      {
+        label: 'Row: client history icon',
+        does: 'Opens the Client & SPOC history.',
+      },
+      {
+        label: 'Row: “N changes” under call status',
+        does: 'Shows every call-status change for that SPOC.',
+      },
+      {
+        label: 'Row: ✎ Update',
+        does: 'Opens the call form to set a new call status, remarks and follow-up.',
+      },
+      {
+        label: 'Row: Comments / Tasks / Emails / Meetings numbers',
+        does: 'Open that SPOC’s entries of that kind.',
+      },
+      {
+        label: '‹ › (bottom)',
+        does: 'Move between pages of the SPOC table.',
+      },
+    ],
+    tips: [
+      'Numbers can be up to 15 minutes old — click “↻ Refresh now” right after you log a lot of calls.',
+      'Use the Call back list first thing in the afternoon for people who did not pick up in the morning.',
+    ],
+  },
+
+  // ───────────────────────────── /replies ─────────────────────────────
+  {
+    route: '/replies',
+    title: 'Replies',
+    group: 'Home',
+    perm: 'spocs.read',
+    what: 'One inbox for every e-mail and WhatsApp reply to our campaigns, on SPOCs you own or campaigns you created, where you write and send the answer.',
+    when: 'Sales people and campaign owners several times a day — reply fast, especially on WhatsApp, which allows a free-text answer only within 24 hours.',
+    howTo: [
+      {
+        task: 'Answer a reply',
+        steps: [
+          'Click the number under “Answer now”.',
+          'Click a row to open it: what we sent and what they said.',
+          'Type your answer, or click “AI draft” and then check and edit it.',
+          'Click Send — it is queued and goes out with the next send run.',
+        ],
+      },
+      {
+        task: 'Close a reply you handled somewhere else',
+        steps: [
+          'Open the row.',
+          'Click “Answered elsewhere” (you replied by phone or mail) or “Nothing to answer”.',
+          'It moves to Done. Use Reopen if you clicked it by mistake.',
+        ],
+      },
+    ],
+    controls: [
+      {
+        label: 'Person picker (Mine / Everyone)',
+        does: 'Shows another person’s replies, or “My whole team”; clear it to see your own.',
+        perm: 'clients.assign',
+      },
+      {
+        label: 'All / ✉ Email / 💬 WhatsApp',
+        does: 'Shows replies from one channel or both.',
+      },
+      {
+        label: 'Period (Last 24 h … Last 365 days)',
+        does: 'How far back to look (90 days at first).',
+      },
+      {
+        label: 'Answer now / Open / Queued / Done / All',
+        does: 'Click a number to show those replies: Answer now = open and still answerable, Queued = sent from here and waiting to go out, Done = sent, answered elsewhere or nothing to answer.',
+      },
+      {
+        label: 'Search SPOC, client, text, campaign…',
+        does: 'Narrows the list by SPOC, client, reply text, campaign, phone or e-mail.',
+      },
+      {
+        label: 'Click a row',
+        does: 'Opens the conversation and the answer box; SPOC and client names open their pages.',
+      },
+      {
+        label: '24 h window column',
+        does: 'For WhatsApp, how long is left to send a free-text answer; “closed” means wait until they message again (or call them).',
+      },
+      {
+        label: 'AI draft',
+        does: 'Writes a suggested answer into the box — always read it before sending.',
+      },
+      {
+        label: 'Save draft',
+        does: 'Keeps your text without sending it.',
+      },
+      {
+        label: 'Send',
+        does: 'Queues the answer; the status moves to Sent, or “Not sent” with the reason if it fails. Disabled when the WhatsApp window is closed.',
+      },
+      {
+        label: 'Answered elsewhere / Nothing to answer / Reopen',
+        does: 'Mark the reply as handled outside the CRM, or as needing no answer; Reopen puts it back to open.',
+      },
+    ],
+    tips: [
+      'The list refreshes itself every 2 minutes, and the 🔔 waiting button in the top bar counts replies to answer.',
+      'Answer WhatsApp replies first — after 24 hours you cannot send a free-text answer.',
+    ],
+  },
+
+  // ───────────────────────────── /whatsapp ─────────────────────────────
+  {
+    route: '/whatsapp',
+    title: 'My WhatsApp',
+    group: 'Home',
+    perm: 'spocs.read',
+    what: 'Every WhatsApp you queued from the SPOC lists, and where each contact stands: queued, sent, delivered, read, replied or failed.',
+    when: 'Anyone who sends WhatsApp messages, to check they went out and who replied.',
+    howTo: [
+      {
+        task: 'Check whether my WhatsApp messages were delivered',
+        steps: [
+          'Pick Today, Last 7 days or Last 30 days.',
+          'Read the totals: queued, sent, delivered, replied, failed.',
+          'Click a send to open it and see each contact’s status.',
+        ],
+      },
+      {
+        task: 'Send a new WhatsApp',
+        steps: [
+          'Go to the Dashboard.',
+          'Right-click a SPOC → Send WhatsApp, or tick several rows → WhatsApp selected.',
+          'Come back here to follow it.',
+        ],
+        perm: 'spocs.update',
+      },
+    ],
+    controls: [
+      {
+        label: 'Person picker (Everyone)',
+        does: 'Shows one person’s WhatsApp sends instead of everyone’s.',
+        superAdmin: true,
+      },
+      {
+        label: 'Today / Last 7 days / Last 30 days',
+        does: 'How far back to list sends.',
+      },
+      {
+        label: 'Totals (queued, sent, delivered, replied, failed)',
+        does: 'Add up every contact of every send in the period.',
+      },
+      {
+        label: 'Click a send row',
+        does: 'Opens the list of contacts in that send with each one’s status and times.',
+      },
+    ],
+    tips: [
+      '“Queued” usually turns into “Sent” within minutes; the page refreshes itself every minute.',
+      'Replies to your WhatsApp messages are answered on the Replies page.',
+    ],
+  },
+];

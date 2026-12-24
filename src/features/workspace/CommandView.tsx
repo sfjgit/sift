@@ -98,6 +98,7 @@ import { useUrlState } from '@/lib/nav/url-state';
 import { useUi } from '@/stores/ui';
 import { fmtNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { tourTarget } from '@/features/tour/tour.constants';
 import type { Spoc, LeadStage } from '@/types/crm';
 import type { ClientSummary, ClientSummaryRow, ClientSummarySort } from '@/types/clientSummary';
 import type { CoverageBar, CoverageBreakdown } from '@/types/meetings';
@@ -1177,7 +1178,7 @@ export function CommandView() {
     // overflow-x-hidden: a wide table must scroll inside its own box, never drag the cards with it
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-x-hidden overflow-y-auto">
       {/* ── toolbar: records view · who · unit · line · search ── */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2" {...tourTarget('ws-toolbar')}>
         <Segmented
           value={view}
           onChange={v =>
@@ -1386,6 +1387,7 @@ export function CommandView() {
             className="flex flex-wrap items-center gap-2"
             role="group"
             aria-label="Work this slice"
+            {...tourTarget('ws-pills')}
           >
             <Pill
               label={owner === 'me' ? 'My call priority' : 'Call priority'}
@@ -1682,7 +1684,10 @@ export function CommandView() {
           )}
 
           {/* ── headline cards (every number opens those records), then CASPA's breakdown cards ── */}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8">
+          <div
+            className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8"
+            {...tourTarget('ws-figures')}
+          >
             <Figure
               label="Total clients"
               value={d?.clients.total}
