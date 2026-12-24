@@ -126,6 +126,18 @@ export interface DataTableProps<T> {
   searchable?: boolean;
   /** Rendered in the floating bar when rows are selected */
   bulkActions?: (rows: T[], clear: () => void) => ReactNode;
+  /**
+   * The page keeps the ticks itself (the dashboard's basket: survives paging and Back, and its
+   * own bar acts on it). The select column shows; the table's own bulk bar doesn't.
+   */
+  /** the page's own filters (outside this table's state): a change starts the scroll list over */
+  resetKey?: string;
+  selection?: {
+    isSelected: (id: string) => boolean;
+    count: number;
+    /** rows ticked (on) or unticked (off) on this page */
+    onChange: (rows: T[], on: boolean) => void;
+  };
   toolbar?: ReactNode;
   /** a panel between the toolbar and the grid (the SPOCs Stats panel); hidden in full screen */
   banner?: ReactNode;
@@ -263,6 +275,8 @@ export function DataTable<T>({
   searchPlaceholder = 'Search…',
   searchable = true,
   bulkActions,
+  selection,
+  resetKey,
   toolbar,
   banner,
   title,
@@ -402,7 +416,7 @@ export function DataTable<T>({
     if (scrollMode && state.page > 1) actions.setPage(1);
   }, [scrollMode, state.page, actions]);
   // everything but the page: when it changes, the loaded rows start over
-  const baseKey = JSON.stringify({ ...controller.params, page: undefined });
+  const baseKey = JSON.stringify({ ...controller.params, page: undefined, resetKey });
   const [loaded, setLoaded] = useState<{ key: string; pages: Record<number, T[]> }>({
     key: '',
     pages: {},
@@ -535,8 +549,8 @@ export function DataTable<T>({
     if (a && b && b.scrollLeft !== a.scrollLeft) b.scrollLeft = a.scrollLeft;
   };
   const allColumns = useMemo(
-    () => (bulkActions ? [selectColumn<T>(), ...columns] : columns),
-    [bulkActions, columns]
+    () => (bulkActions || selection ? [selectColumn<T>(), ...columns] : columns),
+    [bulkActions, selection, columns]
   );
 
   const defaultVisibility = useMemo(() => {
@@ -548,6 +562,13 @@ export function DataTable<T>({
     return v;
   }, [columns]);
 
+  // ticks: the page's own basket when it keeps one, else the table's
+  const rowSel: RowSelectionState = selection
+    ? Object.fromEntries(
+        rows.filter(r => selection.isSelected(getRowId(r))).map(r => [getRowId(r), true])
+      )
+    : rowSelection;
+
   const table = useReactTable({
     data: rows,
     columns: allColumns,
@@ -555,9 +576,9 @@ export function DataTable<T>({
     getCoreRowModel: getCoreRowModel(),
     manualPagination: true,
     manualSorting: true,
-    enableRowSelection: !!bulkActions,
+    enableRowSelection: !!bulkActions || !!selection,
     state: {
-      rowSelection,
+      rowSelection: rowSel,
       columnVisibility: { ...defaultVisibility, ...state.columnVisibility },
       columnOrder: state.columnOrder.length
         ? ['__select', ...state.columnOrder.filter(c => c !== '__select')]
@@ -566,7 +587,14 @@ export function DataTable<T>({
           : [],
     },
     onRowSelectionChange: updater => {
-      const next = typeof updater === 'function' ? updater(rowSelection) : updater;
+      const next = typeof updater === 'function' ? updater(rowSel) : updater;
+      if (selection) {
+        const on = rows.filter(r => next[getRowId(r)] && !rowSel[getRowId(r)]);
+        const off = rows.filter(r => !next[getRowId(r)] && rowSel[getRowId(r)]);
+        if (on.length) selection.onChange(on, true);
+        if (off.length) selection.onChange(off, false);
+        return;
+      }
       setRowSelection(next);
       // remember selected rows across pages for bulk actions
       setSelectedCache(prev => {
@@ -756,180 +784,186 @@ export function DataTable<T>({
           </Button>
         </div>
       ) : (
-      <>
-      {/* toolbar — few buttons: title · search + filters · paging · page actions · More (⋯).
+        <>
+          {/* toolbar — few buttons: title · search + filters · paging · page actions · More (⋯).
           Phone: row 1 title + actions, row 2 a full-width search. */}
-      <div className="flex flex-wrap items-center gap-2">
-        {title && <PageTitle hint={titleHint}>{title}</PageTitle>}
-        {titleAddon}
-        <div className="order-last flex w-full min-w-0 items-center gap-2 md:order-none md:w-auto md:max-w-xl md:flex-1">
-          {searchable && (
-            <div className="relative min-w-0 flex-1" {...tourTarget('table-search')}>
-              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                ref={searchRef}
-                value={searchDraft}
-                onChange={e => setSearchDraft(e.target.value)}
-                placeholder={searchPlaceholder}
-                className="h-8 pr-14 pl-8 max-md:h-9 max-md:text-base"
-              />
-              <span className="absolute top-1/2 right-2 flex -translate-y-1/2 items-center gap-1">
-                {searchDraft ? (
-                  <button
-                    type="button"
-                    onClick={() => setSearchDraft('')}
-                    className="rounded p-0.5 text-muted-foreground hover:text-foreground"
-                    aria-label="Clear search"
-                  >
-                    <X className="size-3.5" />
-                  </button>
-                ) : (
-                  <Kbd className="max-md:hidden">/</Kbd>
-                )}
-              </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {title && <PageTitle hint={titleHint}>{title}</PageTitle>}
+            {titleAddon}
+            <div className="order-last flex w-full min-w-0 items-center gap-2 md:order-none md:w-auto md:max-w-xl md:flex-1">
+              {searchable && (
+                <div className="relative min-w-0 flex-1" {...tourTarget('table-search')}>
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    ref={searchRef}
+                    value={searchDraft}
+                    onChange={e => setSearchDraft(e.target.value)}
+                    placeholder={searchPlaceholder}
+                    className="h-8 pr-14 pl-8 max-md:h-9 max-md:text-base"
+                  />
+                  <span className="absolute top-1/2 right-2 flex -translate-y-1/2 items-center gap-1">
+                    {searchDraft ? (
+                      <button
+                        type="button"
+                        onClick={() => setSearchDraft('')}
+                        className="rounded p-0.5 text-muted-foreground hover:text-foreground"
+                        aria-label="Clear search"
+                      >
+                        <X className="size-3.5" />
+                      </button>
+                    ) : (
+                      <Kbd className="max-md:hidden">/</Kbd>
+                    )}
+                  </span>
+                </div>
+              )}
+              {filters.length > 0 && (
+                <FilterButton
+                  filters={chipFilters}
+                  table={controller}
+                  onOpen={() => setFilterSheet({ open: true })}
+                />
+              )}
+              {savedViews && !embedded && <ViewsMenu module={id} controller={controller} />}
+              {!phone && <ColumnsButton open={columnBar.open} onToggle={columnBar.toggle} />}
             </div>
-          )}
-          {filters.length > 0 && (
-            <FilterButton
-              filters={chipFilters}
-              table={controller}
-              onOpen={() => setFilterSheet({ open: true })}
-            />
-          )}
-          {savedViews && !embedded && <ViewsMenu module={id} controller={controller} />}
-          {!phone && <ColumnsButton open={columnBar.open} onToggle={columnBar.toggle} />}
-        </div>
-        {/* page extras (SPOCs' quick switch): right side on wide screens, own scrollable row on phones */}
-        {toolbar && (
-          <div className="max-md:order-last max-md:-mx-1 max-md:w-full max-md:overflow-x-auto max-md:px-1 md:ml-auto">
-            {toolbar}
-          </div>
-        )}
-        <div
-          className={cn('flex shrink-0 items-center gap-2', toolbar ? 'max-md:ml-auto' : 'ml-auto')}
-        >
-          {autoFooter && (
-            <PagingControl
-              meta={query.data?.meta}
-              page={state.page}
-              limit={state.limit}
-              onPage={actions.setPage}
-              onLimit={actions.setLimit}
-              mode={paging}
-              onMode={setPaging}
-              shown={rows.length}
-            />
-          )}
-          {full && (
-            <Button size="sm" onClick={() => setFull(false)} title="Back to the page (Esc)">
-              <Minimize2 /> <span className="hidden sm:inline">Exit full screen</span>
-            </Button>
-          )}
-          {!full && !phone && (
-            <Button
-              variant="outline"
-              size="icon-sm"
-              onClick={() => setFocus(true)}
-              aria-label="Focus the table"
-              title="Hide the search, filters and cards — give the table the whole view"
+            {/* page extras (SPOCs' quick switch): right side on wide screens, own scrollable row on phones */}
+            {toolbar && (
+              <div className="max-md:order-last max-md:-mx-1 max-md:w-full max-md:overflow-x-auto max-md:px-1 md:ml-auto">
+                {toolbar}
+              </div>
+            )}
+            <div
+              className={cn(
+                'flex shrink-0 items-center gap-2',
+                toolbar ? 'max-md:ml-auto' : 'ml-auto'
+              )}
             >
-              <PanelTopClose />
-            </Button>
-          )}
-          {pageActions}
-          {/* everything used now and then lives here — keeps the toolbar to one line */}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="outline"
-                size="icon-sm"
-                className="max-md:size-9"
-                aria-label="More table options"
-                title="Columns, export, full screen and more"
-                {...tourTarget('table-more')}
-              >
-                <MoreHorizontal />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-60">
-              {moreItems && (
-                <>
-                  {moreItems}
-                  <DropdownMenuSeparator />
-                </>
+              {autoFooter && (
+                <PagingControl
+                  meta={query.data?.meta}
+                  page={state.page}
+                  limit={state.limit}
+                  onPage={actions.setPage}
+                  onLimit={actions.setLimit}
+                  mode={paging}
+                  onMode={setPaging}
+                  shown={rows.length}
+                />
               )}
-              <DropdownMenuLabel>Table</DropdownMenuLabel>
-              {filterPanel && filters.length > 0 && (
-                // the side panel only fits on wide screens (lg+)
-                <DropdownMenuCheckboxItem
-                  className="max-lg:hidden"
-                  checked={panelOpen}
-                  onCheckedChange={togglePanel}
+              {full && (
+                <Button size="sm" onClick={() => setFull(false)} title="Back to the page (Esc)">
+                  <Minimize2 /> <span className="hidden sm:inline">Exit full screen</span>
+                </Button>
+              )}
+              {!full && !phone && (
+                <Button
+                  variant="outline"
+                  size="icon-sm"
+                  onClick={() => setFocus(true)}
+                  aria-label="Focus the table"
+                  title="Hide the search, filters and cards — give the table the whole view"
                 >
-                  <PanelLeftOpen /> Filter panel
-                </DropdownMenuCheckboxItem>
+                  <PanelTopClose />
+                </Button>
               )}
-              <DropdownMenuCheckboxItem checked={columnBar.open} onCheckedChange={columnBar.toggle}>
-                <Columns3 /> {phone ? 'Fields on the cards' : 'Columns'}
-              </DropdownMenuCheckboxItem>
-              {!full && (
-                <DropdownMenuItem onSelect={() => setFull(true)}>
-                  <Maximize2 /> Full screen
-                </DropdownMenuItem>
-              )}
-              {isSuperAdmin && (
-                <DropdownMenuSub>
-                  <DropdownMenuSubTrigger>
-                    <Download /> Export
-                  </DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent className="w-56">
-                    <DropdownMenuLabel>This page ({rows.length})</DropdownMenuLabel>
-                    <DropdownMenuItem onSelect={() => void runExport('csv', false)}>
-                      <FileText /> CSV
+              {pageActions}
+              {/* everything used now and then lives here — keeps the toolbar to one line */}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="outline"
+                    size="icon-sm"
+                    className="max-md:size-9"
+                    aria-label="More table options"
+                    title="Columns, export, full screen and more"
+                    {...tourTarget('table-more')}
+                  >
+                    <MoreHorizontal />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-60">
+                  {moreItems && (
+                    <>
+                      {moreItems}
+                      <DropdownMenuSeparator />
+                    </>
+                  )}
+                  <DropdownMenuLabel>Table</DropdownMenuLabel>
+                  {filterPanel && filters.length > 0 && (
+                    // the side panel only fits on wide screens (lg+)
+                    <DropdownMenuCheckboxItem
+                      className="max-lg:hidden"
+                      checked={panelOpen}
+                      onCheckedChange={togglePanel}
+                    >
+                      <PanelLeftOpen /> Filter panel
+                    </DropdownMenuCheckboxItem>
+                  )}
+                  <DropdownMenuCheckboxItem
+                    checked={columnBar.open}
+                    onCheckedChange={columnBar.toggle}
+                  >
+                    <Columns3 /> {phone ? 'Fields on the cards' : 'Columns'}
+                  </DropdownMenuCheckboxItem>
+                  {!full && (
+                    <DropdownMenuItem onSelect={() => setFull(true)}>
+                      <Maximize2 /> Full screen
                     </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => void runExport('xlsx', false)}>
-                      <FileSpreadsheet /> Excel
-                    </DropdownMenuItem>
-                    {fetchAll && (
-                      <>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuLabel>
-                          All matching ({(query.data?.meta.total ?? 0).toLocaleString('en-IN')})
-                        </DropdownMenuLabel>
-                        <DropdownMenuItem onSelect={() => void runExport('csv', true)}>
+                  )}
+                  {isSuperAdmin && (
+                    <DropdownMenuSub>
+                      <DropdownMenuSubTrigger>
+                        <Download /> Export
+                      </DropdownMenuSubTrigger>
+                      <DropdownMenuSubContent className="w-56">
+                        <DropdownMenuLabel>This page ({rows.length})</DropdownMenuLabel>
+                        <DropdownMenuItem onSelect={() => void runExport('csv', false)}>
                           <FileText /> CSV
                         </DropdownMenuItem>
-                        <DropdownMenuItem onSelect={() => void runExport('xlsx', true)}>
+                        <DropdownMenuItem onSelect={() => void runExport('xlsx', false)}>
                           <FileSpreadsheet /> Excel
                         </DropdownMenuItem>
-                      </>
-                    )}
-                  </DropdownMenuSubContent>
-                </DropdownMenuSub>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </div>
-
-      <div ref={panelsRef} className="flex flex-col gap-3 empty:hidden">
-        {!full && banner}
-
-        {columnBar.open && (
-          <div ref={barRef}>
-            <ColumnBar
-              table={table}
-              controller={controller}
-              tableId={id}
-              canSaveTemplate={savedViews && !embedded}
-              onClose={() => columnBar.set(false)}
-              access={columnAccess}
-              layout={columnLayout}
-            />
+                        {fetchAll && (
+                          <>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuLabel>
+                              All matching ({(query.data?.meta.total ?? 0).toLocaleString('en-IN')})
+                            </DropdownMenuLabel>
+                            <DropdownMenuItem onSelect={() => void runExport('csv', true)}>
+                              <FileText /> CSV
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => void runExport('xlsx', true)}>
+                              <FileSpreadsheet /> Excel
+                            </DropdownMenuItem>
+                          </>
+                        )}
+                      </DropdownMenuSubContent>
+                    </DropdownMenuSub>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
           </div>
-        )}
-      </div>
-      </>
+
+          <div ref={panelsRef} className="flex flex-col gap-3 empty:hidden">
+            {!full && banner}
+
+            {columnBar.open && (
+              <div ref={barRef}>
+                <ColumnBar
+                  table={table}
+                  controller={controller}
+                  tableId={id}
+                  canSaveTemplate={savedViews && !embedded}
+                  onClose={() => columnBar.set(false)}
+                  access={columnAccess}
+                  layout={columnLayout}
+                />
+              </div>
+            )}
+          </div>
+        </>
       )}
 
       <div className="flex min-w-0 items-start gap-4">
@@ -1114,7 +1148,7 @@ export function DataTable<T>({
                                   sticky && 'sticky z-10',
                                   h.column.id === '__select'
                                     ? 'left-0'
-                                    : sticky && (bulkActions ? afterSel : 'left-0')
+                                    : sticky && (bulkActions || selection ? afterSel : 'left-0')
                                 )}
                               >
                                 {h.column.id === '__actions' ? (
@@ -1285,7 +1319,8 @@ export function DataTable<T>({
                                           ),
                                         cell.column.id === '__select'
                                           ? 'left-0'
-                                          : sticky && (bulkActions ? afterSel : 'left-0')
+                                          : sticky &&
+                                              (bulkActions || selection ? afterSel : 'left-0')
                                       )}
                                     >
                                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
@@ -1324,9 +1359,11 @@ export function DataTable<T>({
                           items={menuItems(rowMenu, ctx.row)}
                           href={rowHref?.(ctx.row)}
                           column={table.getColumn(ctx.colId) ?? undefined}
-                          selected={!!rowSelection[ctx.rowId]}
+                          selected={!!rowSel[ctx.rowId]}
                           onSelect={
-                            bulkActions ? () => table.getRow(ctx.rowId).toggleSelected() : undefined
+                            bulkActions || selection
+                              ? () => table.getRow(ctx.rowId).toggleSelected()
+                              : undefined
                           }
                           {...(isSuperAdmin && { copy })}
                           rowText={() =>
@@ -1404,7 +1441,7 @@ export function DataTable<T>({
                 limit={state.limit}
                 onPage={actions.setPage}
                 onLimit={actions.setLimit}
-                selected={selectedRows.length}
+                selected={selection ? selection.count : selectedRows.length}
                 mode={paging}
                 onMode={setPaging}
                 shown={rows.length}

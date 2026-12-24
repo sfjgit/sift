@@ -86,6 +86,9 @@ import { Input } from '@/components/ui/input';
 import { Segmented } from '@/components/ui/segmented';
 import { Combobox } from '@/components/pickers/Combobox';
 import { Panel } from '@/components/common/Panel';
+import { DataTable, useTableState } from '@/components/data-table';
+import { fetchAllPages } from '@/lib/api/resource';
+import { SPOC_GRID_ORDER, spocGridColumns } from './spocGrid';
 import { EmptyState } from '@/components/common/states';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -757,6 +760,13 @@ export function CommandView() {
     () => ({ by: u.sortBy as SpocSort, dir: u.sortDir as SortDir }),
     [u.sortBy, u.sortDir]
   );
+  // the SPOC grid's own state — page, page size, order, columns, row height — kept per user like
+  // every other table (the shared DataTable, 24 Dec); the slice itself stays in the URL above
+  const grid = useTableState('dashboard-spocs', [], {
+    syncUrl: false,
+    sort: u.sortBy ? { id: u.sortBy, desc: u.sortDir === 'desc' } : null,
+    limit: 50,
+  });
   const chips: Chips = useMemo(
     () => ({
       missing: u.missing as GapKey[],
@@ -934,10 +944,10 @@ export function CommandView() {
           .filter(([, v]) => v !== undefined)
       ),
       search: search || undefined,
-      page,
-      limit,
-      sortBy: sort.by,
-      sortDir: sort.dir,
+      page: grid.state.page,
+      limit: grid.state.limit,
+      sortBy: grid.state.sort?.id,
+      sortDir: grid.state.sort ? (grid.state.sort.desc ? 'desc' : 'asc') : undefined,
     }),
     [
       owner,
@@ -957,9 +967,9 @@ export function CommandView() {
       u.waDf,
       u.waDt,
       filters,
-      page,
-      limit,
-      sort,
+      grid.state.page,
+      grid.state.limit,
+      grid.state.sort,
     ]
   );
   // CASPA's WhatsApp filter: hidden until "💬 WhatsApp filter", open while any of it is set
@@ -973,6 +983,15 @@ export function CommandView() {
     for (const k of ['page', 'limit', 'sortBy', 'sortDir']) delete rest[k];
     return rest;
   }, [spocParams]);
+  // a new slice starts the grid at page 1 (and its scroll list over)
+  const sliceKey = JSON.stringify(facetParams);
+  const lastSlice = useRef(sliceKey);
+  const gridActions = grid.actions;
+  useEffect(() => {
+    if (lastSlice.current === sliceKey) return;
+    lastSlice.current = sliceKey;
+    gridActions.setPage(1);
+  }, [sliceKey, gridActions]);
   const spocList = spocHooks.useList(spocParams, { enabled: view === 'spocs' && canSpocs });
   const [exporting, setExporting] = useState(false);
   const [coverage, setCoverage] = useState(false);
@@ -1234,6 +1253,51 @@ export function CommandView() {
       onSelect: () => openSpocDialog({ clientId: s.client.id }),
     },
   ];
+  // the row's ⋯ menu reads the latest menu (it closes over this render's state)
+  const spocMenuRef = useRef(spocMenu);
+  useEffect(() => {
+    spocMenuRef.current = spocMenu;
+  });
+  const canEditSpocs = can('spocs.update');
+  const gridColumns = useMemo(
+    () =>
+      spocGridColumns({
+        canEdit: canEditSpocs,
+        isSuperAdmin,
+        roleHidden,
+        // an edit can move a gap chip (a blank e-mail just got filled), so the counts are
+        // refreshed — never the list, which InlineCell patches in place (page and ticks survive)
+        onEdited: () => void qc.invalidateQueries({ queryKey: ['coverage'] }),
+        actions: s => (
+          <RowActionsButton
+            items={menuItems(spocMenuRef.current, s)}
+            label={[s.firstName, s.lastName].filter(Boolean).join(' ')}
+          />
+        ),
+      }),
+    [canEditSpocs, isSuperAdmin, roleHidden, qc]
+  );
+  // the dashboard's basket keeps the ticks (survives paging and Back; its bar acts on them)
+  const basketOf = (r: Spoc): BasketRow => ({
+    id: r.id,
+    firstName: r.firstName,
+    lastName: r.lastName,
+    handler: r.handler
+      ? { id: r.handler.id, firstName: r.handler.firstName, lastName: r.handler.lastName }
+      : null,
+  });
+  const gridSelection = {
+    isSelected: (id: string) => picked.has(id),
+    count: picked.size,
+    onChange: (rows: Spoc[], on: boolean) => {
+      const next = new Map(picked);
+      for (const r of rows) {
+        if (on) next.set(r.id, basketOf(r));
+        else next.delete(r.id);
+      }
+      setPickedRows(next);
+    },
+  };
 
   const clientMenu: RowMenu<ClientSummaryRow> = c => [
     { label: 'Open client', icon: Eye, onSelect: () => router.push(`/clients/${c.id}`) },
@@ -1254,6 +1318,140 @@ export function CommandView() {
       onSelect: () => router.push(`/clients/${c.id}?edit=1`),
     },
   ];
+
+  // the buttons over the records (both views)
+  const tableActions = (
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      {view === 'spocs' && can('spocs.export') && (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={exporting || !total}
+          title={
+            total > 50_000
+              ? 'Exports the first 50,000 rows of this slice'
+              : 'Every row of this slice, as CSV (opens in Excel)'
+          }
+          onClick={async () => {
+            setExporting(true);
+            try {
+              const { page: _p, limit: _l, ...rest } = spocParams;
+              void _p;
+              void _l;
+              await spocsApi.exportCsv(rest);
+              toast.success(`Exported ${fmtNumber(Math.min(total, 50_000))} SPOCs`);
+            } catch (e) {
+              toast.error(e instanceof Error ? e.message : 'Export failed');
+            } finally {
+              setExporting(false);
+            }
+          }}
+        >
+          <Download /> {exporting ? 'Exporting…' : 'Export'}
+        </Button>
+      )}
+      {/* CASPA's campaign + report buttons, folded into two menus (24 Dec declutter) */}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button size="sm">
+            <Megaphone /> Campaigns <ChevronDown className="opacity-70" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-64">
+          <DropdownMenuItem onSelect={() => setHubOpen(true)}>
+            <Megaphone /> All campaign panes
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setCreateOpen(true)}>
+            <Plus /> Create campaign
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setHistoryOpen(true)}>
+            <History /> Campaign history
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setMailStatusOpen(true)}>
+            <MailCheck /> Mail status & coverage
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setSenderOpen(true)}>
+            <Send /> Sender report
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setSavedTplOpen(true)}>
+            <FileStack /> Saved templates
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem asChild>
+            <Link href="/campaign-approvals">
+              <CheckCheck /> Campaign approvals
+            </Link>
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="outline" size="sm">
+            <BarChart3 /> Reports <ChevronDown className="opacity-70" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-64">
+          <DropdownMenuItem asChild>
+            <Link href="/spoc-activity">
+              <Activity /> SPOC activity
+            </Link>
+          </DropdownMenuItem>
+          {(isSuperAdmin || user?.caspaUserType === 8) && (
+            <DropdownMenuItem asChild>
+              <Link href="/sales-review">
+                <TrendingUp /> Sales report
+              </Link>
+            </DropdownMenuItem>
+          )}
+          {(isSuperAdmin || can('clients.assign')) && (
+            <DropdownMenuItem onSelect={() => setAssignedRep(true)}>
+              <Compass /> Assigned report
+            </DropdownMenuItem>
+          )}
+          {can('client_financials.read') && (
+            <DropdownMenuItem onSelect={() => setCsrList(true)}>
+              <IndianRupee /> CSR spent list
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {view === 'clients' && can('spocs.export') && (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={exporting || !total}
+          title="CASPA Export Summary: every client of this slice, in this order, as CSV"
+          onClick={async () => {
+            setExporting(true);
+            try {
+              const { page: _p, limit: _l, ...rest } = clientSumParams;
+              void _p;
+              void _l;
+              await spocsApi.exportClientSummary(rest);
+              toast.success(`Exported ${fmtNumber(total)} clients`);
+            } catch (e) {
+              toast.error(e instanceof Error ? e.message : 'Export failed');
+            } finally {
+              setExporting(false);
+            }
+          }}
+        >
+          <Download /> {exporting ? 'Exporting…' : 'Export summary'}
+        </Button>
+      )}
+      {view === 'clients' && (
+        <Button
+          variant="outline"
+          size="icon-sm"
+          onClick={() => setTableFull(f => !f)}
+          aria-label={tableFull ? 'Exit full screen' : 'Full screen'}
+          title={tableFull ? 'Exit full screen (Esc)' : 'Full screen'}
+        >
+          {tableFull ? <Minimize2 /> : <Maximize2 />}
+        </Button>
+      )}
+    </div>
+  );
 
   return (
     // the whole slice scrolls (the stats above can be tall); the table takes its natural
@@ -2009,212 +2207,94 @@ export function CommandView() {
             refresh();
           }}
           homeHref={hereHref}
-          homeLabel={`SPOCs · page ${page}`}
+          homeLabel={`SPOCs · page ${grid.state.page}`}
         />
       )}
 
-      <Panel
-        title={view === 'spocs' ? 'SPOCs' : 'Clients'}
-        description={
-          list.isLoading
-            ? 'Loading…'
-            : view === 'spocs'
-              ? `${fmtNumber(total)} SPOCs in this slice · right-click a row for its actions`
-              : `${fmtNumber(total)} clients · ${fmtNumber(clientList.data?.totals.spocs ?? 0)} SPOCs in this slice, grouped by client · click a header to sort`
-        }
-        actions={
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            {view === 'spocs' && <ColumnChooser value={colKeys} onChange={setCols} />}
-            {view === 'spocs' && can('spocs.export') && (
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={exporting || !total}
-                title={
-                  total > 50_000
-                    ? 'Exports the first 50,000 rows of this slice'
-                    : 'Every row of this slice, as CSV (opens in Excel)'
-                }
-                onClick={async () => {
-                  setExporting(true);
-                  try {
-                    const { page: _p, limit: _l, ...rest } = spocParams;
-                    void _p;
-                    void _l;
-                    await spocsApi.exportCsv(rest);
-                    toast.success(`Exported ${fmtNumber(Math.min(total, 50_000))} SPOCs`);
-                  } catch (e) {
-                    toast.error(e instanceof Error ? e.message : 'Export failed');
-                  } finally {
-                    setExporting(false);
-                  }
-                }}
-              >
-                <Download /> {exporting ? 'Exporting…' : 'Export'}
-              </Button>
-            )}
-            {/* CASPA's campaign + report buttons, folded into two menus (24 Dec declutter) */}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button size="sm">
-                  <Megaphone /> Campaigns <ChevronDown className="opacity-70" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-64">
-                <DropdownMenuItem onSelect={() => setHubOpen(true)}>
-                  <Megaphone /> All campaign panes
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => setCreateOpen(true)}>
-                  <Plus /> Create campaign
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => setHistoryOpen(true)}>
-                  <History /> Campaign history
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => setMailStatusOpen(true)}>
-                  <MailCheck /> Mail status & coverage
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => setSenderOpen(true)}>
-                  <Send /> Sender report
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => setSavedTplOpen(true)}>
-                  <FileStack /> Saved templates
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem asChild>
-                  <Link href="/campaign-approvals">
-                    <CheckCheck /> Campaign approvals
-                  </Link>
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm">
-                  <BarChart3 /> Reports <ChevronDown className="opacity-70" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-64">
-                <DropdownMenuItem asChild>
-                  <Link href="/spoc-activity">
-                    <Activity /> SPOC activity
-                  </Link>
-                </DropdownMenuItem>
-                {(isSuperAdmin || user?.caspaUserType === 8) && (
-                  <DropdownMenuItem asChild>
-                    <Link href="/sales-review">
-                      <TrendingUp /> Sales report
-                    </Link>
-                  </DropdownMenuItem>
-                )}
-                {(isSuperAdmin || can('clients.assign')) && (
-                  <DropdownMenuItem onSelect={() => setAssignedRep(true)}>
-                    <Compass /> Assigned report
-                  </DropdownMenuItem>
-                )}
-                {can('client_financials.read') && (
-                  <DropdownMenuItem onSelect={() => setCsrList(true)}>
-                    <IndianRupee /> CSR spent list
-                  </DropdownMenuItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-            {view === 'clients' && can('spocs.export') && (
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={exporting || !total}
-                title="CASPA Export Summary: every client of this slice, in this order, as CSV"
-                onClick={async () => {
-                  setExporting(true);
-                  try {
-                    const { page: _p, limit: _l, ...rest } = clientSumParams;
-                    void _p;
-                    void _l;
-                    await spocsApi.exportClientSummary(rest);
-                    toast.success(`Exported ${fmtNumber(total)} clients`);
-                  } catch (e) {
-                    toast.error(e instanceof Error ? e.message : 'Export failed');
-                  } finally {
-                    setExporting(false);
-                  }
-                }}
-              >
-                <Download /> {exporting ? 'Exporting…' : 'Export summary'}
-              </Button>
-            )}
-            <Button
-              variant="outline"
-              size="icon-sm"
-              onClick={() => setTableFull(f => !f)}
-              aria-label={tableFull ? 'Exit full screen' : 'Full screen'}
-              title={tableFull ? 'Exit full screen (Esc)' : 'Full screen'}
-            >
-              {tableFull ? <Minimize2 /> : <Maximize2 />}
-            </Button>
-          </div>
-        }
-        className={cn(
-          'flex min-w-0 flex-col',
-          tableFull && 'fixed inset-0 z-50 m-0 min-h-0 flex-1 rounded-none bg-background p-3'
-        )}
-        // the sheet scrolls in its own box both ways (header sticks, columns slide under it);
-        // the page around it stays put
-        bodyClassName={
-          tableFull
-            ? 'min-h-0 flex-1 overflow-auto p-0'
-            : 'max-h-[calc(100svh-9rem)] overflow-auto p-0'
-        }
-      >
-        {list.isLoading ? (
-          <div className="space-y-2 p-3">
-            {Array.from({ length: 8 }).map((_, i) => (
-              <Skeleton key={i} className="h-9 w-full" />
-            ))}
-          </div>
-        ) : !shown ? (
-          <EmptyState
-            compact
-            title="Nothing in this slice"
-            description={
+      {view === 'spocs' ? (
+        <DataTable<Spoc>
+          id="dashboard-spocs"
+          table={grid}
+          query={spocList}
+          columns={gridColumns}
+          defaultColumnOrder={SPOC_GRID_ORDER}
+          columnAccess={{ table: WS_ACCESS_TABLE, columns: gridColumns }}
+          rowMenu={spocMenu}
+          rowLabel={s => [s.firstName, s.lastName].filter(Boolean).join(' ')}
+          rowHref={s => `/spocs/${s.id}`}
+          searchable={false}
+          title="SPOCs"
+          titleHint="Every SPOC in this slice — right-click a row for its actions, click a heading to sort, Columns to choose and arrange"
+          actions={tableActions}
+          selection={gridSelection}
+          resetKey={sliceKey}
+          fetchAll={p => fetchAllPages(spocsApi.list, { ...(facetParams as ListParams), ...p })}
+          exportName="dashboard-spocs"
+          savedViews
+          empty={{
+            title: 'Nothing in this slice',
+            description:
               mark !== 'none'
                 ? 'No rows match this mark here. Clear the filter, or widen the owner to Everyone.'
                 : chipsActive(chips)
                   ? 'No rows match these chips. Clear them, or widen the owner to Everyone.'
-                  : 'Nothing for this owner, business unit or service line.'
-            }
-          />
-        ) : view === 'spocs' ? (
-          <SpocTable
-            rows={spocList.data?.data ?? []}
-            cols={cols}
-            picked={picked}
-            onToggleRow={toggleRow}
-            onTogglePage={togglePage}
-            menu={spocMenu}
-            canEdit={can('spocs.update')}
-            isSuperAdmin={isSuperAdmin}
-            // an edit can move a gap chip (a blank e-mail just got filled), so the
-            // counts are refreshed — but never the list, which InlineCell patches
-            // in place so the page and the ticks survive
-            onEdited={() => void qc.invalidateQueries({ queryKey: ['coverage'] })}
-            sort={sort}
-            onSort={onSort}
-            onReorder={reorderCols}
-          />
-        ) : (
-          <ClientSummaryTable
-            rows={clientList.data?.rows ?? []}
-            totals={clientList.data?.totals}
-            menu={clientMenu}
-            sort={csort}
-            onSort={onClientSort}
-            showCapital={(clientList.data?.rows ?? []).some(
-              r => r.authorisedCapitalRs != null || r.authorisedCategory != null
-            )}
-            available={clientList.data?.available}
-          />
-        )}
-      </Panel>
+                  : 'Nothing for this owner, business unit or service line.',
+          }}
+        />
+      ) : (
+        <Panel
+          title="Clients"
+          description={
+            list.isLoading
+              ? 'Loading…'
+              : `${fmtNumber(total)} clients · ${fmtNumber(clientList.data?.totals.spocs ?? 0)} SPOCs in this slice, grouped by client · click a header to sort`
+          }
+          actions={tableActions}
+          className={cn(
+            'flex min-w-0 flex-col',
+            tableFull && 'fixed inset-0 z-50 m-0 min-h-0 flex-1 rounded-none bg-background p-3'
+          )}
+          // the sheet scrolls in its own box both ways (header sticks, columns slide under it);
+          // the page around it stays put
+          bodyClassName={
+            tableFull
+              ? 'min-h-0 flex-1 overflow-auto p-0'
+              : 'max-h-[calc(100svh-9rem)] overflow-auto p-0'
+          }
+        >
+          {list.isLoading ? (
+            <div className="space-y-2 p-3">
+              {Array.from({ length: 8 }).map((_, i) => (
+                <Skeleton key={i} className="h-9 w-full" />
+              ))}
+            </div>
+          ) : !shown ? (
+            <EmptyState
+              compact
+              title="Nothing in this slice"
+              description={
+                mark !== 'none'
+                  ? 'No rows match this mark here. Clear the filter, or widen the owner to Everyone.'
+                  : chipsActive(chips)
+                    ? 'No rows match these chips. Clear them, or widen the owner to Everyone.'
+                    : 'Nothing for this owner, business unit or service line.'
+              }
+            />
+          ) : (
+            <ClientSummaryTable
+              rows={clientList.data?.rows ?? []}
+              totals={clientList.data?.totals}
+              menu={clientMenu}
+              sort={csort}
+              onSort={onClientSort}
+              showCapital={(clientList.data?.rows ?? []).some(
+                r => r.authorisedCapitalRs != null || r.authorisedCategory != null
+              )}
+              available={clientList.data?.available}
+            />
+          )}
+        </Panel>
+      )}
 
       {coverage && (
         <ProgrammeClientsDialog
@@ -2320,7 +2400,7 @@ export function CommandView() {
           onClose={() => setWaFor(null)}
         />
       )}
-      {shown > 0 && (
+      {view === 'clients' && shown > 0 && (
         <Pager
           page={page}
           pages={pages}
