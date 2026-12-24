@@ -21,6 +21,8 @@ export interface NetCall {
   at: string;
   requestId?: string;
   message?: string;
+  /** the query parameters, shortened (which filters / sort / page the call had) */
+  params?: string;
 }
 export interface ConsoleLine {
   level: 'error' | 'warn';
@@ -45,6 +47,14 @@ const push = <T>(arr: T[], v: T) => {
 };
 
 const net: NetCall[] = [];
+/** like push, but when full a successful call goes first — failed ones are what a ticket needs */
+const pushNet = (v: NetCall) => {
+  net.push(v);
+  while (net.length > KEEP) {
+    const ok = net.findIndex(n => n.status > 0 && n.status < 400);
+    net.splice(ok >= 0 ? ok : 0, 1);
+  }
+};
 const logs: ConsoleLine[] = [];
 const crumbs: Crumb[] = [];
 let segments: RrEvent[][] = [[]];
@@ -180,14 +190,14 @@ export const installRecorder = (http: AxiosInstance) => {
     return cfg;
   });
   const record = (
-    cfg: { method?: string; url?: string; _t?: number } | undefined,
+    cfg: { method?: string; url?: string; _t?: number; params?: unknown } | undefined,
     status: number,
     headers: unknown,
     message?: string
   ) => {
     if (!cfg?.url || cfg.url.startsWith('/tickets')) return;
     const h = headers as Record<string, string> | undefined;
-    push(net, {
+    pushNet({
       method: (cfg.method ?? 'get').toUpperCase(),
       url: cfg.url.split('?')[0]!.slice(0, 300) + (cfg.url.includes('?') ? '?…' : ''),
       status,
@@ -195,6 +205,15 @@ export const installRecorder = (http: AxiosInstance) => {
       at: now(),
       requestId: h?.['x-request-id'],
       message: message?.slice(0, 300),
+      ...(cfg.params && typeof cfg.params === 'object'
+        ? {
+            params: Object.entries(cfg.params as Record<string, unknown>)
+              .filter(([, v]) => v !== undefined && v !== null && v !== '')
+              .map(([k, v]) => `${k}=${String(v).slice(0, 80)}`)
+              .join('&')
+              .slice(0, 600),
+          }
+        : {}),
     });
   };
   http.interceptors.response.use(
@@ -204,7 +223,7 @@ export const installRecorder = (http: AxiosInstance) => {
     },
     err => {
       const e = err as {
-        config?: { method?: string; url?: string; _t?: number };
+        config?: { method?: string; url?: string; _t?: number; params?: unknown };
         response?: { status: number; headers: unknown; data?: { message?: string } };
         message?: string;
       };

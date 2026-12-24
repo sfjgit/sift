@@ -114,7 +114,18 @@ http.interceptors.response.use(
       if (await refreshSession()) return http(original);
       sessionExpiredListeners.forEach(fn => fn());
     }
-    return Promise.reject(toApiError(error));
+    // keep the request on the error: the bug reporter (features/support/recorder) runs after
+    // this and needs the URL / status / request id — without them failed calls went missing
+    return Promise.reject(
+      Object.assign(toApiError(error), {
+        config: error.config,
+        response: error.response && {
+          status: error.response.status,
+          headers: error.response.headers,
+          data: error.response.data,
+        },
+      })
+    );
   }
 );
 
