@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useRef } from 'react';
 import { useAuth } from '@/features/auth/AuthProvider';
+import { useInPopup } from '@/components/common/RouteModal';
 import { seenKey, useTourStore } from './tourStore';
 import { registerTourHandlers, unregisterTourHandlers } from './tourHandlers';
 import { TOUR_CONFIG } from './tour.constants';
@@ -29,7 +30,11 @@ export function useTour<R extends string>(
   tour: TourDefinition<R>,
   options: UseTourOptions<R> = {}
 ) {
-  const { handlers, ready = true, autoStart = true } = options;
+  // a page opened as a pop-up over the Dashboard doesn't start its tour: it would cover the
+  // pop-up, and the Esc that dismisses it closed the pop-up too (26 Dec). It runs on the full page.
+  const inPopup = useInPopup();
+  const { handlers, ready = true, autoStart: wanted = true } = options;
+  const autoStart = wanted && !inPopup;
   const tourId = tour.id;
   const { user } = useAuth();
   const userId = user?.id ? String(user.id) : null;
