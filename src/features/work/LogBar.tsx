@@ -35,7 +35,7 @@ export const LOG_ACTIONS: {
     active: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-400',
     label: 'Call',
     icon: Phone,
-    help: 'Log a call with a SPOC: its outcome (No answer, Interested, Meeting fixed…), sales status, remarks and a follow-up (it becomes a call task). Counts under Calls on SPOC Activity and Call priority.',
+    help: 'Log a call with a SPOC (CASPA call status form): outcome (No answer, Interested, Meeting fixed…), sales status, remarks, follow-up → a call task. On a SPOC page it opens the Calls section. Counts on SPOC Activity and Call priority.',
   },
   {
     key: 'email',
@@ -56,7 +56,7 @@ export const LOG_ACTIONS: {
     active: 'bg-amber-500/15 text-amber-700 dark:text-amber-400',
     label: 'Meeting',
     icon: CalendarClock,
-    help: 'Book a meeting: when, online or in person, where, who joins. It appears under Meetings & revenue and on the Meetings page, and counts under Meetings on SPOC Activity.',
+    help: 'Opens the Meetings section with the booking form: when, online or in person, where, who joins. Counts under Meetings on SPOC Activity and on the Meetings page.',
   },
   {
     key: 'task',
@@ -126,7 +126,7 @@ export function LogBar({
           </Tooltip>
         ))}
       </div>
-      <HelpTip text="Log what you did with this client or person. Pick one — the form opens under Activity & tasks, and everything saved shows in its History and on SPOC Activity." />
+      <HelpTip text="Log what you did with this client or person. Each button takes you to the one place that thing is entered: Meeting → Meetings, Call → Calls (on a client page: pick the SPOC in Activity & tasks), Comment / Email / Task → Activity & tasks. Everything saved shows in History and on SPOC Activity." />
     </div>
   );
 }

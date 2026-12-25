@@ -55,7 +55,7 @@ import {
   PhoneCall,
   Route,
 } from 'lucide-react';
-import { CallHistory } from '@/features/calls/CallLog';
+import { CallHistory, LogCallForm } from '@/features/calls/CallLog';
 import { LogBar } from '@/features/work/LogBar';
 import { SpocJourneyView } from '@/features/journey/Journey';
 import { CALL_STATUS_LABEL } from '@/types/callPriority';
@@ -373,10 +373,20 @@ function SpocPage() {
 
   const openTasks = (useWorkTasks(clientId, id).data ?? []).filter(t => t.status !== 'DONE').length;
   const [compose, setCompose] = useState<ComposeMode>('comment');
-  /** header buttons: open the composer on that tab */
+  const [bookSignal, setBookSignal] = useState(0);
+  /** the pinned Log / add bar: each button goes to the one place that thing is entered —
+   *  Call → the Calls section (CASPA's call status form), Meeting → Meetings (booking opens there),
+   *  Comment / Email / Task → the Activity & tasks box (CASPA's activity pop-up: comments, tasks, emails) */
   const startCompose = (m: ComposeMode) => {
+    const go = (b: string) =>
+      document.getElementById(`b-${b}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (m === 'call') return go('calls');
+    if (m === 'meeting') {
+      setBookSignal(n => n + 1);
+      return go('meetings');
+    }
     setCompose(m);
-    document.getElementById('b-activity')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    go('activity');
   };
 
   const decide = useAction((decision: SpocApprovalStatus) => spocsApi.decide([id], decision), {
@@ -791,12 +801,17 @@ function SpocPage() {
 
           <Block
             id="calls"
-            title="Call history"
+            title="Calls"
             icon={PhoneCall}
             {...(spoc.callStatus && { count: CALL_STATUS_LABEL[spoc.callStatus] })}
           >
-            {/* logging a call is the pinned bar's Call (one place); this is the record of them */}
-            <CallHistory spocId={spoc.id} />
+            {/* the one place to log a call (CASPA call_priority_save) + its history */}
+            <div className="space-y-3">
+              {can('spocs.update') && (
+                <LogCallForm spocId={spoc.id} salesStatusId={spoc.salesStatus?.id ?? null} />
+              )}
+              <CallHistory spocId={spoc.id} />
+            </div>
           </Block>
 
           <Block id="meetings" title="Meetings & revenue" icon={IndianRupee}>
@@ -805,7 +820,7 @@ function SpocPage() {
               spocName={fullName(spoc)}
               clientId={spoc.client.id}
               clientName={spoc.client.name}
-              onBook={can('client_notes.create') ? () => startCompose('meeting') : undefined}
+              bookSignal={bookSignal}
             />
           </Block>
 
@@ -1116,13 +1131,11 @@ function SpocPage() {
                 canEdit={canEdit}
                 onSave={saveText('erp')}
               />
-              {/* follows the last logged call (Activity & tasks → Call) — not set by hand, so it can
-                  never disagree with the call status */}
               <InlineBool
                 work
                 label="Call connected"
                 value={spoc.callConnected}
-                canEdit={false}
+                canEdit={canEdit}
                 yes="Connected"
                 no="Not connected"
                 onSave={v => save({ callConnected: v })}

@@ -54,6 +54,7 @@ import { CsrTab } from '@/features/clients/detail/CsrTab';
 import { DocumentsPanel } from '@/features/clients/detail/DocumentsPanel';
 import { LocationsTab } from '@/features/clients/detail/LocationsTab';
 import { MeetingsList } from '@/features/clients/detail/MeetingsList';
+import { SectionComments } from '@/features/clients/detail/SectionComments';
 import { ClientCampaigns } from '@/features/clients/detail/ClientCampaigns';
 import { ClientHistory } from '@/features/journey/Journey';
 import { OutreachList } from '@/features/clients/detail/OutreachList';
@@ -298,6 +299,8 @@ function ClientPage() {
   const openTasks = workTasks.filter(t => t.status !== 'DONE').length;
   const meetingCount = workTasks.filter(t => t.kind === 'MEETING').length;
   const [compose, setCompose] = useState<ComposeMode>('comment');
+  /** the Log / add bar's Meeting → the Meetings section opens its booking form */
+  const [bookSignal, setBookSignal] = useState(0);
   // the client's SPOCs, so a comment / call / task can be tagged to one of them
   const canSeeSpocs = can('spocs.read');
   const { data: spocPage } = useQuery({
@@ -326,7 +329,7 @@ function ClientPage() {
               label: 'Activity & tasks',
               icon: Activity,
               count: openTasks ? `${openTasks} open` : undefined,
-              hint: 'Comments, calls, emails, meetings and tasks',
+              hint: 'Comments, calls, emails, WhatsApp, meetings and tasks',
             },
             {
               id: 'branches',
@@ -494,11 +497,13 @@ function ClientPage() {
     info: (
       <>
         <ClientInfo client={client} />
+        <SectionComments client={client} section="info" />
       </>
     ),
     branches: (
       <>
         <LocationsTab client={client} />
+        <SectionComments client={client} section="branches" />
       </>
     ),
     skilling: (
@@ -509,48 +514,44 @@ function ClientPage() {
           <h3 className="text-sm font-semibold">Programmes on record (CASPA)</h3>
           <ClientProgrammesPanel clientId={client.id} />
         </section>
+        <SectionComments client={client} section="skilling" />
       </>
     ),
     csr: (
       <>
         <CsrTab client={client} withDocuments={false} withPrograms={false} />
+        <SectionComments client={client} section="csr" />
       </>
     ),
     reports: (
       <>
         <DocumentsPanel client={client} />
+        <SectionComments client={client} section="reports" />
       </>
     ),
     spocs: (
       <>
         <ClientSpocs client={client} />
+        <SectionComments client={client} section="spocs" />
       </>
     ),
     meetings: (
       <>
-        {/* "New meeting" opens the Activity & tasks composer — one place to book */}
-        <MeetingsList
-          clientId={client.id}
-          clientName={client.name}
-          onBook={
-            can('client_notes.create')
-              ? () => {
-                  setCompose('meeting');
-                  jumpTo('activity');
-                }
-              : undefined
-          }
-        />
+        {/* booking is on the list itself now — no jump to another tab to start one */}
+        <MeetingsList clientId={client.id} clientName={client.name} bookSignal={bookSignal} />
+        <SectionComments client={client} section="meetings" />
       </>
     ),
     sales_assets: (
       <>
         <SalesAssets />
+        <SectionComments client={client} section="sales_assets" />
       </>
     ),
     marketing_assets: (
       <>
         <MarketingAssets clientId={client.id} spocs={spocOptions} />
+        <SectionComments client={client} section="marketing_assets" />
       </>
     ),
     campaigns: <ClientCampaigns clientId={client.id} />,
@@ -558,6 +559,7 @@ function ClientPage() {
     outreach: (
       <>
         <OutreachList clientId={client.id} />
+        <SectionComments client={client} section="outreach" />
       </>
     ),
     pipeline: <PipelinePanel clientId={client.id} clientName={client.name} />,
@@ -596,6 +598,13 @@ function ClientPage() {
           <LogBar
             mode={compose}
             onPick={m => {
+              // Meeting → the Meetings section (the one place to book); the rest → Activity & tasks
+              if (m === 'meeting') {
+                setBookSignal(n => n + 1);
+                // used once: a later re-open of the section must not open booking again
+                setTimeout(() => setBookSignal(0), 1500);
+                return jumpTo('meetings');
+              }
               setCompose(m);
               jumpTo('activity');
             }}

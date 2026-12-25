@@ -24,15 +24,22 @@ import { fmtDateTime, fmtInr, fullName } from '@/lib/format';
 export function MeetingsList({
   clientId,
   clientName,
-  onBook,
+  bookSignal,
 }: {
   clientId: string;
   clientName: string;
-  /** the page books meetings in its Activity & tasks composer (one place to book): buttons open that */
-  onBook?: () => void;
+  /** bumped by the page's Log / add bar → "Meeting": opens the booking form here */
+  bookSignal?: number;
 }) {
   const { can, isSuperAdmin } = usePermissions();
-  const [booking, setBooking] = useState(false);
+  // opened from the bar while this section was closed → it mounts with the signal already set
+  const [booking, setBooking] = useState(() => (bookSignal ?? 0) > 0);
+  // the page's Log / add bar → "Meeting" opens booking right here (the one place to book)
+  const [seenSignal, setSeenSignal] = useState(bookSignal ?? 0);
+  if ((bookSignal ?? 0) !== seenSignal) {
+    setSeenSignal(bookSignal ?? 0);
+    if (bookSignal) setBooking(true);
+  }
   const [open, setOpen] = useState<string | null>(null);
 
   const q = useMeetingList(
@@ -83,7 +90,7 @@ export function MeetingsList({
             </Button>
           )}
           {canBook && !booking && (
-            <Button size="sm" onClick={() => (onBook ? onBook() : setBooking(true))}>
+            <Button size="sm" onClick={() => setBooking(true)}>
               <Plus /> New meeting
             </Button>
           )}
@@ -114,11 +121,7 @@ export function MeetingsList({
               what="No meetings with this client yet"
               action={
                 canBook && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => (onBook ? onBook() : setBooking(true))}
-                  >
+                  <Button size="sm" variant="outline" onClick={() => setBooking(true)}>
                     <Plus /> Book the first one
                   </Button>
                 )
