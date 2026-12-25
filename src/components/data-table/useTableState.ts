@@ -12,6 +12,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import type { ListParams } from '@/types/api';
 import { useAuth } from '@/features/auth/AuthProvider';
 import {
@@ -66,13 +67,20 @@ const readUrl = (filterKeys: string[], search?: string) => {
 export function useTableState(id: string, filterKeys: string[], defaults: Defaults = {}) {
   const filterKeysRef = useRef(filterKeys);
   const defaultsRef = useRef(defaults);
+  // During a client-side navigation this page renders BEFORE the address bar changes, so
+  // window.location can still be the page we came from. Reading it then took that page's filters:
+  // Dashboard "No email + No mobile" → Total clients opened /clients?missing=email,phone, which the
+  // clients API rejects (ticket #12, 25 Dec). Only read the address bar once it is this page's.
+  const pathname = usePathname();
+  const ownUrl = (path: string) =>
+    typeof window !== 'undefined' && window.location.pathname === path;
   const { user } = useAuth();
   const key = prefsKey(user?.id, id);
 
   const [state, setState] = useState<TableState>(() => {
     const prefs: Partial<TablePrefs> =
       typeof window === 'undefined' ? {} : (useTablePrefs.getState().prefs[key] ?? legacyPrefs(id));
-    const url = defaults.syncUrl === false ? null : readUrl(filterKeys);
+    const url = defaults.syncUrl === false || !ownUrl(pathname) ? null : readUrl(filterKeys);
     const cols = columnsCurrent(prefs, defaults.layoutVersion);
     return {
       page: url?.page ?? 1,
@@ -89,7 +97,7 @@ export function useTableState(id: string, filterKeys: string[], defaults: Defaul
 
   /** true when the page opened with filters in the URL — skip auto default view */
   const [fromUrl, setFromUrl] = useState(
-    () => defaults.syncUrl !== false && readUrl(filterKeys) !== null
+    () => defaults.syncUrl !== false && ownUrl(pathname) && readUrl(filterKeys) !== null
   );
 
   /**
@@ -106,7 +114,7 @@ export function useTableState(id: string, filterKeys: string[], defaults: Defaul
   const [urlReady, setUrlReady] = useState(defaults.syncUrl === false);
   useEffect(() => {
     if (urlReady) return;
-    const url = readUrl(filterKeysRef.current);
+    const url = ownUrl(pathname) ? readUrl(filterKeysRef.current) : null;
     /* eslint-disable react-hooks/set-state-in-effect */
     if (url) {
       if (Object.keys(url.filters).length) setFromUrl(true);
@@ -121,7 +129,7 @@ export function useTableState(id: string, filterKeys: string[], defaults: Defaul
     }
     setUrlReady(true);
     /* eslint-enable react-hooks/set-state-in-effect */
-  }, [urlReady]);
+  }, [urlReady, pathname]);
 
   // persist personal prefs: this browser now, the server a moment later
   const touched = useRef(false); // the user changed something this visit
