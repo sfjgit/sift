@@ -1,7 +1,7 @@
 // File: LogBar.tsx
 // Path: src/features/work/LogBar.tsx
 //
-// The one "Log / add" bar of a client or SPOC page: Call · Email · WhatsApp · Comment · Meeting · Task.
+// The one "Log / add" bar of a client or SPOC page: Call · Email · Comment · Meeting · Task.
 // It pins to the top of the page while you scroll and it is the only switcher — the composer under
 // "Activity & tasks" has no tabs of its own, so there is one place to log each thing.
 // Every button says (on hover / the ? icon) what it saves and where it counts.
@@ -13,7 +13,6 @@ import {
   CircleHelp,
   ListTodo,
   Mail,
-  MessageCircle,
   MessageSquareText,
   Phone,
   type LucideIcon,
@@ -33,19 +32,13 @@ export const LOG_ACTIONS: {
     key: 'call',
     label: 'Call',
     icon: Phone,
-    help: 'Log a call. On a SPOC (or About = a SPOC): its outcome (No answer, Interested, Meeting fixed…), sales status, remarks and a follow-up call task — counts on SPOC Activity and Call priority. On a client with About = the whole client: a call note on the client.',
+    help: 'Log a call with a SPOC: its outcome (No answer, Interested, Meeting fixed…), sales status, remarks and a follow-up (it becomes a call task). Counts under Calls on SPOC Activity and Call priority.',
   },
   {
     key: 'email',
     label: 'Email',
     icon: Mail,
     help: 'Log an email you sent this person yourself. Counts under Emails on SPOC Activity. (Campaign mails are tracked under Campaigns.)',
-  },
-  {
-    key: 'whatsapp',
-    label: 'WhatsApp',
-    icon: MessageCircle,
-    help: 'Log a WhatsApp message you sent. Shows in History below. To send from sift, use My WhatsApp.',
   },
   {
     key: 'comment',

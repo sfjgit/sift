@@ -1116,11 +1116,13 @@ function SpocPage() {
                 canEdit={canEdit}
                 onSave={saveText('erp')}
               />
+              {/* follows the last logged call (Activity & tasks → Call) — not set by hand, so it can
+                  never disagree with the call status */}
               <InlineBool
                 work
                 label="Call connected"
                 value={spoc.callConnected}
-                canEdit={canEdit}
+                canEdit={false}
                 yes="Connected"
                 no="Not connected"
                 onSave={v => save({ callConnected: v })}

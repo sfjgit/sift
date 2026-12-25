@@ -21,7 +21,16 @@ import { useMeetingList } from '@/features/meetings/queries';
 import { usePermissions } from '@/features/auth/usePermissions';
 import { fmtDateTime, fmtInr, fullName } from '@/lib/format';
 
-export function MeetingsList({ clientId, clientName }: { clientId: string; clientName: string }) {
+export function MeetingsList({
+  clientId,
+  clientName,
+  onBook,
+}: {
+  clientId: string;
+  clientName: string;
+  /** the page books meetings in its Activity & tasks composer (one place to book): buttons open that */
+  onBook?: () => void;
+}) {
   const { can, isSuperAdmin } = usePermissions();
   const [booking, setBooking] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
@@ -74,7 +83,7 @@ export function MeetingsList({ clientId, clientName }: { clientId: string; clien
             </Button>
           )}
           {canBook && !booking && (
-            <Button size="sm" onClick={() => setBooking(true)}>
+            <Button size="sm" onClick={() => (onBook ? onBook() : setBooking(true))}>
               <Plus /> New meeting
             </Button>
           )}
@@ -105,7 +114,11 @@ export function MeetingsList({ clientId, clientName }: { clientId: string; clien
               what="No meetings with this client yet"
               action={
                 canBook && (
-                  <Button size="sm" variant="outline" onClick={() => setBooking(true)}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => (onBook ? onBook() : setBooking(true))}
+                  >
                     <Plus /> Book the first one
                   </Button>
                 )
