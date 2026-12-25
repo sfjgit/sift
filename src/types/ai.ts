@@ -162,6 +162,18 @@ export interface AiActionProposal {
   draft?: Record<string, unknown>;
   /** schedule_meeting: mandatory fields still empty, in plain words */
   missing?: string[];
+  /** input boxes on the card — each edits calls[call].body[key] before confirming */
+  fields?: AiActionField[];
+}
+
+export interface AiActionField {
+  key: string;
+  call?: number;
+  label: string;
+  type: 'text' | 'textarea' | 'email' | 'tel' | 'datetime' | 'select' | 'checkbox';
+  required?: boolean;
+  hint?: string;
+  options?: { value: string; label: string; also?: Record<string, unknown> }[];
 }
 
 export interface AiTurn {

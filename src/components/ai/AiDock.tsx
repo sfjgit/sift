@@ -13,6 +13,8 @@
 
 'use client';
 
+import { Input } from '@/components/ui/input';
+import { ProposalFields, cleanCalls, missingFields } from './ProposalFields';
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { Check, Loader2, Maximize2, Sparkles, Undo2, X } from 'lucide-react';
@@ -65,6 +67,8 @@ interface Card {
   running?: boolean;
   /** a meeting form is open in the card and a follow-up ("tomorrow 3 pm") is being read */
   refining?: boolean;
+  /** what they are typing as the answer to a question */
+  answer?: string;
 }
 
 /** the booking form lives in the card; a typed "yes" never books it */
@@ -161,7 +165,7 @@ export function AiDock() {
     async (p: AiActionProposal) => {
       setCard(c => (c ? { ...c, running: true } : c));
       try {
-        const r = await runAiAction(p);
+        const r = await runAiAction({ ...p, calls: cleanCalls(p.calls ?? []) });
         setCard(null);
         qc.invalidateQueries();
         const partly = r.error
@@ -214,6 +218,12 @@ export function AiDock() {
               type: 'clarify',
               message: `Press “${pendingAction.confirmLabel ?? 'Delete'}” to confirm.`,
             });
+            return;
+          }
+          // the boxes on the card come first: a "yes" can't skip a required one
+          const gaps = missingFields(pendingAction.calls ?? [], pendingAction.fields);
+          if (gaps.length) {
+            say({ type: 'clarify', message: `Fill in ${gaps.join(', ')} on the card first.` });
             return;
           }
           return void confirmAction(pendingAction);
@@ -375,7 +385,7 @@ export function AiDock() {
           aria-label="Assistant answer"
           className={cn(
             'fixed right-5 bottom-[calc(6rem+var(--mobile-nav-h))] z-[55] flex flex-col overflow-hidden rounded-xl border bg-card shadow-2xl print:hidden',
-            isForm(card.proposal)
+            isForm(card.proposal) || card.proposal?.fields?.length
               ? 'max-h-[85vh] w-[min(600px,calc(100vw-2.5rem))]'
               : 'max-h-[70vh] w-[min(460px,calc(100vw-2.5rem))]'
           )}
@@ -489,11 +499,29 @@ export function AiDock() {
                     </li>
                   )}
                 </ul>
+                {!!card.proposal.fields?.length && (
+                  <ProposalFields
+                    fields={card.proposal.fields}
+                    calls={card.proposal.calls ?? []}
+                    disabled={card.running}
+                    onChange={calls =>
+                      setCard(c => (c?.proposal ? { ...c, proposal: { ...c.proposal, calls } } : c))
+                    }
+                  />
+                )}
                 <div className="mt-3 flex items-center gap-2">
                   <Button
                     size="sm"
                     variant={card.proposal.danger ? 'destructive' : 'default'}
-                    disabled={card.running}
+                    disabled={
+                      card.running ||
+                      missingFields(card.proposal.calls ?? [], card.proposal.fields).length > 0
+                    }
+                    title={
+                      missingFields(card.proposal.calls ?? [], card.proposal.fields).length
+                        ? `Fill in: ${missingFields(card.proposal.calls ?? [], card.proposal.fields).join(', ')}`
+                        : undefined
+                    }
                     onClick={() => void confirmAction(card.proposal!)}
                   >
                     {card.running ? <Loader2 className="animate-spin" /> : <Check />}{' '}
@@ -527,6 +555,26 @@ export function AiDock() {
                 ))}
               </div>
             )}
+            {!card.pending && card.kind === 'clarify' && !card.proposal && (
+              <form
+                className="mt-3 flex gap-2"
+                onSubmit={e => {
+                  e.preventDefault();
+                  if (card.answer?.trim()) void quickAsk(card.answer.trim());
+                }}
+              >
+                <Input
+                  autoFocus={!card.options?.length}
+                  value={card.answer ?? ''}
+                  onChange={e => setCard(c => (c ? { ...c, answer: e.target.value } : c))}
+                  placeholder={card.options?.length ? 'Or type your answer…' : 'Type your answer…'}
+                  className="h-9 bg-background text-[14px]"
+                />
+                <Button size="sm" type="submit" disabled={!card.answer?.trim()}>
+                  Send
+                </Button>
+              </form>
+            )}
           </div>
           {!card.pending && (
             <footer className="flex shrink-0 items-center justify-between gap-2 border-t px-3 py-2">
@@ -534,9 +582,11 @@ export function AiDock() {
                 {isForm(card.proposal)
                   ? 'Fill it in, or tell me the rest — “tomorrow 3 pm, online”.'
                   : card.kind === 'action'
-                    ? 'Say “yes” to do it, or “no”.'
+                    ? card.proposal?.fields?.length
+                      ? 'Fill in the boxes, then press the button.'
+                      : 'Say “yes” to do it, or “no”.'
                     : card.kind === 'clarify'
-                      ? 'Just answer — or say “the first one”.'
+                      ? 'Type your answer above, or pick one.'
                       : 'Keep talking, or say “close”.'}
               </span>
               <Button
