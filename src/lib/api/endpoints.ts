@@ -817,6 +817,16 @@ export const meApi = {
     to?: string;
     limit?: number;
   }) => api.get<(WorkTask & { client: { id: string; name: string } })[]>('/me/work', params),
+  /** my logged work since midnight IST — the top-bar Today counter */
+  today: () =>
+    api.get<{
+      calls: number;
+      comments: number;
+      emails: number;
+      meetings: number;
+      tasksDone: number;
+      total: number;
+    }>('/me/today'),
 };
 
 export const reportsApi = {

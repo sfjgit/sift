@@ -37,6 +37,7 @@ import { UserPicker } from '@/components/pickers/pickers';
 import { ActivityTimeline } from '@/features/activity/ActivityTimeline';
 import { MeetingForm, NewMeetingForm } from '@/features/meetings/MeetingForm';
 import { LogCallForm } from '@/features/calls/CallLog';
+import { celebrate } from '@/lib/celebrate';
 import { HelpTip, logHelp } from './LogBar';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { usePermissions } from '@/features/auth/usePermissions';
@@ -46,12 +47,7 @@ import { SECTION_LABEL } from '@/features/clients/detail/SectionComments';
 import type { ApiError } from '@/lib/api/client';
 import { fmtDateTime, fmtRelative, fullName } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import type {
-  ClientActivity,
-  ClientNote,
-  WorkTask,
-  WorkTaskKind,
-} from '@/types/crm';
+import type { ClientActivity, ClientNote, WorkTask, WorkTaskKind } from '@/types/crm';
 
 export type ComposeMode = 'comment' | 'call' | 'email' | 'meeting' | 'task';
 
@@ -251,6 +247,7 @@ function TaskRow({
     try {
       await fn();
       if (ok) toast.success(ok);
+      if (closing && !(task.kind === 'CALL' && task.spoc)) celebrate('task');
       onChanged();
       setClosing(false);
       setNote('');
@@ -624,6 +621,8 @@ export function WorkPanel({
   const [assigneeId, setAssigneeId] = useState<string | null>(null);
   const [about, setAbout] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** bumps on each save — the composer glows once */
+  const [savedTick, setSavedTick] = useState(0);
   const [filter, setFilter] = useState<'all' | Bucket>('all');
   const [showDone, setShowDone] = useState(false);
   const [showAll, setShowAll] = useState(false);
@@ -674,6 +673,8 @@ export function WorkPanel({
     try {
       await job();
       toast.success(ok);
+      celebrate(mode === 'email' ? 'email' : mode === 'task' ? 'task' : 'comment');
+      setSavedTick(t => t + 1);
       setText('');
       setTitle('');
       setWhen('');
@@ -724,7 +725,10 @@ export function WorkPanel({
     <div className="space-y-5 py-3">
       {/* 1 ── composer */}
       {canWork && (
-        <div className="rounded-lg border bg-surface">
+        <div
+          key={savedTick}
+          className={cn('rounded-lg border bg-surface', savedTick > 0 && 'animate-saved-glow')}
+        >
           {/* no tabs here: the page's pinned Log / add bar picks what to log (one place per action) */}
           <div className="flex flex-wrap items-center gap-1.5 border-b px-3 py-1.5">
             {(() => {
@@ -793,7 +797,10 @@ export function WorkPanel({
                 key={target}
                 spocId={target}
                 salesStatusId={spocId ? salesStatusId : undefined}
-                onSaved={refresh}
+                onSaved={() => {
+                  refresh();
+                  setSavedTick(t => t + 1);
+                }}
               />
             </div>
           ) : mode === 'meeting' ? (

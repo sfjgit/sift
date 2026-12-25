@@ -10,6 +10,7 @@
 
 'use client';
 
+import { celebrate } from '@/lib/celebrate';
 import { useEffect, useRef, useState } from 'react';
 import { CalendarClock, Check, ChevronUp, Loader2, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -229,6 +230,7 @@ export function NewMeetingForm({
               ? 'Meeting saved — sent to your lead for approval'
               : 'Meeting booked'
           );
+          celebrate('meeting');
           onCreated({ taskId: r.taskId, clientId: r.clientId });
         },
       }

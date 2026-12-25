@@ -27,33 +27,40 @@ export const LOG_ACTIONS: {
   icon: LucideIcon;
   /** what it saves and where it shows — the ? text */
   help: string;
+  /** its colour when picked */
+  active: string;
 }[] = [
   {
     key: 'call',
+    active: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-400',
     label: 'Call',
     icon: Phone,
     help: 'Log a call with a SPOC: its outcome (No answer, Interested, Meeting fixed…), sales status, remarks and a follow-up (it becomes a call task). Counts under Calls on SPOC Activity and Call priority.',
   },
   {
     key: 'email',
+    active: 'bg-sky-500/12 text-sky-700 dark:text-sky-400',
     label: 'Email',
     icon: Mail,
     help: 'Log an email you sent this person yourself. Counts under Emails on SPOC Activity. (Campaign mails are tracked under Campaigns.)',
   },
   {
     key: 'comment',
+    active: 'bg-indigo-500/12 text-indigo-700 dark:text-indigo-400',
     label: 'Comment',
     icon: MessageSquareText,
     help: 'A note — what was said, what happens next. Date and time are saved for you. Counts under Comments on SPOC Activity.',
   },
   {
     key: 'meeting',
+    active: 'bg-amber-500/15 text-amber-700 dark:text-amber-400',
     label: 'Meeting',
     icon: CalendarClock,
     help: 'Book a meeting: when, online or in person, where, who joins. It appears under Meetings & revenue and on the Meetings page, and counts under Meetings on SPOC Activity.',
   },
   {
     key: 'task',
+    active: 'bg-teal-500/12 text-teal-700 dark:text-teal-400',
     label: 'Task',
     icon: ListTodo,
     help: 'A to-do with a due date, for you or a teammate. It shows under Open tasks below until closed. Counts under Tasks on SPOC Activity.',
@@ -104,8 +111,9 @@ export function LogBar({
                 onClick={() => onPick(a.key)}
                 className={cn(
                   'inline-flex items-center gap-1.5 border-r px-2.5 py-1.5 text-[13px] font-medium last:border-r-0',
+                  'transition-[transform,background-color,color] duration-150 active:scale-95',
                   mode === a.key
-                    ? 'bg-primary/10 text-primary'
+                    ? a.active
                     : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                 )}
               >

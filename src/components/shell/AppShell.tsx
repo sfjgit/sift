@@ -54,6 +54,7 @@ import { NotificationsPopover } from './Notifications';
 import { WaitingAlert } from './WaitingAlert';
 import { PinToggle, SidebarContent } from './Sidebar';
 import { HelpMenu, ReportBugButton, QuickAddMenu, ShortcutsLayer, UserMenu } from './TopbarMenus';
+import { TodayMeter } from './TodayMeter';
 import { announceLayoutChange, useAutoHideDesktop, useEdgeReveal } from './useEdgeReveal';
 import { useMeetingReminders } from '@/features/meetings/useMeetingReminders';
 
@@ -318,6 +319,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <ReportBugButton />
                 <HelpMenu />
               </span>
+              <TodayMeter />
               <WaitingAlert />
               <NotificationsPopover />
               {autoHide && (
