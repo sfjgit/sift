@@ -37,6 +37,8 @@ import { Combobox } from '@/components/pickers/Combobox';
 import { UserPicker } from '@/components/pickers/pickers';
 import { ActivityTimeline } from '@/features/activity/ActivityTimeline';
 import { MeetingForm, NewMeetingForm } from '@/features/meetings/MeetingForm';
+import { LogCallForm } from '@/features/calls/CallLog';
+import { HelpTip, logHelp } from './LogBar';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { usePermissions } from '@/features/auth/usePermissions';
 import { clientHooks, spocHooks } from '@/hooks/queries';
@@ -63,6 +65,15 @@ const MODES: { key: ComposeMode; label: string; icon: LucideIcon }[] = [
   { key: 'meeting', label: 'Meeting', icon: CalendarClock },
   { key: 'task', label: 'Task', icon: ListTodo },
 ];
+
+const COMPOSE_TITLE: Record<ComposeMode, string> = {
+  comment: 'Add a comment',
+  call: 'Log a call',
+  email: 'Log an email you sent',
+  whatsapp: 'Log a WhatsApp message',
+  meeting: 'Book a meeting',
+  task: 'Add a task',
+};
 
 const KIND: Record<
   WorkTaskKind,
@@ -554,6 +565,7 @@ export function WorkPanel({
   spocs,
   mode,
   onModeChange,
+  salesStatusId,
 }: {
   clientId: string;
   /** set on a SPOC's page: everything is about (and filtered to) that SPOC */
@@ -564,6 +576,8 @@ export function WorkPanel({
   spocs?: { id: string; name: string }[];
   mode: ComposeMode;
   onModeChange: (m: ComposeMode) => void;
+  /** SPOC page: the SPOC's sales status, prefilled in the call form */
+  salesStatusId?: string | null;
 }) {
   const qc = useQueryClient();
   const { user } = useAuth();
@@ -705,22 +719,26 @@ export function WorkPanel({
       {/* 1 ── composer */}
       {canWork && (
         <div className="rounded-lg border bg-surface">
-          <div className="flex flex-wrap items-center gap-1 border-b px-2 py-1.5">
-            {MODES.map(m => (
+          {/* no tabs here: the page's pinned Log / add bar picks what to log (one place per action) */}
+          <div className="flex flex-wrap items-center gap-1.5 border-b px-3 py-1.5">
+            {(() => {
+              const m = MODES.find(x => x.key === mode) ?? MODES[0];
+              return (
+                <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-primary">
+                  <m.icon className="size-3.5" /> {COMPOSE_TITLE[m.key]}
+                </span>
+              );
+            })()}
+            <HelpTip text={logHelp(mode)} />
+            {mode !== 'comment' && (
               <button
-                key={m.key}
                 type="button"
-                onClick={() => onModeChange(m.key)}
-                className={cn(
-                  'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[13px] font-medium',
-                  mode === m.key
-                    ? 'bg-card text-primary shadow-sm ring-1 ring-border'
-                    : 'text-muted-foreground hover:bg-card/60 hover:text-foreground'
-                )}
+                onClick={() => onModeChange('comment')}
+                className="text-xs text-muted-foreground hover:text-foreground hover:underline"
               >
-                <m.icon className="size-3.5" /> {m.label}
+                Cancel
               </button>
-            ))}
+            )}
             {spocs && spocs.length > 0 && (
               <div className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground">
                 About
@@ -737,7 +755,23 @@ export function WorkPanel({
           </div>
 
           {/* a meeting is not a title and a date — it is the meeting. One step, one save. */}
-          {mode === 'meeting' ? (
+          {/* a call is logged one way everywhere: CASPA's call status form, which SPOC Activity,
+              Call priority and the call history read (a call is always with a SPOC) */}
+          {mode === 'call' && target ? (
+            <div className="p-3">
+              <LogCallForm
+                key={target}
+                spocId={target}
+                salesStatusId={spocId ? salesStatusId : undefined}
+                onSaved={refresh}
+              />
+            </div>
+          ) : mode === 'call' && spocs && spocs.length > 0 ? (
+            <p className="p-3 text-sm text-muted-foreground">
+              Pick who you called in <span className="font-medium text-foreground">About</span> (top
+              right) — a call is logged against a SPOC.
+            </p>
+          ) : mode === 'meeting' ? (
             <div className="p-3">
               <NewMeetingForm
                 clientId={clientId}

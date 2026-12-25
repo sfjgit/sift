@@ -33,10 +33,6 @@ import {
   Mail,
   MapPin,
   Megaphone,
-  ListTodo,
-  MessageCircle,
-  MessageSquareText,
-  Phone,
   Plus,
   Star,
   Users,
@@ -71,6 +67,7 @@ import { tourTarget } from '@/features/tour/tour.constants';
 import { useTour } from '@/features/tour/useTour';
 import { clientDetailTour } from '@/features/tour/tours/catalog';
 import { clientHooks, spocHooks } from '@/hooks/queries';
+import { LogBar } from '@/features/work/LogBar';
 import { WorkPanel, useWorkTasks, type ComposeMode } from '@/features/work/WorkPanel';
 import { spocsApi } from '@/lib/api/endpoints';
 import { fullName } from '@/lib/format';
@@ -224,7 +221,7 @@ function Section({
     <section
       id={`section-${def.id}`}
       className={cn(
-        'scroll-mt-4 overflow-hidden rounded-xl border bg-card shadow-card transition-shadow print:break-inside-auto print:border-0 print:shadow-none',
+        'scroll-mt-16 overflow-hidden rounded-xl border bg-card shadow-card transition-shadow print:break-inside-auto print:border-0 print:shadow-none',
         open && 'border-l-[3px] border-l-primary',
         // the PDF holds the sections that are open
         !open && 'print:hidden'
@@ -588,37 +585,21 @@ function ClientPage() {
         </>
       )}
 
-      {/* quick log: opens the composer on that tab (view mode too — daily work never needs Edit) */}
+      {/* the one Log / add bar — pinned while you scroll; it opens the composer under Activity & tasks
+          (view mode too — daily work never needs Edit) */}
       {!editingData && can('client_notes.create') && (
         <div
-          className="flex flex-wrap items-center gap-2 print:hidden"
+          className="sticky top-0 z-30 -mx-1 flex flex-wrap items-center gap-2 bg-background/95 px-1 py-2 backdrop-blur print:hidden"
           {...tourTarget('client-note')}
         >
           <span className="text-xs font-medium text-muted-foreground">Log / add</span>
-          <div className="flex overflow-hidden rounded-lg border bg-card">
-            {(
-              [
-                ['call', 'Call', Phone],
-                ['email', 'Email', Mail],
-                ['whatsapp', 'WhatsApp', MessageCircle],
-                ['comment', 'Comment', MessageSquareText],
-                ['meeting', 'Meeting', CalendarClock],
-                ['task', 'Task', ListTodo],
-              ] as const
-            ).map(([m, label, Icon]) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => {
-                  setCompose(m);
-                  jumpTo('activity');
-                }}
-                className="inline-flex items-center gap-1.5 border-r px-3 py-1.5 text-[13px] font-medium text-muted-foreground last:border-r-0 hover:bg-muted hover:text-foreground"
-              >
-                <Icon className="size-3.5" /> {label}
-              </button>
-            ))}
-          </div>
+          <LogBar
+            mode={compose}
+            onPick={m => {
+              setCompose(m);
+              jumpTo('activity');
+            }}
+          />
         </div>
       )}
 
@@ -626,7 +607,7 @@ function ClientPage() {
         {/* left rail: jump to a section (opens it if closed) */}
         <nav
           className={cn(
-            'hidden self-start lg:sticky lg:top-4 lg:block print:hidden',
+            'hidden self-start lg:sticky lg:top-16 lg:block print:hidden',
             !!record && 'lg:hidden'
           )}
         >

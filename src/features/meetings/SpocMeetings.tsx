@@ -64,8 +64,11 @@ export function SpocMeetings({
   spocName,
   clientId,
   clientName,
+  onBook,
 }: {
   spocId: string;
+  /** the page books meetings in its own composer (one place to book): "New meeting" opens that */
+  onBook?: () => void;
   /** shown in the picker, which is already answered on this page */
   spocName?: string;
   clientId: string;
@@ -168,7 +171,11 @@ export function SpocMeetings({
             }}
           />
         ) : (
-          <Button size="sm" variant="outline" onClick={() => setBooking(true)}>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => (onBook ? onBook() : setBooking(true))}
+          >
             <Plus /> New meeting
           </Button>
         ))}

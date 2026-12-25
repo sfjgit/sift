@@ -27,13 +27,9 @@ import {
   Handshake,
   BadgeCheck,
   Briefcase,
-  CalendarClock,
   IdCard,
   IndianRupee,
-  ListTodo,
   MapPin,
-  MessageCircle,
-  MessageSquareText,
   Building2,
   CheckCircle2,
   CircleDashed,
@@ -59,7 +55,8 @@ import {
   PhoneCall,
   Route,
 } from 'lucide-react';
-import { CallHistory, LogCallForm } from '@/features/calls/CallLog';
+import { CallHistory } from '@/features/calls/CallLog';
+import { LogBar } from '@/features/work/LogBar';
 import { SpocJourneyView } from '@/features/journey/Journey';
 import { CALL_STATUS_LABEL } from '@/types/callPriority';
 import { toast } from 'sonner';
@@ -161,7 +158,7 @@ function Block({
   // edit mode: only the data blocks (work — activity, drafts, quality, runs — is in view mode)
   if (record?.editing && !REPORTED_BLOCKS.has(id)) return null;
   return (
-    <section id={`b-${id}`} className="scroll-mt-4 rounded-xl border bg-card shadow-card">
+    <section id={`b-${id}`} className="scroll-mt-16 rounded-xl border bg-card shadow-card">
       <header className="flex items-center gap-2.5 border-b px-4 py-2.5">
         <span className="flex size-7 items-center justify-center rounded-md bg-primary/10 text-primary">
           <Icon className="size-4" />
@@ -482,30 +479,7 @@ function SpocPage() {
   /** daily work on this SPOC — in view mode too, never behind Edit */
   const workButtons = (
     <>
-      {seeActivity && can('client_notes.create') && (
-        <div className="flex overflow-hidden rounded-lg border">
-          {(
-            [
-              ['call', 'Call', Phone],
-              ['email', 'Email', Mail],
-              ['whatsapp', 'WhatsApp', MessageCircle],
-              ['comment', 'Comment', MessageSquareText],
-              ['meeting', 'Meeting', CalendarClock],
-              ['task', 'Task', ListTodo],
-            ] as const
-          ).map(([m, label, Icon]) => (
-            <button
-              key={m}
-              type="button"
-              title={`Log / add: ${label}`}
-              onClick={() => startCompose(m)}
-              className="inline-flex items-center gap-1.5 border-r px-2.5 py-1.5 text-[13px] font-medium text-muted-foreground last:border-r-0 hover:bg-muted hover:text-foreground"
-            >
-              <Icon className="size-3.5" /> {label}
-            </button>
-          ))}
-        </div>
-      )}
+      {seeActivity && can('client_notes.create') && <LogBar mode={compose} onPick={startCompose} />}
       {can('spocs.approve') && spoc.isActive && spoc.approvalStatus !== 'APPROVED' && (
         <Button size="sm" disabled={decide.isPending} onClick={() => decide.mutate('APPROVED')}>
           <BadgeCheck /> Approve
@@ -541,7 +515,8 @@ function SpocPage() {
   return (
     <div className="space-y-3">
       {reporting ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
+        // pinned while you scroll: the log buttons are always one click away
+        <div className="sticky top-0 z-30 -mx-1 flex flex-wrap items-center justify-between gap-3 bg-background/95 px-1 py-2 backdrop-blur print:hidden">
           {crumbs}
           <div className="flex flex-wrap items-center gap-2">
             {workButtons}
@@ -805,6 +780,7 @@ function SpocPage() {
                 notes={spocNotes}
                 mode={compose}
                 onModeChange={setCompose}
+                salesStatusId={spoc.salesStatus?.id ?? null}
               />
             </Block>
           )}
@@ -815,16 +791,12 @@ function SpocPage() {
 
           <Block
             id="calls"
-            title="Calls"
+            title="Call history"
             icon={PhoneCall}
             {...(spoc.callStatus && { count: CALL_STATUS_LABEL[spoc.callStatus] })}
           >
-            <div className="space-y-3">
-              {can('spocs.update') && (
-                <LogCallForm spocId={spoc.id} salesStatusId={spoc.salesStatus?.id ?? null} />
-              )}
-              <CallHistory spocId={spoc.id} />
-            </div>
+            {/* logging a call is the pinned bar's Call (one place); this is the record of them */}
+            <CallHistory spocId={spoc.id} />
           </Block>
 
           <Block id="meetings" title="Meetings & revenue" icon={IndianRupee}>
@@ -833,6 +805,7 @@ function SpocPage() {
               spocName={fullName(spoc)}
               clientId={spoc.client.id}
               clientName={spoc.client.name}
+              onBook={can('client_notes.create') ? () => startCompose('meeting') : undefined}
             />
           </Block>
 
