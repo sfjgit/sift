@@ -33,7 +33,7 @@ export const LOG_ACTIONS: {
     key: 'call',
     label: 'Call',
     icon: Phone,
-    help: 'Log a call you made: its outcome (No answer, Interested, Meeting fixed…), the SPOC’s sales status and remarks. A follow-up date adds a call task. Counts under Calls on SPOC Activity and Call priority.',
+    help: 'Log a call. On a SPOC (or About = a SPOC): its outcome (No answer, Interested, Meeting fixed…), sales status, remarks and a follow-up call task — counts on SPOC Activity and Call priority. On a client with About = the whole client: a call note on the client.',
   },
   {
     key: 'email',

@@ -755,8 +755,9 @@ export function WorkPanel({
           </div>
 
           {/* a meeting is not a title and a date — it is the meeting. One step, one save. */}
-          {/* a call is logged one way everywhere: CASPA's call status form, which SPOC Activity,
-              Call priority and the call history read (a call is always with a SPOC) */}
+          {/* a call with a SPOC (SPOC page, or About = a SPOC on the client page): CASPA's call status
+              form — the SPOC's call row, read by SPOC Activity, Call priority and the call history.
+              About = the whole client: the client-level call log below (a row on the client) */}
           {mode === 'call' && target ? (
             <div className="p-3">
               <LogCallForm
@@ -766,11 +767,6 @@ export function WorkPanel({
                 onSaved={refresh}
               />
             </div>
-          ) : mode === 'call' && spocs && spocs.length > 0 ? (
-            <p className="p-3 text-sm text-muted-foreground">
-              Pick who you called in <span className="font-medium text-foreground">About</span> (top
-              right) — a call is logged against a SPOC.
-            </p>
           ) : mode === 'meeting' ? (
             <div className="p-3">
               <NewMeetingForm
