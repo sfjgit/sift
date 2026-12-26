@@ -1,10 +1,13 @@
 // File: PageHeader.tsx
 // Path: src/components/common/PageHeader.tsx
 
+'use client';
+
 import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
+import { useInPopup } from '@/components/common/RouteModal';
 
 export interface Crumb {
   label: string;
@@ -40,6 +43,10 @@ export function PageTitle({
   hint?: string;
   className?: string;
 }) {
+  // Inside a full-screen pop-up the RouteModal header already names the page, so the big gradient
+  // title would just repeat it — drop it there and let the page's toolbar / description carry on.
+  const inPopup = useInPopup();
+  if (inPopup) return null;
   return (
     <h1
       title={hint}
