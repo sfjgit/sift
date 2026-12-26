@@ -38,7 +38,7 @@ export default function DashboardPage() {
   const canWork = can('clients.read') || can('spocs.read');
 
   return (
-    <div className="flex flex-col gap-3 md:h-[calc(100svh-var(--topbar-h,3.5rem)-1.5rem)]">
+    <div className="flex flex-col gap-3">
       <PageHeader
         title={
           <>

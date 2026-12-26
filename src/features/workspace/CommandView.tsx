@@ -35,6 +35,7 @@ import {
   CheckCheck,
   ContactRound,
   Eye,
+  EyeOff,
   History,
   Megaphone,
   Pencil,
@@ -45,8 +46,7 @@ import {
   Target,
   TrendingUp,
   UserPlus,
-  PanelTopClose,
-  PanelTopOpen,
+  SlidersHorizontal,
   Maximize2,
   Minimize2,
   Bookmark,
@@ -73,6 +73,7 @@ import {
   Compass,
   IndianRupee,
 } from 'lucide-react';
+import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Button } from '@/components/ui/button';
 import {
@@ -718,25 +719,12 @@ export function CommandView() {
   // each breakdown panel remembers which field it is showing (CASPA's several "SPOCs by …" bars)
   const [brkA, setBrkA] = useState<BrkField>('category');
   const [brkB, setBrkB] = useState<BrkField>('state');
-  // "Focus table": fold the stats (pills, chips, cards, breakdowns, charts) away so the
-  // table is right there, not pushed down the page. Remembered.
-  const [focus, setFocus] = useState(() => {
-    try {
-      return localStorage.getItem('ws:focus') === '1';
-    } catch {
-      return false;
-    }
-  });
-  const toggleFocus = () => {
-    setFocus(f => {
-      try {
-        localStorage.setItem('ws:focus', f ? '0' : '1');
-      } catch {
-        /* not remembered */
-      }
-      return !f;
-    });
-  };
+  // Two separate folds (user, 26 Dec: "hiding stats doesn't mean hide controls"):
+  //  • Controls — segment tabs, funnel pills, quick filters, approvals / campaigns
+  //  • Stats    — the figure cards and the charts & breakdowns under them
+  // The top toolbar (view · owner · unit · line · search · Filters · Views) never folds.
+  const [controls, toggleControls] = useRemembered('ws:controls', true);
+  const [stats, toggleStats] = useRemembered('ws:stats', true);
   const worked = u.worked;
   const wa = u.wa;
   const prog = u.prog;
@@ -1514,7 +1502,7 @@ export function CommandView() {
     // the whole slice scrolls (the stats above can be tall); the table takes its natural
     // height and its header sticks to the top of this scroll area
     // overflow-x-hidden: a wide table must scroll inside its own box, never drag the cards with it
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-x-hidden overflow-y-auto">
+    <div className="flex min-w-0 flex-col gap-3 overflow-x-clip">
       {/* ── toolbar: records view · who · unit · line · search ── */}
       <div className="flex flex-wrap items-center gap-2" {...tourTarget('ws-toolbar')}>
         <Segmented
@@ -1573,19 +1561,33 @@ export function CommandView() {
           }
         />
         <SavedViews current={u} onApply={setU} />
-        <Button
-          variant={focus ? 'default' : 'outline'}
-          size="sm"
-          onClick={toggleFocus}
-          title={
-            focus
-              ? 'Show the cards, breakdowns and charts again'
-              : 'Hide everything above — bring the table up'
-          }
+        <div
+          className="flex items-center rounded-lg border p-0.5"
+          role="group"
+          aria-label="Show or hide"
         >
-          {focus ? <PanelTopOpen /> : <PanelTopClose />}
-          {focus ? 'Show stats' : 'Focus table'}
-        </Button>
+          <FoldButton
+            on={controls}
+            onClick={toggleControls}
+            icon={SlidersHorizontal}
+            label="Controls"
+            title="Segments, Call priority / MQL / SQL, Quick filters, Approvals, Campaigns"
+          />
+          <FoldButton
+            on={stats}
+            onClick={toggleStats}
+            icon={BarChart3}
+            label="Stats"
+            title="The number cards, and the charts & breakdowns under them"
+          />
+        </div>
+        {/* with the controls folded, the two numbers that matter stay in sight */}
+        {!controls && (
+          <div className="flex items-center gap-3">
+            <Figure2 label="Total" value={scope.data?.total} loading={scope.isLoading} />
+            <Figure2 label="Filtered" value={total} loading={list.isLoading} />
+          </div>
+        )}
       </div>
 
       {/* ── what the panel is currently narrowing to, and the way out of it ── */}
@@ -1669,7 +1671,7 @@ export function CommandView() {
       )}
 
       {/* ── CASPA's segment tabs, and the TOTAL / FILTERED pair beside them ── */}
-      {
+      {controls && (
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Segment">
             {SEGMENTS.filter(t => t.value !== 'itexp' || isSuperAdmin).map(t => {
@@ -1717,9 +1719,9 @@ export function CommandView() {
             />
           </div>
         </div>
-      }
+      )}
 
-      {!focus && (
+      {controls && (
         <>
           {/* ── action pills: funnel filters (live counts) + the CASPA surfaces ── */}
           <div
@@ -1735,7 +1737,7 @@ export function CommandView() {
               loading={summary.isLoading}
               active={mark === 'call'}
               onClick={() => toggle('call')}
-              tone="warning"
+              colour="rose"
             />
             <Pill
               label={owner === 'me' ? 'My Pre-MQL' : 'Pre-MQL'}
@@ -1744,7 +1746,7 @@ export function CommandView() {
               loading={summary.isLoading}
               active={mark === 'premql'}
               onClick={() => toggle('premql')}
-              tone="info"
+              colour="fuchsia"
             />
             <Pill
               label={owner === 'me' ? 'My MQL' : 'MQL'}
@@ -1753,7 +1755,7 @@ export function CommandView() {
               loading={summary.isLoading}
               active={mark === 'mql'}
               onClick={() => toggle('mql')}
-              tone="info"
+              colour="orange"
             />
             <Pill
               label={owner === 'me' ? 'My SQL' : 'SQL'}
@@ -1762,7 +1764,7 @@ export function CommandView() {
               loading={summary.isLoading}
               active={mark === 'sql'}
               onClick={() => toggle('sql')}
-              tone="success"
+              colour="emerald"
             />
             {mark !== 'none' && (
               <Button variant="ghost" size="sm" onClick={() => setMark('none')}>
@@ -1899,7 +1901,10 @@ export function CommandView() {
                       onClick={() => setWaOpen(o => !o)}
                       title="Show / hide the WhatsApp filter: status, message, sent dates"
                     >
-                      💬 WhatsApp filter {showWaRow ? '▾' : '▸'}
+                      <WhatsAppIcon className="text-[#25D366]" /> WhatsApp filter
+                      <ChevronDown
+                        className={cn('transition-transform', showWaRow && 'rotate-180')}
+                      />
                     </Button>
                   </div>
                 }
@@ -1955,7 +1960,7 @@ export function CommandView() {
                       onClick={() => setCoverage(true)}
                       title="CASPA Programs coverage: every CSR-list client with / without Skilling or Placement, with download"
                     >
-                      🎯 Coverage list
+                      <Target className="text-violet-600" /> Coverage list
                     </Button>
                     <Button
                       variant="ghost"
@@ -1963,7 +1968,7 @@ export function CommandView() {
                       onClick={() => setSpocSummaryOpen(true)}
                       title="CASPA SPOC Summary: SPOCs per designation or role, with email / mobile / LinkedIn gaps, with download"
                     >
-                      📊 SPOC Summary
+                      <BarChart3 className="text-sky-600" /> SPOC Summary
                     </Button>
 
                     <span className="mx-1 h-4 w-px bg-border" aria-hidden />
@@ -2023,12 +2028,24 @@ export function CommandView() {
             ))}
 
             {/* the rest of CASPA's toolbar — real surfaces we already have */}
-            <Button asChild variant="outline" size="sm" title="Approvals queue">
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              title="Approvals queue"
+              className="border-teal-200 text-teal-700 hover:bg-teal-50 dark:border-teal-900 dark:text-teal-300"
+            >
               <Link href="/spoc-releases">
                 <CheckCheck /> Approvals
               </Link>
             </Button>
-            <Button asChild variant="outline" size="sm" title="Email & WhatsApp campaigns">
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              title="Email & WhatsApp campaigns"
+              className="border-violet-200 text-violet-700 hover:bg-violet-50 dark:border-violet-900 dark:text-violet-300"
+            >
               <Link href="/campaigns">
                 <Megaphone /> Campaigns
               </Link>
@@ -2058,7 +2075,11 @@ export function CommandView() {
               />
             </div>
           )}
+        </>
+      )}
 
+      {stats && (
+        <>
           {/* ── headline cards (every number opens those records), then CASPA's breakdown cards ── */}
           <div
             className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5 2xl:grid-cols-9"
@@ -2080,7 +2101,7 @@ export function CommandView() {
               href={hrefWith({ view: 'clients', page: 1 })}
             />
             <Figure
-              label="Clients without SPOC"
+              label="No SPOC"
               value={d?.clients.withoutSpoc}
               loading={summary.isLoading}
               sub="no SPOC in this view"
@@ -2117,7 +2138,7 @@ export function CommandView() {
             />
             {/* SL2 — CASPA's assignment + call-status cards (getAssignEmpStats / getCallStatusStats) */}
             <Figure
-              label="Assigned clients"
+              label="Assigned"
               value={d?.assignment?.clientsAssigned}
               loading={summary.isLoading}
               tone="success"
@@ -2126,7 +2147,7 @@ export function CommandView() {
               subTitle={`Counted on the clients that have a SPOC in this view (CASPA's rule) — ${fmtNumber(d?.assignment?.spocsAssigned ?? 0)} SPOCs on assigned clients`}
             />
             <Figure
-              label="Call status set"
+              label="Called"
               value={d?.callStatus?.withStatus}
               loading={summary.isLoading}
               tone="info"
@@ -2597,12 +2618,12 @@ const SUMMARY_COLS: { key: ClientSummarySort; label: string; num?: boolean; titl
 const FIGURE_ICON: Record<string, LucideIcon> = {
   'Total clients': Building2,
   Clients: Building,
-  'Clients without SPOC': UserX,
+  'No SPOC': UserX,
   SPOCs: Users,
   'Unique emails': Mail,
   'Unique mobiles': Smartphone,
-  'Assigned clients': UserCheck,
-  'Call status set': PhoneCall,
+  Assigned: UserCheck,
+  Called: PhoneCall,
   Categories: Shapes,
 };
 const FIGURE_BADGE: Record<'success' | 'danger' | 'info' | 'none', string> = {
@@ -2656,7 +2677,10 @@ function Figure({
     <>
       {badge}
       <span className="flex min-w-0 flex-col">
-        <span className="truncate text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+        <span
+          className="truncate text-[10px] font-semibold tracking-wide text-muted-foreground uppercase"
+          title={label}
+        >
           {label}
         </span>
         {loading ? (
@@ -3237,6 +3261,31 @@ function Chip({
   );
 }
 
+/** the funnel buttons, each in its own soft colour (sift's palette, not a copy of CASPA's) so they read
+ *  at a glance; filled when it is the filter in force */
+const PILL_COLOUR = {
+  rose: {
+    idle: 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300',
+    on: 'border-rose-600 bg-rose-600 text-white hover:bg-rose-700',
+    badge: 'bg-rose-600 text-white',
+  },
+  fuchsia: {
+    idle: 'border-fuchsia-200 bg-fuchsia-50 text-fuchsia-700 hover:bg-fuchsia-100 dark:border-fuchsia-900 dark:bg-fuchsia-950/40 dark:text-fuchsia-300',
+    on: 'border-fuchsia-600 bg-fuchsia-600 text-white hover:bg-fuchsia-700',
+    badge: 'bg-fuchsia-600 text-white',
+  },
+  orange: {
+    idle: 'border-orange-200 bg-orange-50 text-orange-700 hover:bg-orange-100 dark:border-orange-900 dark:bg-orange-950/40 dark:text-orange-300',
+    on: 'border-orange-600 bg-orange-600 text-white hover:bg-orange-700',
+    badge: 'bg-orange-600 text-white',
+  },
+  emerald: {
+    idle: 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300',
+    on: 'border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700',
+    badge: 'bg-emerald-600 text-white',
+  },
+} as const;
+
 function Pill({
   label,
   icon: Icon,
@@ -3245,7 +3294,7 @@ function Pill({
   active,
   disabled,
   onClick,
-  tone,
+  colour,
 }: {
   label: string;
   icon: typeof Phone;
@@ -3254,31 +3303,87 @@ function Pill({
   active: boolean;
   disabled?: boolean;
   onClick: () => void;
-  tone: 'warning' | 'info' | 'success';
+  colour: keyof typeof PILL_COLOUR;
 }) {
-  const toneRing =
-    tone === 'warning'
-      ? 'data-[active=true]:border-warning data-[active=true]:bg-warning/10'
-      : tone === 'info'
-        ? 'data-[active=true]:border-info data-[active=true]:bg-info/10'
-        : 'data-[active=true]:border-success data-[active=true]:bg-success/10';
+  const c = PILL_COLOUR[colour];
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
-      data-active={active}
       aria-pressed={active}
+      title={active ? `Showing ${label} — click to clear` : `Show only ${label}`}
       className={cn(
-        'inline-flex items-center gap-2 rounded-lg border bg-card px-3 py-1.5 text-[13px] font-medium transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40',
-        toneRing
+        'inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-[13px] font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40',
+        active ? c.on : c.idle
       )}
     >
-      <Icon className="size-4 text-muted-foreground" aria-hidden />
+      <Icon className="size-4" aria-hidden />
       {label}
-      <span className="rounded-full bg-muted px-1.5 py-0.5 text-xs tabular">
+      <span
+        className={cn(
+          'min-w-5 rounded-full px-1.5 py-0.5 text-center text-xs tabular',
+          active ? 'bg-white/90 text-foreground' : c.badge
+        )}
+      >
         {loading ? '…' : fmtNumber(count ?? 0)}
       </span>
+    </button>
+  );
+}
+
+/** a remembered on/off (this browser) */
+function useRemembered(key: string, dflt: boolean) {
+  const [on, setOn] = useState(() => {
+    try {
+      const v = localStorage.getItem(key);
+      return v === null ? dflt : v === '1';
+    } catch {
+      return dflt;
+    }
+  });
+  const toggle = () =>
+    setOn(o => {
+      try {
+        localStorage.setItem(key, o ? '0' : '1');
+      } catch {
+        /* not remembered */
+      }
+      return !o;
+    });
+  return [on, toggle] as const;
+}
+
+/** one half of the Controls | Stats show/hide pair */
+function FoldButton({
+  on,
+  onClick,
+  icon: Icon,
+  label,
+  title,
+}: {
+  on: boolean;
+  onClick: () => void;
+  icon: LucideIcon;
+  label: string;
+  title: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={on}
+      title={`${on ? 'Hide' : 'Show'}: ${title}`}
+      className={cn(
+        'inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors',
+        on
+          ? 'bg-primary/10 text-primary'
+          : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+      )}
+    >
+      <Icon className="size-3.5" />
+      {label}
+      {on ? <EyeOff className="size-3 opacity-60" /> : <Eye className="size-3 opacity-60" />}
     </button>
   );
 }

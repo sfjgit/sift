@@ -491,7 +491,12 @@ export function DataTable<T>({
       // the table is the boss: with a panel open above it (column bar, stats) it keeps a full screen's
       // height and the page scrolls — scrolling the grid first brings it up under the top bar
       const panels = !full && (panelsRef.current?.offsetHeight ?? 0) > 0;
-      const room = panels ? window.innerHeight - stickyTop() - 8 : window.innerHeight - top;
+      // the same when the table starts so far down the page (stats, cards above it — the
+      // Dashboard) that what is left of the first screen would be a letterbox: give it a whole
+      // screen, the page scrolls it up, then the rows scroll under the sticky header (26 Dec)
+      const screen = window.innerHeight - stickyTop() - 8;
+      const below = !full && window.innerHeight - top < screen * 0.6;
+      const room = panels || below ? screen : window.innerHeight - top;
       setBoxHeight(Math.max(full ? 200 : 360, Math.floor(room - pad)));
     };
     measure();
