@@ -152,6 +152,7 @@ import { IdListFilter } from './IdListFilter';
 import { MailStatusDialog, mailStageLabel } from '@/features/campaigns/MailStatus';
 import { CreateAssignDialog } from '@/features/campaigns/CreateAssign';
 import { CampaignHubDialog } from '@/features/campaigns/CampaignHub';
+import type { WaTab } from '@/features/campaigns/WhatsAppTabs';
 import { CampaignHistoryDialog } from '@/features/campaigns/CampaignHistory';
 import { SenderReportDialog } from '@/features/campaigns/SenderReport';
 import { SavedTemplatesDialog } from '@/features/campaigns/SavedTemplates';
@@ -1021,7 +1022,7 @@ export function CommandView() {
   // E1 📣 Campaigns hub (CASPA campaignOverlay). ?hub=wa-approvals (the 🔔 waiting popup) opens it on 💬 WhatsApp → ✅ Approvals
   const hubReq = useSearchParams().get('hub');
   const [hubOpen, setHubOpen] = useState(hubReq === 'wa-approvals');
-  const [hubWa, setHubWa] = useState<'approvals' | undefined>(
+  const [hubWa, setHubWa] = useState<WaTab | undefined>(
     hubReq === 'wa-approvals' ? 'approvals' : undefined
   );
   const [hubReqSeen, setHubReqSeen] = useState(hubReq);
@@ -1408,6 +1409,19 @@ export function CommandView() {
           <Download /> {exporting ? 'Exporting…' : 'Export'}
         </Button>
       )}
+      {/* CASPA's 💬 WhatsApp Pre-Campaign button: the hub straight on WhatsApp Status */}
+      <Button
+        size="sm"
+        variant="outline"
+        title="WhatsApp Pre-Campaign: who was messaged, results, create, templates, approvals, report"
+        className="border-emerald-200 text-[#128C7E] hover:bg-emerald-50 dark:border-emerald-900 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
+        onClick={() => {
+          setHubWa('status');
+          setHubOpen(true);
+        }}
+      >
+        <WhatsAppIcon /> WhatsApp
+      </Button>
       {/* CASPA's campaign + report buttons, folded into two menus (24 Dec declutter) */}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -2045,11 +2059,11 @@ export function CommandView() {
               asChild
               variant="outline"
               size="sm"
-              title="Email & WhatsApp campaigns"
+              title="Every email & WhatsApp campaign, one row each"
               className="border-violet-200 text-violet-700 hover:bg-violet-50 dark:border-violet-900 dark:text-violet-300"
             >
               <Link href="/campaigns">
-                <Megaphone /> Campaigns
+                <Megaphone /> Campaign list
               </Link>
             </Button>
 

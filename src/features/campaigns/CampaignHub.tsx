@@ -11,6 +11,7 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
+import { Megaphone } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import {
   Dialog,
@@ -32,6 +33,7 @@ import { PostCampaignPane } from './PostCampaign';
 import { SavedTemplatesDialog } from './SavedTemplates';
 import { SenderReportDialog } from './SenderReport';
 import { WhatsAppPane, type WaTab } from './WhatsAppTabs';
+import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon';
 
 type Channel = 'email' | 'wa' | 'both' | 'li';
 type Tab = 'status' | 'create' | 'templates' | 'queue' | 'auto' | 'sender' | 'postcamp' | 'history';
@@ -133,9 +135,19 @@ export function CampaignHubDialog({
 
   return (
     <Dialog open onOpenChange={o => !o && close()}>
-      <DialogContent className="flex max-h-[95vh] flex-col sm:max-w-[97vw]">
+      <DialogContent className="top-0 left-0 flex h-svh w-screen max-w-none translate-x-0 translate-y-0 flex-col rounded-none ring-0 sm:max-w-none md:px-6 data-open:zoom-in-100">
         <DialogHeader>
-          <DialogTitle>📣 Campaigns</DialogTitle>
+          <DialogTitle className="flex items-center gap-2">
+            {chan === 'wa' ? (
+              <>
+                <WhatsAppIcon className="size-5 text-[#128C7E]" /> WhatsApp Pre-Campaign
+              </>
+            ) : (
+              <>
+                <Megaphone className="size-5 text-violet-600" /> Campaigns
+              </>
+            )}
+          </DialogTitle>
           <DialogDescription asChild>
             <div className="flex flex-wrap items-center gap-2">
               <span>Based on the current dashboard filters &amp; your scope</span>
