@@ -20,6 +20,7 @@ import { MessageLogCell, CalendlyLine, ReachCell } from '@/features/campaigns/Me
 import { Pill } from '@/components/common/badges';
 import { CALL_STATUS_LABEL, callTone } from '@/types/callPriority';
 import type { Spoc } from '@/types/crm';
+import type { HeaderFilter } from '@/components/data-table/types';
 
 /** the grid columns the server can order by — must match the API's sortBy enum */
 export type SpocSort =
@@ -71,6 +72,8 @@ export interface SpocColumn {
   className?: string;
   /** set when the cell can be typed into in place */
   edit?: ColumnEdit;
+  /** CASPA's per-column filter under the heading (needs the table's headerFilters) */
+  headerFilter?: HeaderFilter;
 }
 
 /** the current value of an editable field, always as a string the input can hold */
@@ -116,6 +119,7 @@ export const ALL_COLUMNS: SpocColumn[] = [
     className: 'max-w-[11rem] truncate',
     cell: s => muted(s.designation),
     edit: { fields: ['designation'], width: 'w-[12rem]' },
+    headerFilter: { type: 'text', key: 'designation', placeholder: 'Designation contains…' },
   },
   {
     key: 'department', label: 'Department', group: 'SPOC',
@@ -126,14 +130,17 @@ export const ALL_COLUMNS: SpocColumn[] = [
     key: 'seniority', label: 'Seniority', group: 'SPOC',
     cell: s => muted(s.seniority),
     edit: { fields: ['seniority'], width: 'w-[9rem]' },
+    headerFilter: { type: 'values', key: 'seniority', facet: 'seniority' },
   },
   {
     key: 'roleCategory', label: 'Role category', group: 'SPOC',
     cell: s => muted(s.roleCategory?.label ?? null),
+    headerFilter: { type: 'values', key: 'roleCategoryId', facet: 'roleCategoryId' },
   },
   {
     key: 'decisionAuthority', label: 'Decision authority', group: 'SPOC',
     cell: s => muted(s.decisionAuthority?.label ?? null),
+    headerFilter: { type: 'values', key: 'decisionAuthorityId', facet: 'decisionAuthorityId' },
   },
   {
     key: 'totalExp', label: 'Total exp', group: 'SPOC',
@@ -204,21 +211,25 @@ export const ALL_COLUMNS: SpocColumn[] = [
     key: 'state', label: 'State', group: 'Contact', sort: 'state',
     cell: s => muted(s.state),
     edit: { fields: ['state'], width: 'w-[10rem]' },
+    headerFilter: { type: 'values', key: 'state', facet: 'state' },
   },
   {
     key: 'district', label: 'District', group: 'Contact',
     cell: s => muted(s.district),
     edit: { fields: ['district'], width: 'w-[10rem]' },
+    headerFilter: { type: 'values', key: 'district', facet: 'district' },
   },
   {
     key: 'city', label: 'City', group: 'Contact',
     cell: s => muted(s.city),
     edit: { fields: ['city'], width: 'w-[10rem]' },
+    headerFilter: { type: 'values', key: 'city', facet: 'city' },
   },
   {
     key: 'pincode', label: 'Pincode', group: 'Contact',
     className: 'tabular', cell: s => muted(s.pincode),
     edit: { fields: ['pincode'], width: 'w-[6rem]' },
+    headerFilter: { type: 'text', key: 'pincode', placeholder: 'PIN…' },
   },
   {
     // CASPA "Distance (km)" — from our nearest office
@@ -240,15 +251,18 @@ export const ALL_COLUMNS: SpocColumn[] = [
     key: 'industry', label: 'Industry', group: 'Client',
     className: 'max-w-[11rem] truncate',
     cell: s => muted(s.client.company?.industry?.label ?? null),
+    headerFilter: { type: 'values', key: 'industryId', facet: 'industryId' },
   },
   {
     key: 'category', label: 'Category', group: 'Client',
     className: 'max-w-[10rem] truncate',
     cell: s => muted(s.client.company?.category?.label ?? null),
+    headerFilter: { type: 'values', key: 'clientCategoryId', facet: 'clientCategoryId' },
   },
   {
     key: 'empSize', label: 'Emp size', group: 'Client',
     cell: s => muted(s.client.company?.employeeSize?.label ?? null),
+    headerFilter: { type: 'values', key: 'employeeSizeId', facet: 'employeeSizeId' },
   },
   {
     key: 'group', label: 'Group', group: 'Client',
@@ -281,7 +295,7 @@ export const ALL_COLUMNS: SpocColumn[] = [
         ? <span title={s.client.csr.latestFy ?? ''}>{crore(s.client.csr.latestSpentRs)}</span>
         : dash,
   },
-  { key: 'csrFy', label: 'CSR FY', group: 'Client', cell: s => muted(s.client.csr?.latestFy ?? null) },
+  { key: 'csrFy', label: 'CSR FY', group: 'Client', cell: s => muted(s.client.csr?.latestFy ?? null), headerFilter: { type: 'values', key: 'csrFy', facet: 'csrFy' } },
   // CASPA's other client columns (tbl_csr), as CASPA wrote them
   { key: 'csrCategory', label: 'CSR category', group: 'Client', className: 'whitespace-nowrap', cell: s => muted(s.client.csr?.caspaCsrCategory ?? null) },
   { key: 'authorisedCategory', label: 'Authorised category', group: 'Client', className: 'whitespace-nowrap', cell: s => muted(s.client.csr?.authorisedCategory ?? null) },
@@ -308,10 +322,12 @@ export const ALL_COLUMNS: SpocColumn[] = [
     key: 'salesStatus', label: 'Sales status', group: 'Sales',
     // opens the status history (CASPA activity pop-up, Sales Status tab)
     cell: s => (s.salesStatus?.label ? <ActivityCell spocId={s.id} tab="status">{s.salesStatus.label}</ActivityCell> : dash),
+    headerFilter: { type: 'values', key: 'salesStatusId', facet: 'salesStatusId' },
   },
   {
     key: 'handler', label: 'SPOC by', group: 'Sales',
     cell: s => muted([s.handler?.firstName, s.handler?.lastName].filter(Boolean).join(' ') || null),
+    headerFilter: { type: 'values', key: 'handlerId', facet: 'handlerId' },
   },
   {
     key: 'businessUnit', label: 'Business unit', group: 'Sales',
@@ -417,6 +433,7 @@ export const ALL_COLUMNS: SpocColumn[] = [
     key: 'erp', label: 'ERP', group: 'Sales',
     cell: s => muted(s.erp),
     edit: { fields: ['erp'], width: 'w-[10rem]' },
+    headerFilter: { type: 'text', key: 'erp', placeholder: 'ERP contains…' },
   },
 
   // ── can we trust the row ──
@@ -429,7 +446,7 @@ export const ALL_COLUMNS: SpocColumn[] = [
     className: 'tabular',
     cell: s => (s.validationScore === null ? dash : <span>{s.validationScore}</span>),
   },
-  { key: 'source', label: 'Source', group: 'Data quality', cell: s => muted(s.source?.label ?? null) },
+  { key: 'source', label: 'Source', group: 'Data quality', cell: s => muted(s.source?.label ?? null), headerFilter: { type: 'values', key: 'sourceId', facet: 'sourceId' } },
   {
     key: 'approval', label: 'Approval', group: 'Data quality',
     cell: s => muted(s.approvalStatus ?? null),

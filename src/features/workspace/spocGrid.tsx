@@ -77,6 +77,7 @@ export function spocGridColumns({
             otherView: !fitsView(c.key, groups) || undefined,
             locked: c.key === 'name' || undefined,
             sticky: c.key === 'name' || undefined,
+            headerFilter: c.headerFilter,
             exportValue: s => nodeText(c.cell(s)) || null,
           },
           cell: ({ row }) => {

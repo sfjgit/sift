@@ -954,6 +954,9 @@ export function CommandView() {
           ])
           .filter(([, v]) => v !== undefined)
       ),
+      // the table's own per-column header filters (CASPA's filter-under-the-heading) —
+      // already CSV strings; they narrow this slice the same way the panel's fields do
+      ...grid.state.filters,
       search: search || undefined,
       page: grid.state.page,
       limit: grid.state.limit,
@@ -978,6 +981,7 @@ export function CommandView() {
       u.waDf,
       u.waDt,
       filters,
+      grid.state.filters,
       grid.state.page,
       grid.state.limit,
       grid.state.sort,
@@ -994,6 +998,17 @@ export function CommandView() {
     for (const k of ['page', 'limit', 'sortBy', 'sortDir']) delete rest[k];
     return rest;
   }, [spocParams]);
+  // CASPA's filter-under-the-heading on the roster: each column's dropdown/box reads its values from
+  // /spocs/facet (the same faceted source as the filter panel), scoped to THIS slice — the backend
+  // drops the column being faceted, so each list shows the values still reachable under the rest.
+  // `params` carries the popover's own value-search (q), so it wins over the base slice.
+  const spocHeaderFilters = useMemo(
+    () => ({
+      facets: (field: string, params: ListParams) =>
+        spocsApi.facet({ ...(facetParams as ListParams), ...params, key: field }),
+    }),
+    [facetParams]
+  );
   // a new slice starts the grid at page 1 (and its scroll list over)
   const sliceKey = JSON.stringify(facetParams);
   const lastSlice = useRef(sliceKey);
@@ -2352,6 +2367,7 @@ export function CommandView() {
           rowLabel={s => [s.firstName, s.lastName].filter(Boolean).join(' ')}
           rowHref={s => `/spocs/${s.id}`}
           searchable={false}
+          headerFilters={spocHeaderFilters}
           title="SPOCs"
           titleHint="Every SPOC in this slice — right-click a row for its actions, click a heading to sort, Columns to choose and arrange"
           actions={tableActions}
