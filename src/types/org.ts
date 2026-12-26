@@ -221,6 +221,8 @@ export interface MustRead {
 export interface NoticeInput {
   title: string;
   body?: string;
+  /** an app page (/clients/…) or a web address (https://…) */
+  link?: string;
   priority: boolean;
   to:
     | { kind: 'people'; userIds: string[] }

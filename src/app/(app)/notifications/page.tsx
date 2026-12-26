@@ -20,6 +20,7 @@ import { useConfirm } from '@/components/common/ConfirmProvider';
 import { EmptyState, ErrorState } from '@/components/common/states';
 import { NotificationItem, notificationHref } from '@/components/shell/Notifications';
 import { notificationKeys } from '@/hooks/queries';
+import { openHref } from '@/lib/links';
 import { useAction } from '@/hooks/useResource';
 import { notificationsApi } from '@/lib/api/endpoints';
 import type { AppNotification } from '@/types/org';
@@ -70,7 +71,7 @@ export default function NotificationsPage() {
       await notificationsApi.markRead(n.id).catch(() => undefined);
       void qc.invalidateQueries({ queryKey: notificationKeys.all });
     }
-    router.push(notificationHref(n));
+    openHref(router.push, notificationHref(n));
   };
 
   const switchTab = (t: string) => {

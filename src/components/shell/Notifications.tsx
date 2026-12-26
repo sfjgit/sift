@@ -22,6 +22,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { EmptyState, Spinner } from '@/components/common/states';
 import { notificationsApi } from '@/lib/api/endpoints';
 import { notificationKeys, useUnreadCount } from '@/hooks/queries';
+import { openHref } from '@/lib/links';
 import { tourTarget } from '@/features/tour/tour.constants';
 import { fmtRelative } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -113,7 +114,7 @@ export function NotificationsPopover() {
       await notificationsApi.markRead(n.id).catch(() => undefined);
       void refresh();
     }
-    router.push(notificationHref(n));
+    openHref(router.push, notificationHref(n));
   };
 
   return (

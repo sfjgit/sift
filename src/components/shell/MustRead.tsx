@@ -7,14 +7,15 @@
 //     arrives while they work opens the same way within a minute.
 //   • then, once per login, their other unread notifications: open one, ignore one, ignore all,
 //     or leave them for later.
-// Kept simple on purpose: no links inside a notice yet (a later step).
+// Links (N3, 26 Dec): a notice's link is an "Open" button — in a new tab, so "Got it" still has
+// to be pressed here — and addresses in its message are clickable.
 
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BellRing, Check, Megaphone, X } from 'lucide-react';
+import { BellRing, Check, ExternalLink, Megaphone, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { NotificationItem, notificationHref } from '@/components/shell/Notifications';
@@ -24,6 +25,7 @@ import { notificationsApi } from '@/lib/api/endpoints';
 import { toApiError } from '@/lib/api/client';
 import { fmtDateTime, fmtRelative } from '@/lib/format';
 import { toast } from 'sonner';
+import { Linkified, linkLabel, openHref } from '@/lib/links';
 
 export function MustRead() {
   const { user } = useAuth();
@@ -125,7 +127,7 @@ export function MustRead() {
             </DialogDescription>
             {current.body && (
               <p className="max-h-[45vh] overflow-y-auto pt-1 text-[14px] leading-relaxed whitespace-pre-line">
-                {current.body}
+                <Linkified text={current.body} newTab />
               </p>
             )}
           </div>
@@ -135,9 +137,21 @@ export function MustRead() {
                 ? `${priority.length - 1} more to read after this one`
                 : 'Press “Got it” once you have read it.'}
             </p>
-            <Button onClick={() => void gotIt()} disabled={busy} autoFocus>
-              <Check /> Got it
-            </Button>
+            <div className="flex shrink-0 gap-2">
+              {current.link && (
+                <Button
+                  variant="outline"
+                  // a new tab: this pop-up stays until "Got it"
+                  onClick={() => window.open(current.link!, '_blank', 'noopener,noreferrer')}
+                  title={`Open ${linkLabel(current.link)} in a new tab`}
+                >
+                  <ExternalLink /> Open
+                </Button>
+              )}
+              <Button onClick={() => void gotIt()} disabled={busy} autoFocus>
+                <Check /> Got it
+              </Button>
+            </div>
           </div>
         </DialogContent>
       </Dialog>
@@ -165,7 +179,7 @@ export function MustRead() {
                 onOpen={x => {
                   void notificationsApi.markRead(x.id).then(refresh);
                   setShowUnread(false);
-                  router.push(notificationHref(x));
+                  openHref(router.push, notificationHref(x));
                 }}
               />
               <button

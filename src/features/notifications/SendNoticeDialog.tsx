@@ -3,13 +3,14 @@
 //
 // Send a notice (notices.send — managers and admins). To: some people, my team (who reports
 // to me / whose lead I am), a role, or everyone. "Must read" makes it the pop-up nobody can
-// skip at their next login. Plain text only for now (links are a later step).
+// skip at their next login. A notice can carry a link (N3, 26 Dec): a page of the app — paste its
+// address or pick a client — or a web address; addresses typed in the message become links too.
 
 'use client';
 
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Megaphone } from 'lucide-react';
+import { ExternalLink, Link2, Megaphone } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
@@ -25,11 +26,12 @@ import { Label } from '@/components/ui/label';
 import { Segmented } from '@/components/ui/segmented';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import { UserMultiPicker } from '@/components/pickers/pickers';
+import { ClientPicker, UserMultiPicker } from '@/components/pickers/pickers';
 import { notificationKeys } from '@/hooks/queries';
 import { notificationsApi, rolesApi } from '@/lib/api/endpoints';
 import { toApiError } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
+import { isExternal, linkLabel, toLink } from '@/lib/links';
 import type { NoticeInput } from '@/types/org';
 
 type To = NoticeInput['to']['kind'];
@@ -49,7 +51,11 @@ export function SendNoticeDialog({
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [priority, setPriority] = useState(false);
+  const [linkRaw, setLinkRaw] = useState('');
+  const [clientId, setClientId] = useState('');
   const [busy, setBusy] = useState(false);
+  const link = toLink(linkRaw);
+  const badLink = !!linkRaw.trim() && !link;
   const roles = useQuery({
     queryKey: ['roles', 'for-notice'],
     queryFn: () => rolesApi.list({ limit: 100, page: 1 }),
@@ -60,6 +66,8 @@ export function SendNoticeDialog({
     setTitle('');
     setBody('');
     setPriority(false);
+    setLinkRaw('');
+    setClientId('');
     setUserIds([]);
     setRoleIds([]);
   };
@@ -70,7 +78,9 @@ export function SendNoticeDialog({
       ? 'who gets it'
       : to === 'role' && !roleIds.length
         ? 'a role'
-        : null;
+        : badLink
+          ? 'a working link (a page of the app, or https://…) — or clear it'
+          : null;
 
   const send = async () => {
     if (missing) return toast.error(`Add ${missing}.`);
@@ -85,6 +95,7 @@ export function SendNoticeDialog({
       const r = await notificationsApi.sendNotice({
         title: title.trim(),
         ...(body.trim() && { body: body.trim() }),
+        ...(link && { link }),
         priority,
         to: target,
       });
@@ -195,6 +206,48 @@ export function SendNoticeDialog({
               onChange={e => setBody(e.target.value)}
               placeholder="What they need to know or do."
             />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="notice-link" className="flex items-center gap-1.5">
+              <Link2 className="size-3.5 text-muted-foreground" /> Link (optional)
+            </Label>
+            <div className="flex flex-wrap gap-2">
+              <Input
+                id="notice-link"
+                value={linkRaw}
+                maxLength={500}
+                onChange={e => {
+                  setLinkRaw(e.target.value);
+                  setClientId('');
+                }}
+                placeholder="Paste a page of the app, or a web address"
+                aria-invalid={badLink || undefined}
+                className="min-w-56 flex-1"
+              />
+              <ClientPicker
+                value={clientId}
+                onChange={v => {
+                  setClientId(v ?? '');
+                  setLinkRaw(v ? `/clients/${v}` : '');
+                }}
+                placeholder="or pick a client"
+                clearable
+                className="w-48"
+              />
+            </div>
+            <p className={cn('text-xs', badLink ? 'text-destructive' : 'text-muted-foreground')}>
+              {badLink ? (
+                'That isn’t a link. Copy the address of a page in the app, or a web address starting with https://'
+              ) : link ? (
+                <span className="inline-flex items-center gap-1">
+                  {isExternal(link) && <ExternalLink className="size-3" />}
+                  They get an <b className="font-semibold">Open</b> button →{' '}
+                  {isExternal(link) ? linkRaw.trim() : linkLabel(link)}
+                </span>
+              ) : (
+                'They get an Open button that takes them straight there. Addresses typed in the message become links too.'
+              )}
+            </p>
           </div>
           <label className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 has-[:checked]:border-warning/50 has-[:checked]:bg-warning/5">
             <Switch checked={priority} onCheckedChange={setPriority} className="mt-0.5" />
