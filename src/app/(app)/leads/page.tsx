@@ -13,6 +13,7 @@
 
 import { Fragment, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ChevronDown,
@@ -215,7 +216,9 @@ function LeadsPage() {
   const { isSuperAdmin, can } = usePermissions();
   const canPickOwner = isSuperAdmin || can('clients.assign');
   const qc = useQueryClient();
-  const [tab, setTab] = useState<Tab>('all');
+  // ?tab=pre|mql|sql — the Dashboard's Pre-MQL / MQL / SQL buttons open the board on that stage
+  const asked = useSearchParams().get('tab');
+  const [tab, setTab] = useState<Tab>(TABS.some(t => t.key === asked) ? (asked as Tab) : 'all');
   const [owner, setOwner] = useState<string | null>(null);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');

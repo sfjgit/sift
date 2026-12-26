@@ -1160,7 +1160,6 @@ export function CommandView() {
     (view === 'spocs' ? spocList.data?.meta.pages : clientList.data?.meta.pages) ?? 1
   );
 
-  const toggle = (m: Mark) => setMark(mark === m ? 'none' : m);
   const onSort = (key: SpocSort) =>
     setSlice({ sortBy: key, sortDir: sort.by === key && sort.dir === 'asc' ? 'desc' : 'asc' });
   const slice = [buId && `businessUnitId=${buId}`, slId && `serviceLineId=${slId}`]
@@ -1752,7 +1751,7 @@ export function CommandView() {
               count={d?.funnel.callPriority}
               loading={summary.isLoading}
               active={mark === 'call'}
-              onClick={() => toggle('call')}
+              onClick={() => router.push('/call-priority', { scroll: false })}
               colour="rose"
             />
             <Pill
@@ -1761,7 +1760,7 @@ export function CommandView() {
               count={d?.funnel.preMql}
               loading={summary.isLoading}
               active={mark === 'premql'}
-              onClick={() => toggle('premql')}
+              onClick={() => router.push('/leads?tab=pre', { scroll: false })}
               colour="fuchsia"
             />
             <Pill
@@ -1770,7 +1769,7 @@ export function CommandView() {
               count={d?.funnel.mql}
               loading={summary.isLoading}
               active={mark === 'mql'}
-              onClick={() => toggle('mql')}
+              onClick={() => router.push('/leads?tab=mql', { scroll: false })}
               colour="orange"
             />
             <Pill
@@ -1779,7 +1778,7 @@ export function CommandView() {
               count={d?.funnel.sql}
               loading={summary.isLoading}
               active={mark === 'sql'}
-              onClick={() => toggle('sql')}
+              onClick={() => router.push('/leads?tab=sql', { scroll: false })}
               colour="emerald"
             />
             {mark !== 'none' && (
@@ -2043,16 +2042,39 @@ export function CommandView() {
               </button>
             ))}
 
-            {/* the rest of CASPA's toolbar — real surfaces we already have */}
+            {/* the rest of CASPA's toolbar: each opens full screen over the Dashboard (the
+                pages are intercepted in dashboard/@modal), like CASPA's overlays */}
             <Button
               asChild
               variant="outline"
               size="sm"
-              title="Approvals queue"
+              title="Campaign approvals: waiting for me, created by me, all (CASPA Approvals)"
               className="border-teal-200 text-teal-700 hover:bg-teal-50 dark:border-teal-900 dark:text-teal-300"
             >
-              <Link href="/spoc-releases">
+              <Link href="/campaign-approvals" scroll={false}>
                 <CheckCheck /> Approvals
+              </Link>
+            </Button>
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              title="Calls, meetings and follow-ups logged against SPOCs"
+              className="border-sky-200 text-sky-700 hover:bg-sky-50 dark:border-sky-900 dark:text-sky-300"
+            >
+              <Link href="/spoc-activity" scroll={false}>
+                <Activity /> SPOC activity
+              </Link>
+            </Button>
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              title="Clients and SPOCs per category - click a number for those records"
+              className="border-indigo-200 text-indigo-700 hover:bg-indigo-50 dark:border-indigo-900 dark:text-indigo-300"
+            >
+              <Link href="/category-report" scroll={false}>
+                <BarChart3 /> Category report
               </Link>
             </Button>
             <Button
