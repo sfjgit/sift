@@ -652,7 +652,7 @@ export const callPriorityApi = {
   history: (spocId: string) =>
     api.get<import('@/types/callPriority').CallEvent[]>(`/spocs/${spocId}/calls`),
   /** 🎯 Pre MQL / MQL / SQL — derived from replies, meetings, deals */
-  leads: (params?: { from?: string; to?: string; userId?: string }) =>
+  leads: (params?: { from?: string; to?: string; userId?: string; owner?: 'me' | 'team' | 'all'; f?: string }) =>
     api.get<import('@/types/callPriority').LeadsBoard>('/leads', params),
   /** CASPA "📞 Added" + "＋ Add Pre MQL" */
   manual: () => api.get<import('@/types/callPriority').PreMqlEntry[]>('/leads/manual'),

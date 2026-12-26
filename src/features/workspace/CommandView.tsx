@@ -1145,6 +1145,18 @@ export function CommandView() {
     return rest;
   }, [drillParams]);
   const segFiltered = !!filterQs || !!buId || !!slId || owner !== 'all';
+
+  // the Leads board + Call priority open from the funnel buttons; carry the dashboard's owner and
+  // its whole filter slice (panel filters + BU + SL + segment) so the board shows the same count
+  // the button did — "every filter moves every number", in the pop-up too
+  const leadsHref = (tab: string) => {
+    const sp = new URLSearchParams(filterQs);
+    if (buId) sp.set('businessUnitId', buId);
+    if (slId) sp.set('serviceLineId', slId);
+    if (seg) sp.set('segment', seg);
+    const f = sp.toString();
+    return `/leads?tab=${tab}&owner=${owner}${f ? `&f=${encodeURIComponent(f)}` : ''}`;
+  };
   const segCounts = useQuery({
     queryKey: ['spocs', 'segments', segParams],
     queryFn: () => spocsApi.segments(segParams),
@@ -1760,7 +1772,7 @@ export function CommandView() {
               count={d?.funnel.preMql}
               loading={summary.isLoading}
               active={mark === 'premql'}
-              onClick={() => router.push('/leads?tab=pre', { scroll: false })}
+              onClick={() => router.push(leadsHref('pre'), { scroll: false })}
               colour="fuchsia"
             />
             <Pill
@@ -1769,7 +1781,7 @@ export function CommandView() {
               count={d?.funnel.mql}
               loading={summary.isLoading}
               active={mark === 'mql'}
-              onClick={() => router.push('/leads?tab=mql', { scroll: false })}
+              onClick={() => router.push(leadsHref('mql'), { scroll: false })}
               colour="orange"
             />
             <Pill
@@ -1778,7 +1790,7 @@ export function CommandView() {
               count={d?.funnel.sql}
               loading={summary.isLoading}
               active={mark === 'sql'}
-              onClick={() => router.push('/leads?tab=sql', { scroll: false })}
+              onClick={() => router.push(leadsHref('sql'), { scroll: false })}
               colour="emerald"
             />
             {mark !== 'none' && (

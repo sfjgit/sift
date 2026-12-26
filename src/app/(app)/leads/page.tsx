@@ -216,9 +216,17 @@ function LeadsPage() {
   const { isSuperAdmin, can } = usePermissions();
   const canPickOwner = isSuperAdmin || can('clients.assign');
   const qc = useQueryClient();
-  // ?tab=pre|mql|sql — the Dashboard's Pre-MQL / MQL / SQL buttons open the board on that stage
-  const asked = useSearchParams().get('tab');
+  // ?tab=pre|mql|sql — the Dashboard's Pre-MQL / MQL / SQL buttons open the board on that stage,
+  // and ?owner=me|team|all carries the dashboard's owner so the board matches the button clicked
+  const sp = useSearchParams();
+  const asked = sp.get('tab');
   const [tab, setTab] = useState<Tab>(TABS.some(t => t.key === asked) ? (asked as Tab) : 'all');
+  const [ownerScope] = useState<'me' | 'team' | 'all' | undefined>(() => {
+    const o = sp.get('owner');
+    return o === 'me' || o === 'team' || o === 'all' ? o : undefined;
+  });
+  // the dashboard's active filter slice, carried so the board matches the button that opened it
+  const [filterF] = useState<string | undefined>(() => sp.get('f') || undefined);
   const [owner, setOwner] = useState<string | null>(null);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -241,8 +249,13 @@ function LeadsPage() {
     enabled: canPickOwner,
   });
   const params = useMemo(
-    () => ({ ...(from && { from }), ...(to && { to }), ...(owner && { userId: owner }) }),
-    [from, to, owner]
+    () => ({
+      ...(from && { from }),
+      ...(to && { to }),
+      ...(owner ? { userId: owner } : ownerScope ? { owner: ownerScope } : {}),
+      ...(filterF ? { f: filterF } : {}),
+    }),
+    [from, to, owner, ownerScope, filterF]
   );
   const q = useQuery({ queryKey: ['leads', params], queryFn: () => callPriorityApi.leads(params) });
   const c = q.data?.counts;
