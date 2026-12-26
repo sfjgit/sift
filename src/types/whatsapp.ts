@@ -3,6 +3,8 @@ export interface WaMessage {
   id: string;
   name: string;
   serviceLine: string | null;
+  /** which BU's list it is for: B2B / B2I / B2G / ALL */
+  bu?: string | null;
   category: string | null;
   summary: string | null;
   imageUrl: string | null;

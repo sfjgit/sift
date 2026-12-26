@@ -109,7 +109,7 @@ import {
 } from '@/components/data-table/RowMenu';
 import { usePermissions } from '@/features/auth/usePermissions';
 import { useMasters, spocHooks } from '@/hooks/queries';
-import { WhatsAppSendDialog } from '@/features/whatsapp/WhatsAppSendDialog';
+import { WhatsAppContactDialog } from '@/features/whatsapp/WhatsAppContactDialog';
 import { ClientHistoryDialog, SpocJourneyDialog } from '@/features/journey/Journey';
 import {
   ClientProgrammesDialog,
@@ -533,6 +533,7 @@ export function CommandView() {
     name: string;
     designation: string | null;
     client: string;
+    phone: string | null;
   } | null>(null);
   useEffect(() => {
     if (!tableFull) return;
@@ -1219,9 +1220,10 @@ export function CommandView() {
         onSelect: () =>
           setWaFor({
             id: s.id,
-            name: s.firstName,
+            name: `${s.firstName} ${s.lastName ?? ''}`.trim(),
             designation: s.designation ?? null,
             client: s.client.name,
+            phone: s.phone ?? null,
           }),
       },
     can('spocs.update') && {
@@ -2480,9 +2482,12 @@ export function CommandView() {
         />
       )}
       {waFor && (
-        <WhatsAppSendDialog
-          spocIds={[waFor.id]}
-          preview={{ name: waFor.name, designation: waFor.designation, client: waFor.client }}
+        <WhatsAppContactDialog
+          spocId={waFor.id}
+          name={waFor.name}
+          designation={waFor.designation}
+          client={waFor.client}
+          phone={waFor.phone}
           onClose={() => setWaFor(null)}
         />
       )}

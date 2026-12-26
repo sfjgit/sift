@@ -152,7 +152,7 @@ export const ALL_COLUMNS: SpocColumn[] = [
             {s.email}
           </a>
         ) : dash}
-        <div data-no-row-click>
+        <div data-no-row-click data-own-popup>
           <ReachCell spocId={s.id} spocName={fullName(s)} reach={s.reach} channel="EMAIL" />
         </div>
       </div>
@@ -170,8 +170,14 @@ export const ALL_COLUMNS: SpocColumn[] = [
             {s.phone}
           </a>
         ) : dash}
-        <div data-no-row-click>
-          <ReachCell spocId={s.id} spocName={fullName(s)} reach={s.reach} channel="WHATSAPP" />
+        <div data-no-row-click data-own-popup>
+          <ReachCell
+            spocId={s.id}
+            spocName={fullName(s)}
+            reach={s.reach}
+            channel="WHATSAPP"
+            who={{ designation: s.designation, client: s.client?.name, phone: s.phone }}
+          />
           <CalendlyLine meet={s.reach?.meet} />
         </div>
       </div>

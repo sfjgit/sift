@@ -33,7 +33,7 @@
 
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
 import { Check, Pencil, X, Lock, Loader2 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -89,6 +89,7 @@ export function InlineCell({
 }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [tip, setTip] = useState(false);
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<string[]>([]);
   const first = useRef<HTMLInputElement>(null);
@@ -233,9 +234,24 @@ export function InlineCell({
   }
 
   if (locked) {
+    const notTheValue = (e: SyntheticEvent<HTMLElement>) =>
+      !e.currentTarget.contains(e.target as Node) ||
+      !!(e.target as Element).closest?.('[data-own-popup]');
     return (
-      <Tooltip>
-        <TooltipTrigger asChild>
+      <Tooltip open={tip} onOpenChange={setTip}>
+        <TooltipTrigger
+          asChild
+          // the lock hint is about the value: not over the WhatsApp / mail marks under it, and not
+          // for focus or pointer moves inside the pop-up those marks open (a portal: React still
+          // bubbles its events here) - else the hint floats over that pop-up and eats its Esc
+          onPointerMove={e => {
+            if (notTheValue(e)) {
+              e.preventDefault();
+              setTip(false);
+            }
+          }}
+          onFocus={e => notTheValue(e) && e.preventDefault()}
+        >
           <span className="group/cell inline-flex items-center gap-1">
             {children}
             <Lock className="h-3 w-3 shrink-0 opacity-0 transition-opacity group-hover/cell:opacity-40" />

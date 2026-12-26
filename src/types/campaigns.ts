@@ -114,6 +114,17 @@ export interface SpocMessage {
     channel: CampaignChannel;
     campaignNo: string | null;
     createdBy?: { id: string; name: string } | null;
+    /** WhatsApp: the approved message it was (CASPA wa_history), so it can be shown as it arrived */
+    wa?: {
+      id: string;
+      name: string;
+      serviceLine: string | null;
+      recordType: string | null;
+      imageUrl: string | null;
+      headerType: string | null;
+      footer: string | null;
+      buttons: unknown;
+    } | null;
   };
   events: { type: string; at: string; text?: string | null; subject?: string | null; reason?: string | null }[];
 }

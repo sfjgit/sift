@@ -36,6 +36,8 @@ import { Spinner } from '@/components/common/states';
 import { spocsApi } from '@/lib/api/endpoints';
 import { usePermissions } from '@/features/auth/usePermissions';
 import { WhatsAppSendDialog } from '@/features/whatsapp/WhatsAppSendDialog';
+import { WhatsAppContactDialog } from '@/features/whatsapp/WhatsAppContactDialog';
+import { WaPhone } from '@/features/whatsapp/WaPhone';
 import { Button } from '@/components/ui/button';
 import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon';
 import { cn } from '@/lib/utils';
@@ -150,16 +152,57 @@ export function ReachCell({
   spocName,
   reach,
   channel,
+  who,
 }: {
   spocId: string;
   spocName: string;
   reach: Reach | undefined;
   channel: Tab;
+  /** WhatsApp: the contact pop-up's header (and a number to send to) */
+  who?: { designation?: string | null; client?: string | null; phone?: string | null };
 }) {
   const [open, setOpen] = useState(false);
   const n = channel === 'EMAIL' ? (reach?.mails ?? 0) : (reach?.wa ?? 0);
   const ok = channel === 'EMAIL' ? reach?.mailDelivered : reach?.waSent;
   const replied = channel === 'EMAIL' ? reach?.mailReplied : reach?.waReplied;
+  const dialog =
+    open &&
+    (channel === 'WHATSAPP' ? (
+      <Fence>
+        <WhatsAppContactDialog
+          spocId={spocId}
+          name={spocName}
+          designation={who?.designation}
+          client={who?.client}
+          phone={who?.phone}
+          onClose={() => setOpen(false)}
+        />
+      </Fence>
+    ) : (
+      <Fence>
+        <MessageLogDialog
+          spocId={spocId}
+          spocName={spocName}
+          initialTab={channel}
+          onClose={() => setOpen(false)}
+        />
+      </Fence>
+    ));
+  // no WhatsApp yet but a number: the mark opens the pop-up to send the first one
+  if (!n && channel === 'WHATSAPP' && who?.phone)
+    return (
+      <>
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          title="No WhatsApp sent yet - open to send one"
+          className="inline-flex items-center gap-1 rounded text-[11px] text-muted-foreground/80 hover:text-[#128C7E]"
+        >
+          <WhatsAppIcon className="size-3" /> send ›
+        </button>
+        {dialog}
+      </>
+    );
   if (!n)
     return (
       <span
@@ -200,16 +243,7 @@ export function ReachCell({
           </Pill>
         )}
       </button>
-      {open && (
-        <Fence>
-          <MessageLogDialog
-            spocId={spocId}
-            spocName={spocName}
-            initialTab={channel}
-            onClose={() => setOpen(false)}
-          />
-        </Fence>
-      )}
+      {dialog}
     </>
   );
 }
@@ -226,7 +260,16 @@ function Content({ m }: { m: SpocMessage }) {
           <b>{m.subject}</b>
         </p>
       )}
-      {m.body ? (
+      {m.body && m.campaign.channel === 'WHATSAPP' ? (
+        <WaPhone
+          className="max-h-[520px] w-[320px]"
+          body={m.body}
+          imageUrl={m.campaign.wa?.imageUrl}
+          headerType={m.campaign.wa?.headerType}
+          footer={m.campaign.wa?.footer}
+          buttons={m.campaign.wa?.buttons}
+        />
+      ) : m.body ? (
         isHtml ? (
           <MailFrame body={m.body} className="h-80 w-full rounded border bg-white" />
         ) : (
