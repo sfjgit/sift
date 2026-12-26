@@ -1481,7 +1481,7 @@ export function CommandView() {
           </DropdownMenuItem>
           {(isSuperAdmin || user?.caspaUserType === 8) && (
             <DropdownMenuItem asChild>
-              <Link href="/sales-review">
+              <Link href="/sales-review" scroll={false}>
                 <TrendingUp /> Sales report
               </Link>
             </DropdownMenuItem>
@@ -2096,7 +2096,7 @@ export function CommandView() {
               title="Every email & WhatsApp campaign, one row each"
               className="border-violet-200 text-violet-700 hover:bg-violet-50 dark:border-violet-900 dark:text-violet-300"
             >
-              <Link href="/campaigns">
+              <Link href="/campaigns" scroll={false}>
                 <Megaphone /> Campaign list
               </Link>
             </Button>
