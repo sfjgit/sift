@@ -17,6 +17,12 @@ import type { ReactNode } from 'react';
 import { LeadBadge } from '@/features/spocs/LeadMark';
 import { fmtDateTime, fmtNumber } from '@/lib/format';
 import { MessageLogCell, CalendlyLine, ReachCell } from '@/features/campaigns/MessageLog';
+import {
+  ProgrammeCount,
+  ClientCampaignsCount,
+  MailHistoryButton,
+  WaHistoryButton,
+} from './CountCells';
 import { Pill } from '@/components/common/badges';
 import { CALL_STATUS_LABEL, callTone } from '@/types/callPriority';
 import type { Spoc } from '@/types/crm';
@@ -150,16 +156,18 @@ export const ALL_COLUMNS: SpocColumn[] = [
   // ── how to reach them ──
   {
     key: 'email', label: 'Email', group: 'Contact', sort: 'email',
-    className: 'max-w-[14rem]',
-    // CASPA L21587: ✓/✗ "a campaign mail was delivered" + "N campaign mails ›" under the address
+    className: 'min-w-[19rem]',
+    // CASPA L21587: ✓/✗ "a campaign mail was delivered" + "N campaign mails ›" — on one line beside the address
     cell: s => (
-      <div className="min-w-0">
+      <div className="flex min-w-0 items-center gap-2">
         {s.email ? (
-          <a href={`mailto:${s.email}`} className="block truncate hover:text-primary" data-no-row-click title={s.email}>
+          <a href={`mailto:${s.email}`} className="min-w-0 flex-1 truncate hover:text-primary" data-no-row-click title={s.email}>
             {s.email}
           </a>
-        ) : dash}
-        <div data-no-row-click data-own-popup>
+        ) : (
+          <span className="flex-1">{dash}</span>
+        )}
+        <div data-no-row-click data-own-popup className="shrink-0 whitespace-nowrap">
           <ReachCell spocId={s.id} spocName={fullName(s)} reach={s.reach} channel="EMAIL" />
         </div>
       </div>
@@ -168,23 +176,29 @@ export const ALL_COLUMNS: SpocColumn[] = [
   },
   {
     key: 'phone', label: 'Mobile', group: 'Contact', sort: 'phone',
-    className: 'whitespace-nowrap',
-    // CASPA: ✓/✗ "WhatsApp sent" + "💬 N WhatsApp msgs ›" under the number
+    className: 'min-w-[12rem] whitespace-nowrap',
+    // CASPA: ✓/✗ "WhatsApp sent" + "💬 N WhatsApp msgs ›" — on one line beside the number
     cell: s => (
-      <div>
-        {s.phone ? (
-          <a href={`tel:${s.phone}`} className="hover:text-primary" data-no-row-click>
-            {s.phone}
-          </a>
-        ) : dash}
+      <div className="min-w-0">
+        <div className="flex items-center gap-2">
+          {s.phone ? (
+            <a href={`tel:${s.phone}`} className="hover:text-primary" data-no-row-click>
+              {s.phone}
+            </a>
+          ) : (
+            dash
+          )}
+          <div data-no-row-click data-own-popup className="shrink-0">
+            <ReachCell
+              spocId={s.id}
+              spocName={fullName(s)}
+              reach={s.reach}
+              channel="WHATSAPP"
+              who={{ designation: s.designation, client: s.client?.name, phone: s.phone }}
+            />
+          </div>
+        </div>
         <div data-no-row-click data-own-popup>
-          <ReachCell
-            spocId={s.id}
-            spocName={fullName(s)}
-            reach={s.reach}
-            channel="WHATSAPP"
-            who={{ designation: s.designation, client: s.client?.name, phone: s.phone }}
-          />
           <CalendlyLine meet={s.reach?.meet} />
         </div>
       </div>
@@ -305,11 +319,11 @@ export const ALL_COLUMNS: SpocColumn[] = [
   { key: 'clientPincode', label: 'Client pincode', group: 'Client', className: 'tabular', cell: s => muted(s.client.locations?.[0]?.pincode ?? null) },
   {
     key: 'skilling', label: 'Skilling programs', group: 'Client', className: 'tabular text-right',
-    cell: s => (s.programs?.skilling ? <span title="Skilling programmes on file (client page → CSR)">{s.programs.skilling}</span> : dash),
+    cell: s => <ProgrammeCount clientId={s.client.id} clientName={s.client.name} kind="skilling" count={s.programs?.skilling ?? 0} />,
   },
   {
     key: 'placement', label: 'Placement execution', group: 'Client', className: 'tabular text-right',
-    cell: s => (s.programs?.placement ? <span title="Placement execution entries on file (client page → CSR)">{s.programs.placement}</span> : dash),
+    cell: s => <ProgrammeCount clientId={s.client.id} clientName={s.client.name} kind="placement" count={s.programs?.placement ?? 0} />,
   },
 
   // ── where it stands commercially ──
@@ -359,7 +373,11 @@ export const ALL_COLUMNS: SpocColumn[] = [
     cell: s => {
       const r = s.reach;
       if (!r?.mails) return dash;
-      return <span title={r.mailReplied ? 'Replied' : r.mailDelivered ? 'Delivered' : 'Sent, not confirmed delivered'}>✉️ {r.mails}{r.mailReplied ? ' ↩' : r.mailDelivered ? ' ✓' : ''}</span>;
+      return (
+        <MailHistoryButton spocId={s.id} spocName={fullName(s)}>
+          <span title={r.mailReplied ? 'Replied' : r.mailDelivered ? 'Delivered' : 'Sent, not confirmed delivered'}>✉️ {r.mails}{r.mailReplied ? ' ↩' : r.mailDelivered ? ' ✓' : ''}</span>
+        </MailHistoryButton>
+      );
     },
   },
   {
@@ -367,17 +385,21 @@ export const ALL_COLUMNS: SpocColumn[] = [
     key: 'whatsapp', label: 'WhatsApp', group: 'Sales', className: 'tabular whitespace-nowrap',
     cell: s => {
       const r = s.reach;
-      if (!r?.wa) return <span className="text-[12px] text-muted-foreground">Not sent</span>;
-      return <span title={r.waReplied ? 'Replied' : r.waSent ? 'Sent' : 'Failed'}>💬 {r.wa}{r.waReplied ? ' ↩' : r.waSent ? ' ✓' : ' ✗'}</span>;
+      if (!r?.wa) return <span data-no-row-click className="text-[12px] text-muted-foreground">Not sent</span>;
+      return (
+        <WaHistoryButton spocId={s.id} spocName={fullName(s)} who={{ designation: s.designation, client: s.client?.name, phone: s.phone }}>
+          <span title={r.waReplied ? 'Replied' : r.waSent ? 'Sent' : 'Failed'}>💬 {r.wa}{r.waReplied ? ' ↩' : r.waSent ? ' ✓' : ' ✗'}</span>
+        </WaHistoryButton>
+      );
     },
   },
   {
     key: 'clientCampaigns', label: 'Client campaigns', group: 'Sales', className: 'tabular text-right',
-    cell: s => (s.campaignsRun?.client ? <span title="Campaigns that reached anyone at this client">{s.campaignsRun.client}</span> : dash),
+    cell: s => <ClientCampaignsCount clientId={s.client.id} clientName={s.client.name} count={s.campaignsRun?.client ?? 0} />,
   },
   {
     key: 'spocCampaigns', label: 'SPOC campaigns', group: 'Sales', className: 'tabular text-right',
-    cell: s => (s.campaignsRun?.spoc ? <span title="Campaigns that reached this SPOC">{s.campaignsRun.spoc}</span> : dash),
+    cell: s => <MessageLogCell spocId={s.id} spocName={fullName(s)} count={s.campaignsRun?.spoc ?? 0} />,
   },
   {
     // CASPA "Assigned Sales": who the CLIENT is assigned to now (SPOC by is the SPOC's owner)

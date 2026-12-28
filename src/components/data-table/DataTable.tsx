@@ -701,11 +701,11 @@ export function DataTable<T>({
 
   const compact = state.density === 'compact';
   const sheet = variant === 'sheet';
-  // sheet rows are h-10; how many blank rows reach the bottom of the grid
+  // sheet rows are h-12; how many blank rows reach the bottom of the grid
   const rowPx =
     typeof window === 'undefined'
-      ? 36
-      : 2.5 * parseFloat(getComputedStyle(document.documentElement).fontSize || '16');
+      ? 48
+      : 3 * parseFloat(getComputedStyle(document.documentElement).fontSize || '16');
   const fillerRows =
     sheet && fits && gridHeight && !query.isLoading && rows.length > 0
       ? Math.max(0, Math.floor((gridHeight - rowPx * (rows.length + 1)) / rowPx))
@@ -1261,8 +1261,8 @@ export function DataTable<T>({
                                   <td
                                     key={c.id}
                                     className={cn(
-                                      'border-b px-3',
-                                      sheet || compact ? 'h-10' : 'h-12'
+                                      'border-b px-4',
+                                      compact ? 'h-10' : 'h-12'
                                     )}
                                   >
                                     <Skeleton
@@ -1309,8 +1309,8 @@ export function DataTable<T>({
                                       className={cn(
                                         'border-b align-middle group-last/row:border-b-0',
                                         sheet
-                                          ? 'h-10 max-w-80 truncate border-r px-3 py-0 last:border-r-0'
-                                          : cn('px-3', compact ? 'h-9 py-1' : 'h-12 py-2'),
+                                          ? 'h-12 max-w-80 truncate border-r px-4 py-1.5 last:border-r-0'
+                                          : cn('px-4', compact ? 'h-9 py-1' : 'h-12 py-2'),
                                         meta?.align === 'right' && 'text-right tabular',
                                         meta?.align === 'center' && 'text-center',
                                         cell.column.id === '__select' && cn(selW, 'px-0 pl-3'),
@@ -1339,7 +1339,7 @@ export function DataTable<T>({
                             <tr ref={sentinelRef as React.Ref<HTMLTableRowElement>} aria-hidden>
                               <td
                                 colSpan={visibleCols.length}
-                                className="h-10 border-b px-3 text-[13px] text-muted-foreground"
+                                className="h-12 border-b px-4 text-[13px] text-muted-foreground"
                               >
                                 <span className="sticky left-3">
                                   {query.isFetching ? 'Loading more…' : 'Scroll for more'}
@@ -1351,7 +1351,7 @@ export function DataTable<T>({
                           {Array.from({ length: moreToLoad ? 0 : fillerRows }).map((_, i) => (
                             <tr key={`fill-${i}`} aria-hidden>
                               {visibleCols.map(c => (
-                                <td key={c.id} className="h-10 border-r border-b last:border-r-0" />
+                                <td key={c.id} className="h-12 border-r border-b last:border-r-0" />
                               ))}
                             </tr>
                           ))}
