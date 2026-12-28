@@ -135,6 +135,13 @@ function DialogDescription({
   );
 }
 
+// Full-screen ("fully blown up like CASPA") dialog surface for dashboard pop-ups.
+// Radix DialogContent already supplies the X close button and Esc-to-close.
+// p-0 + flex-col here: give the content a shrink-0 DialogHeader and a
+// `min-h-0 flex-1 overflow-y-auto` body so long content scrolls inside.
+export const FULLSCREEN_DIALOG =
+  'top-0 left-0 flex h-svh w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none p-0 ring-0 sm:max-w-none data-open:zoom-in-100 data-open:slide-in-from-bottom-2';
+
 export {
   Dialog,
   DialogClose,

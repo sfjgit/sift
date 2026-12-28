@@ -21,6 +21,7 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  FULLSCREEN_DIALOG,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -161,14 +162,16 @@ export function ClientProgrammesDialog({
 }) {
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
-      <DialogContent className="sm:max-w-6xl">
-        <DialogHeader>
+      <DialogContent className={FULLSCREEN_DIALOG}>
+        <DialogHeader className="shrink-0 border-b px-5 py-3 pr-12">
           <DialogTitle>Programmes — {name}</DialogTitle>
           <DialogDescription>
             Skilling programmes and placement executions on record for this client.
           </DialogDescription>
         </DialogHeader>
-        <ClientProgrammesPanel clientId={clientId} {...(initial && { initial })} />
+        <div className="min-h-0 flex-1 overflow-y-auto p-5">
+          <ClientProgrammesPanel clientId={clientId} {...(initial && { initial })} />
+        </div>
       </DialogContent>
     </Dialog>
   );

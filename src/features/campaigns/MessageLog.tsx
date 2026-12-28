@@ -29,6 +29,7 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  FULLSCREEN_DIALOG,
 } from '@/components/ui/dialog';
 import { Segmented } from '@/components/ui/segmented';
 import { Pill, type Tone } from '@/components/common/badges';
@@ -332,13 +333,14 @@ export function MessageLogDialog({
 
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
-      <DialogContent className="sm:max-w-6xl">
-        <DialogHeader>
+      <DialogContent className={FULLSCREEN_DIALOG}>
+        <DialogHeader className="shrink-0 border-b px-5 py-3 pr-12">
           <DialogTitle>Campaign history · {spocName}</DialogTitle>
           <DialogDescription>
             Every campaign message, what the provider reported back, and what was actually sent.
           </DialogDescription>
         </DialogHeader>
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-5">
         <div className="flex items-center gap-2">
           <Segmented
             value={tab}
@@ -476,6 +478,7 @@ export function MessageLogDialog({
             </table>
           </div>
         )}
+        </div>
       </DialogContent>
     </Dialog>
   );

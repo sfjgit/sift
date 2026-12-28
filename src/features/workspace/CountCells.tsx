@@ -16,6 +16,7 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  FULLSCREEN_DIALOG,
 } from '@/components/ui/dialog';
 import { ClientProgrammesDialog } from '@/features/programmes/Programmes';
 import { ClientCampaigns } from '@/features/clients/detail/ClientCampaigns';
@@ -90,14 +91,16 @@ export function ClientCampaignsCount({
       {open && (
         <Fence>
           <Dialog open onOpenChange={o => !o && setOpen(false)}>
-            <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-5xl">
-              <DialogHeader>
+            <DialogContent className={FULLSCREEN_DIALOG}>
+              <DialogHeader className="shrink-0 border-b px-5 py-3 pr-12">
                 <DialogTitle>Campaigns — {clientName}</DialogTitle>
                 <DialogDescription>
                   Every email and WhatsApp campaign that reached a SPOC of this client.
                 </DialogDescription>
               </DialogHeader>
-              <ClientCampaigns clientId={clientId} />
+              <div className="min-h-0 flex-1 overflow-y-auto p-5">
+                <ClientCampaigns clientId={clientId} />
+              </div>
             </DialogContent>
           </Dialog>
         </Fence>
