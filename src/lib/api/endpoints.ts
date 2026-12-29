@@ -123,7 +123,7 @@ import type {
   SpocMessage,
   CampaignTemplate,
 } from '@/types/campaigns';
-import type { FilterOption, LeadStage, SpocFilterOptions, SpocIdListInfo } from '@/types/crm';
+import type { FilterOption, LeadStage, SpocFilterOptions, SpocIdListInfo, SpocRowExtras } from '@/types/crm';
 import type {
   AppNotification,
   AuthLog,
@@ -326,6 +326,9 @@ export const spocsApi = {
   bulkAssign: (spocIds: string[], assignToId: string, reason?: string) =>
     api.patch<BulkResult>('/spocs/bulk-assign', { spocIds, assignToId, reason }),
   toggleKeyAccount: (id: string) => api.post<Spoc>(`/spocs/${id}/key-account`),
+  /** paint-first: the deferred per-row enrichment (campaign/WhatsApp ticks, Calendly, assigned
+   *  sales, comments, open tasks, CASPA ids, programs, campaigns-run) for one visible page of ids */
+  rowExtras: (ids: string[]) => api.post<Record<string, SpocRowExtras>>('/spocs/row-extras', { ids }),
   /** what goes IN the filter dropdowns — the values the data actually holds */
   filterOptions: () => api.get<SpocFilterOptions>('/spocs/filter-options'),
   /** one dropdown's values under every OTHER filter set (CASPA's faceted filter_options) */

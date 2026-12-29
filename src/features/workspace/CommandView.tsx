@@ -887,6 +887,28 @@ export function CommandView() {
     cgridActions.setPage(1);
   }, [sliceKey, gridActions, cgridActions]);
   const spocList = spocHooks.useList(spocParams, { enabled: view === 'spocs' && canSpocs });
+  // Paint-first: the roster renders from spocList at once; the per-row enrichment (campaign/WhatsApp
+  // ticks, Calendly, assigned sales, comments, tasks, CASPA ids, programs, campaigns-run) is fetched
+  // for just the visible ids and merged in a beat later. Every such column is optional on the row, so
+  // the table is fully usable before this lands — it only fills those cells.
+  const spocRowIds = useMemo(() => spocList.data?.data.map(r => r.id) ?? [], [spocList.data]);
+  const spocExtras = useQuery({
+    queryKey: ['spocs', 'row-extras', spocRowIds],
+    queryFn: () => spocsApi.rowExtras(spocRowIds),
+    enabled: view === 'spocs' && spocRowIds.length > 0,
+    staleTime: 60_000,
+  });
+  const spocListMerged = useMemo(() => {
+    const ex = spocExtras.data;
+    if (!spocList.data || !ex) return spocList;
+    return {
+      ...spocList,
+      data: {
+        ...spocList.data,
+        data: spocList.data.data.map(r => (ex[r.id] ? { ...r, ...ex[r.id] } : r)),
+      },
+    };
+  }, [spocList, spocExtras.data]);
   const [exporting, setExporting] = useState(false);
   const [coverage, setCoverage] = useState(false);
   const [csrList, setCsrList] = useState(false);
@@ -2225,7 +2247,7 @@ export function CommandView() {
         <DataTable<Spoc>
           id="dashboard-spocs"
           table={grid}
-          query={spocList}
+          query={spocListMerged}
           columns={gridColumns}
           defaultColumnOrder={SPOC_GRID_ORDER}
           columnAccess={{ table: WS_ACCESS_TABLE, columns: gridColumns }}

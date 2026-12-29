@@ -654,6 +654,13 @@ export interface Spoc {
   revenueBand: LookupRef | null;
 }
 
+/** Paint-first: the per-row enrichment fetched by `spocsApi.rowExtras` after the table renders,
+ *  then merged onto each row. Exactly the optional, list-only columns of {@link Spoc}. */
+export type SpocRowExtras = Pick<
+  Spoc,
+  'reach' | 'assignedSales' | 'comments' | 'openTasks' | 'caspaId' | 'programs' | 'campaignsRun'
+>;
+
 export type LeadStage = 'NONE' | 'PRE_MQL' | 'MQL' | 'SQL';
 export type SpocDataFlag = 'CONTACT_WRONG' | 'EMAIL_WRONG' | 'BOTH_WRONG';
 
