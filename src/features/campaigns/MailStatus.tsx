@@ -73,6 +73,9 @@ export function MailStatusDialog({
   });
   const [which, setWhich] = useState<Which | null>(null);
   const c = q.data?.coverage;
+  // CASPA always has a stage selected and shows its SPOC table — default to Never Contacted so the
+  // table is there on open, never a blank pane.
+  const effective = active || 'fresh';
 
   const cov: { label: string; n?: number; sub?: string; which?: Which }[] = [
     { label: 'Total Clients', n: c?.totalClients, which: 'clients' },
@@ -133,8 +136,8 @@ export function MailStatusDialog({
             <button
               key={s.value}
               type="button"
-              onClick={() => onStage(active === s.value ? '' : s.value)}
-              data-active={active === s.value}
+              onClick={() => onStage(s.value)}
+              data-active={effective === s.value}
               title={
                 s.value === 'fresh'
                   ? 'SPOCs never put in an email campaign'
@@ -154,9 +157,10 @@ export function MailStatusDialog({
         </div>
       </section>
 
-      {/* A stage chip now lists its SPOCs right here (CASPA): the table lives in the pane, it no
-          longer bounces to the main roster. A coverage figure still lists its clients below. */}
-      {active && <StageSpocs params={params} stage={active} />}
+      {/* The picked stage (Never Contacted by default) lists its SPOCs right here (CASPA): the table
+          lives in the pane, it no longer bounces to the main roster. A coverage figure lists its
+          clients below. */}
+      <StageSpocs params={params} stage={effective} />
       {which && <CoverageClients params={params} which={which} />}
     </PaneShell>
   );
@@ -198,9 +202,14 @@ function StageSpocs({ params, stage }: { params: object; stage: string }) {
           <thead className="sticky top-0 z-10">
             <tr>
               <th className="w-8">#</th>
-              <th>Name</th>
-              <th>Designation</th>
               <th>Client</th>
+              <th>Industry</th>
+              <th>CSR Category</th>
+              <th>Authorised Category</th>
+              <th>IT Expenses</th>
+              <th>Client Location</th>
+              <th>SPOC Name</th>
+              <th>Designation</th>
               <th>Email</th>
               <th>Mobile</th>
             </tr>
@@ -208,21 +217,21 @@ function StageSpocs({ params, stage }: { params: object; stage: string }) {
           <tbody>
             {q.isLoading && (
               <tr>
-                <td colSpan={6} className="py-6 text-center text-muted-foreground">
+                <td colSpan={11} className="py-6 text-center text-muted-foreground">
                   Loading…
                 </td>
               </tr>
             )}
             {q.isError && (
               <tr>
-                <td colSpan={6} className="py-6 text-center text-destructive">
+                <td colSpan={11} className="py-6 text-center text-destructive">
                   Could not load SPOCs.
                 </td>
               </tr>
             )}
             {!q.isLoading && !q.isError && !rows.length && (
               <tr>
-                <td colSpan={6} className="py-6 text-center text-muted-foreground">
+                <td colSpan={11} className="py-6 text-center text-muted-foreground">
                   No SPOCs
                 </td>
               </tr>
@@ -231,16 +240,21 @@ function StageSpocs({ params, stage }: { params: object; stage: string }) {
               <tr key={r.id}>
                 <td className="text-muted-foreground">{i + 1}</td>
                 <td>
-                  <Link href={`/spocs/${r.id}`} className="text-primary hover:underline">
+                  <Link href={`/clients/${r.client.id}`} className="text-primary hover:underline">
+                    {r.client.name}
+                  </Link>
+                </td>
+                <td className="text-muted-foreground">{r.client.company?.industry?.label ?? '—'}</td>
+                <td className="text-muted-foreground">{r.client.csr?.caspaCsrCategory ?? '—'}</td>
+                <td className="text-muted-foreground">{r.client.csr?.authorisedCategory ?? '—'}</td>
+                <td className="text-muted-foreground">{r.client.csr?.itExpenses ?? '—'}</td>
+                <td className="text-muted-foreground">{r.client.locations?.[0]?.state ?? '—'}</td>
+                <td>
+                  <Link href={`/spocs/${r.id}`} className="font-medium hover:underline">
                     {r.firstName} {r.lastName ?? ''}
                   </Link>
                 </td>
                 <td className="text-muted-foreground">{r.designation ?? '—'}</td>
-                <td>
-                  <Link href={`/clients/${r.client.id}`} className="hover:underline">
-                    {r.client.name}
-                  </Link>
-                </td>
                 <td className="text-muted-foreground">{r.email ?? '—'}</td>
                 <td className="tabular text-muted-foreground">{r.phone ?? '—'}</td>
               </tr>
