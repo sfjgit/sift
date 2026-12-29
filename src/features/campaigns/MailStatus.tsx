@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api/client';
 import { fmtNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import type { Spoc } from '@/types/crm';
 import { PaneShell } from './PaneShell';
 
 export const MAIL_STAGES = [
@@ -153,8 +154,107 @@ export function MailStatusDialog({
         </div>
       </section>
 
+      {/* A stage chip now lists its SPOCs right here (CASPA): the table lives in the pane, it no
+          longer bounces to the main roster. A coverage figure still lists its clients below. */}
+      {active && <StageSpocs params={params} stage={active} />}
       {which && <CoverageClients params={params} which={which} />}
     </PaneShell>
+  );
+}
+
+function StageSpocs({ params, stage }: { params: object; stage: string }) {
+  const q = useQuery({
+    queryKey: ['spocs', 'mail-status', 'spocs', stage, params],
+    queryFn: () => api.page<Spoc>('/spocs', { ...params, mailStage: stage, page: 1, limit: 100 }),
+  });
+  const [find, setFind] = useState('');
+  const rows = useMemo(() => {
+    const n = find.trim().toLowerCase();
+    const data = q.data?.data ?? [];
+    if (!n) return data;
+    return data.filter(r =>
+      `${r.firstName} ${r.lastName ?? ''} ${r.client?.name ?? ''} ${r.email ?? ''}`
+        .toLowerCase()
+        .includes(n)
+    );
+  }, [q.data, find]);
+  const total = q.data?.meta?.total ?? rows.length;
+
+  return (
+    <section className="flex flex-col gap-2">
+      <div className="flex items-center gap-2">
+        <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+          {mailStageLabel(stage)} · {fmtNumber(total)} SPOCs
+        </h3>
+        <Input
+          value={find}
+          onChange={e => setFind(e.target.value)}
+          placeholder="Find a SPOC…"
+          className="ml-auto h-8 w-56"
+        />
+      </div>
+      <div className="crm-box crm-scroll max-h-[45vh]">
+        <table className="crm-sheet">
+          <thead className="sticky top-0 z-10">
+            <tr>
+              <th className="w-8">#</th>
+              <th>Name</th>
+              <th>Designation</th>
+              <th>Client</th>
+              <th>Email</th>
+              <th>Mobile</th>
+            </tr>
+          </thead>
+          <tbody>
+            {q.isLoading && (
+              <tr>
+                <td colSpan={6} className="py-6 text-center text-muted-foreground">
+                  Loading…
+                </td>
+              </tr>
+            )}
+            {q.isError && (
+              <tr>
+                <td colSpan={6} className="py-6 text-center text-destructive">
+                  Could not load SPOCs.
+                </td>
+              </tr>
+            )}
+            {!q.isLoading && !q.isError && !rows.length && (
+              <tr>
+                <td colSpan={6} className="py-6 text-center text-muted-foreground">
+                  No SPOCs
+                </td>
+              </tr>
+            )}
+            {rows.map((r, i) => (
+              <tr key={r.id}>
+                <td className="text-muted-foreground">{i + 1}</td>
+                <td>
+                  <Link href={`/spocs/${r.id}`} className="text-primary hover:underline">
+                    {r.firstName} {r.lastName ?? ''}
+                  </Link>
+                </td>
+                <td className="text-muted-foreground">{r.designation ?? '—'}</td>
+                <td>
+                  <Link href={`/clients/${r.client.id}`} className="hover:underline">
+                    {r.client.name}
+                  </Link>
+                </td>
+                <td className="text-muted-foreground">{r.email ?? '—'}</td>
+                <td className="tabular text-muted-foreground">{r.phone ?? '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {total > rows.length && (
+        <p className="text-xs text-muted-foreground">
+          Showing the first {fmtNumber(rows.length)} of {fmtNumber(total)} — narrow the dashboard
+          filters to see fewer.
+        </p>
+      )}
+    </section>
   );
 }
 
