@@ -148,6 +148,7 @@ import {
   type FilterValues,
 } from './FilterPanel';
 import { useAuth } from '@/features/auth/AuthProvider';
+import { WS_DEFAULTS, spocParamsFromState } from './params';
 import { IdListFilter } from './IdListFilter';
 import { MailStatusDialog, mailStageLabel } from '@/features/campaigns/MailStatus';
 import { CreateAssignDialog } from '@/features/campaigns/CreateAssign';
@@ -198,96 +199,11 @@ interface Sort {
   by: SpocSort;
   dir: SortDir;
 }
-const DEFAULT_SORT: Sort = { by: 'createdAt', dir: 'desc' };
-
 const PAGE_SIZES = [25, 50, 100] as const;
 
-/**
- * The whole slice, as it appears in the address bar. Only values that differ from these are
- * written, so a default screen has a bare /workspace URL and a working one reads like
- *   /workspace?owner=all&missing=email&sortBy=firstName&page=3
- *
- * Module level on purpose: useUrlState reads it once, and a default that moves is a bug.
- *   owner / view  '' = not chosen; permission and the ownership probe decide
- *   sel           key of the selection basket (src/lib/nav/context.ts), restored on Back
- */
-const WS_DEFAULTS = {
-  owner: '',
-  view: '',
-  bu: null as string | null,
-  sl: null as string | null,
-  mark: 'none',
-  seg: '',
-  missing: [] as string[],
-  has: [] as string[],
-  anyGap: false,
-  dupEmail: false,
-  dupMobile: false,
-  worked: '',
-  wa: '',
-  // CASPA's Programs (clients) chips: skilling:has / skilling:no / placement:has / placement:no
-  prog: [] as string[],
-  state: [] as string[],
-  cols: [] as string[],
-  // the filter panel's own slice (CASPA's f_* set) — see FilterPanel.tsx
-  industryId: [] as string[],
-  clientCategoryId: [] as string[],
-  employeeSizeId: [] as string[],
-  csrFy: [] as string[],
-  groupName: '',
-  listed: '',
-  district: [] as string[],
-  city: [] as string[],
-  pincode: '',
-  designation: '',
-  seniority: [] as string[],
-  roleCategoryId: [] as string[],
-  decisionAuthorityId: [] as string[],
-  orgTypeId: [] as string[],
-  revenueBandId: [] as string[],
-  sourceId: [] as string[],
-  salesStatusId: [] as string[],
-  erp: '',
-  handlerId: [] as string[],
-  assignedTo: [] as string[],
-  callStatus: [] as string[],
-  reached: [] as string[],
-  csrCategory: [] as string[],
-  cState: [] as string[],
-  cDistrict: [] as string[],
-  cPincode: [] as string[],
-  cCountry: [] as string[],
-  region: [] as string[],
-  implementingState: [] as string[],
-  subCategory: [] as string[],
-  yrIn: [] as string[],
-  technologyType: [] as string[],
-  internshipType: [] as string[],
-  sector: [] as string[],
-  subSector: [] as string[],
-  distance: [] as string[],
-  tech: [] as string[],
-  desig: [] as string[],
-  // CASPA's uploaded client / SPOC id list (a SpocIdList id)
-  idset: '',
-  // CASPA's WhatsApp filter: status / message / sent between (see WhatsAppFilter.tsx)
-  // CASPA Mail Status chip (E2): fresh | s0…s5
-  mailStage: '',
-  waSt: '',
-  waM: '',
-  waDf: '',
-  waDt: '',
-  // '1' once a developer clears the priority-designation default, so a reload keeps it cleared
-  desAll: '',
-  modFrom: '',
-  modTo: '',
-  q: '',
-  sortBy: DEFAULT_SORT.by as string,
-  sortDir: DEFAULT_SORT.dir as string,
-  limit: 50,
-  page: 1,
-  sel: '',
-};
+// WS_DEFAULTS (the URL slice) + DEFAULT_SORT + spocParamsFromState now live in ./params so a
+// real page (e.g. /campaigns) can read the same dashboard filters from the URL and build the
+// same query params. One source of truth — see params.ts.
 
 /**
  * CASPA's chip row. Its rules, kept exactly:
@@ -921,71 +837,21 @@ export function CommandView() {
   const owner: Owner = ownerPick ?? (isSuperAdmin || ownsNothing ? 'all' : 'me');
 
   // ── records: the SPOC slice (owner + BU + SL + the active pill) ──
+  // The one mapping of the URL slice → query params lives in ./params (spocParamsFromState) so a
+  // real page can build the exact same params. We pass the resolved owner + the grid's paging,
+  // order and per-column header filters.
   const spocParams = useMemo(
-    () => ({
-      handledBy: owner === 'all' ? undefined : owner,
-      businessUnitId: buId || undefined,
-      serviceLineId: slId || undefined,
-      leadStage:
-        mark === 'premql' ? 'PRE_MQL' : mark === 'mql' ? 'MQL' : mark === 'sql' ? 'SQL' : undefined,
-      callPriority: mark === 'call' ? 'true' : undefined,
-      // chips: `any` is its own mode, so it replaces the specific gaps
-      // the API takes these as CSV (validator.ts `csv()` splits on commas)
-      missing: chips.anyGap ? 'any' : chips.missing.length ? chips.missing.join(',') : undefined,
-      has: chips.has.length ? chips.has.join(',') : undefined,
-      duplicateEmail: chips.dupEmail ? 'true' : undefined,
-      duplicateMobile: chips.dupMobile ? 'true' : undefined,
-      worked: worked || undefined,
-      wa: wa || undefined,
-      prog: prog.length ? prog.join(',') : undefined,
-      segment: seg || undefined,
-      idset: u.idset || undefined,
-      mailStage: u.mailStage || undefined,
-      waSt: u.waSt || undefined,
-      waM: u.waM || undefined,
-      waDf: u.waDf || undefined,
-      waDt: u.waDt || undefined,
-      // the panel's fields: arrays go as CSV, blanks are left out entirely
-      ...Object.fromEntries(
-        Object.entries(filters)
-          .map(([k, v]) => [
-            k,
-            Array.isArray(v) ? (v.length ? v.join(',') : undefined) : v || undefined,
-          ])
-          .filter(([, v]) => v !== undefined)
-      ),
-      // the table's own per-column header filters (CASPA's filter-under-the-heading) —
-      // already CSV strings; they narrow this slice the same way the panel's fields do
-      ...grid.state.filters,
-      search: search || undefined,
-      page: grid.state.page,
-      limit: grid.state.limit,
-      sortBy: grid.state.sort?.id,
-      sortDir: grid.state.sort ? (grid.state.sort.desc ? 'desc' : 'asc') : undefined,
-    }),
-    [
-      owner,
-      buId,
-      slId,
-      mark,
-      search,
-      chips,
-      worked,
-      wa,
-      prog,
-      seg,
-      u.idset,
-      u.mailStage,
-      u.waSt,
-      u.waM,
-      u.waDf,
-      u.waDt,
-      filters,
-      grid.state.filters,
-      grid.state.page,
-      grid.state.limit,
-      grid.state.sort,
-    ]
+    () =>
+      spocParamsFromState(u, {
+        owner,
+        headerFilters: grid.state.filters,
+        search,
+        page: grid.state.page,
+        limit: grid.state.limit,
+        sortBy: grid.state.sort?.id,
+        sortDir: grid.state.sort ? (grid.state.sort.desc ? 'desc' : 'asc') : undefined,
+      }),
+    [u, owner, search, grid.state.filters, grid.state.page, grid.state.limit, grid.state.sort]
   );
   // CASPA's WhatsApp filter: hidden until "💬 WhatsApp filter", open while any of it is set
   const [waOpen, setWaOpen] = useState(false);
@@ -2111,7 +1977,7 @@ export function CommandView() {
               title="Every email & WhatsApp campaign, one row each"
               className="border-violet-200 text-violet-700 hover:bg-violet-50 dark:border-violet-900 dark:text-violet-300"
             >
-              <Link href="/campaigns" scroll={false}>
+              <Link href={`/campaigns${slice ? `?${slice}` : ''}`}>
                 <Megaphone /> Campaign list
               </Link>
             </Button>
