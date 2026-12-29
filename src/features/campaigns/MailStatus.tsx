@@ -18,7 +18,15 @@ import { api } from '@/lib/api/client';
 import { fmtNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Spoc } from '@/types/crm';
+import { crore } from '@/features/workspace/columns';
 import { PaneShell } from './PaneShell';
+
+/** CASPA's money columns (authorised capital, IT expenses) hold a raw rupee figure as text;
+ *  format those as ₹…Cr/L like CASPA, but leave band labels (">400 Cr <500 Cr") untouched. */
+function moneyCell(v: string | null | undefined): string {
+  if (v == null || v === '') return '—';
+  return /^\d+$/.test(String(v).trim()) ? crore(v) : v;
+}
 
 export const MAIL_STAGES = [
   { value: 'fresh', label: 'Never contacted' },
@@ -246,8 +254,8 @@ function StageSpocs({ params, stage }: { params: object; stage: string }) {
                 </td>
                 <td className="text-muted-foreground">{r.client.company?.industry?.label ?? '—'}</td>
                 <td className="text-muted-foreground">{r.client.csr?.caspaCsrCategory ?? '—'}</td>
-                <td className="text-muted-foreground">{r.client.csr?.authorisedCategory ?? '—'}</td>
-                <td className="text-muted-foreground">{r.client.csr?.itExpenses ?? '—'}</td>
+                <td className="tabular text-muted-foreground">{moneyCell(r.client.csr?.authorisedCategory)}</td>
+                <td className="tabular text-muted-foreground">{moneyCell(r.client.csr?.itExpenses)}</td>
                 <td className="text-muted-foreground">{r.client.locations?.[0]?.state ?? '—'}</td>
                 <td>
                   <Link href={`/spocs/${r.id}`} className="font-medium hover:underline">
