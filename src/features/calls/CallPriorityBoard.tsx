@@ -17,6 +17,7 @@ import { Pill } from '@/components/common/badges';
 import { CONTROL, Field, PickPill } from '@/components/caspa/kit';
 import { PageTitle } from '@/components/common/PageHeader';
 import { Combobox } from '@/components/pickers/Combobox';
+import { useAuth } from '@/features/auth/AuthProvider';
 import { usePermissions } from '@/features/auth/usePermissions';
 import { CallHistory } from '@/features/calls/CallLog';
 import { CampaignLink } from '@/features/campaigns/CampaignDetail';
@@ -280,6 +281,7 @@ function AfterCall({ r }: { r: CallPriorityRow }) {
 
 export function CallPriorityBoard() {
   const { isSuperAdmin, can } = usePermissions();
+  const { user } = useAuth();
   const canPickOwner = isSuperAdmin || can('clients.assign');
   const canUpdate = isSuperAdmin || can('spocs.update');
   // ?owner= and ?f= carry the dashboard's owner and filters, so the list holds what its button counted
@@ -354,8 +356,12 @@ export function CallPriorityBoard() {
         <p className="mt-1 text-xs text-muted-foreground">
           {data ? fmtNumber(data.rows.length) : '…'} SPOC(s) from the campaigns of{' '}
           <b>{activeDay ? dayLabel(activeDay, true) : 'the previous working day'}</b>
-          {mine ? ' · added by you' : team ? ' · added by your team' : ''} · client has assigned
-          sales · mobile available - call them today
+          {mine
+            ? ' · assigned to you (Enterprise CSR) or added by you'
+            : team
+              ? ' · assigned to or added by your team'
+              : ''}{' '}
+          · client has assigned sales · mobile available - call them today
           {skipped > 0 && ` · ${fmtNumber(skipped)} left out: no 10-digit mobile`}
         </p>
       </div>
@@ -382,7 +388,7 @@ export function CallPriorityBoard() {
           />
         </Field>
         {canPickOwner && (
-          <Field label="SPOC By" className="w-52" group>
+          <Field label="Call list of" className="w-52" group>
             <Combobox
               value={owner}
               onChange={setOwner}
@@ -489,15 +495,24 @@ export function CallPriorityBoard() {
                       </div>
                     </td>
                     <td>
-                      <button
-                        type="button"
-                        title="Everything that happened with this SPOC"
-                        className="text-left font-semibold text-blue-700 hover:underline dark:text-blue-400"
-                        onClick={() => setHist({ kind: 'spoc', id: r.spocId, name: r.name })}
-                      >
-                        {r.name}
-                      </button>
-                      {!mine && r.owner && (
+                      {r.canOpen ? (
+                        <button
+                          type="button"
+                          title="Everything that happened with this SPOC"
+                          className="text-left font-semibold text-blue-700 hover:underline dark:text-blue-400"
+                          onClick={() => setHist({ kind: 'spoc', id: r.spocId, name: r.name })}
+                        >
+                          {r.name}
+                        </button>
+                      ) : (
+                        <span
+                          className="font-semibold"
+                          title="On your list as the client's Assigned Sales. You can call and save the update here; the full record opens for its SPOC By."
+                        >
+                          {r.name}
+                        </span>
+                      )}
+                      {r.owner && r.owner.id !== user?.id && (
                         <div className="text-[11px] text-muted-foreground">
                           SPOC By {r.owner.name}
                         </div>
