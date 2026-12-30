@@ -15,6 +15,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Check, CONTROL, Field, GO_BTN, PICK_BTN } from '@/components/caspa/kit';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -27,6 +28,7 @@ import { useConfirm } from '@/components/common/ConfirmProvider';
 import { api, toApiError } from '@/lib/api/client';
 import { waCampaignsApi, whatsappApi } from '@/lib/api/endpoints';
 import { fmtDate, fmtDateTime, fmtNumber } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import type { WaMessage } from '@/types/whatsapp';
 import { categoryRank, desigRank } from './CreateAssign';
 import { desigLine, desigScore } from './desigPriority';
@@ -35,6 +37,7 @@ import { useWaRulesMine } from './WaRules';
 import {
   cleanParams,
   SpocTable,
+  WaPager,
   WA_STAGE_INFO,
   WA_STAGES,
   type WaSpocRow,
@@ -179,7 +182,7 @@ export function WaPhone({ m }: { m: WaMessage }) {
             onError={e => (e.currentTarget.style.display = 'none')}
           />
         )}
-        <div className="whitespace-pre-wrap">{fill(m.template?.body ?? '')}</div>
+        <div className="wrap-anywhere whitespace-pre-wrap">{fill(m.template?.body ?? '')}</div>
         {m.template?.footer && (
           <p className="mt-1 text-xs text-muted-foreground">{m.template.footer}</p>
         )}
@@ -222,6 +225,7 @@ export function WaCreatePane({
   own = false,
   initialMsgId,
   initialClient,
+  onHistory,
 }: {
   params: Record<string, unknown>;
   initialStage?: WaStage | 'all';
@@ -230,6 +234,8 @@ export function WaCreatePane({
   initialMsgId?: string | undefined;
   /** CASPA coverage list: a client clicked → its SPOCs here (More filters › Client) */
   initialClient?: string | undefined;
+  /** 📜 My WhatsApp campaigns */
+  onHistory?: () => void;
 }) {
   const qc = useQueryClient();
   const confirm = useConfirm();
@@ -264,6 +270,11 @@ export function WaCreatePane({
   }, [initialClient]);
 
   const base = useMemo(() => ({ ...cleanParams(params), ...(own && { own: '1' }) }), [params, own]);
+  const [seenBase, setSeenBase] = useState(base);
+  if (seenBase !== base) {
+    setSeenBase(base); // another scope or filter: back to its first page
+    setPage(1);
+  }
   const counts = useQuery({
     queryKey: ['wa-camp', 'counts', base],
     queryFn: () => api.get<Counts>('/spocs/wa-camp/counts', base),
@@ -363,7 +374,7 @@ export function WaCreatePane({
   const chainTxt = info.data
     ? info.data.l1
       ? `Level 1: ${info.data.l1.name} → Level 2: ${info.data.l2?.name ?? '—'}`
-      : `Approver: ${info.data.l2?.name ?? '—'}`
+      : (info.data.l2?.name ?? '—')
     : '…';
 
   const check = () => {
@@ -465,91 +476,84 @@ export function WaCreatePane({
     }
   }
 
-  const field = 'flex flex-col gap-0.5';
-  const input = 'h-8 rounded border bg-background px-2';
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="outline" onClick={() => setSettingsOpen(o => !o)}>
+    <div className="space-y-2.5">
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => setSettingsOpen(o => !o)}
+          aria-expanded={settingsOpen}
+        >
           ⚙ Campaign settings {settingsOpen ? '▴ Hide' : '▾ Show'}
         </Button>
         {!settingsOpen && (
           <span className="text-muted-foreground">
-            {stageLabel(stage)} · {msg ? msg.name : 'no message chosen'} · Scheduled {at} ·{' '}
+            · {stageLabel(stage)} · {msg ? msg.name : 'no message chosen'} · Scheduled {at} ·{' '}
             {fmtNumber(sel.size)} selected
           </span>
         )}
       </div>
       {settingsOpen && (
-        <div className="flex flex-wrap items-end gap-3 rounded border p-2">
-          <label className={field}>
-            <span>
-              Contact Stage <b className="text-destructive">*</b>
-            </span>
-            <select
-              className={input}
-              value={stage}
-              title="Which SPOCs to list: never messaged, or the WhatsApp result they are at now"
-              onChange={e => (setStage(e.target.value as WaStage | 'all'), setPage(1), resetPick())}
-            >
-              {[...WA_STAGES, 'all' as const].map(k => (
-                <option key={k} value={k}>
-                  {stageLabel(k)}
-                  {stageN(k)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className={field}>
-            <span>
-              Campaign Category <b className="text-destructive">*</b>
-            </span>
-            <select
-              className={input}
-              value={cat}
-              title="The service line of the WhatsApp messages"
-              onChange={e => setCat(e.target.value)}
-            >
-              <option value="">All categories</option>
-              {cats.map(c => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
-          </label>
-          <label className={field}>
-            <span>
-              Campaign Date <b className="text-destructive">*</b>{' '}
-              <small className="text-muted-foreground">(2+ days ahead)</small>
-            </span>
-            <input
-              type="date"
-              className={input}
-              min={minDate}
-              value={when.date}
-              onChange={e => setWhen(w => ({ ...w, date: e.target.value }))}
-            />
-          </label>
-          <label className={field}>
-            <span>
-              Campaign Time <b className="text-destructive">*</b>
-            </span>
-            <input
-              type="time"
-              step={300}
-              className={input}
-              value={when.time}
-              onChange={e => setWhen(w => ({ ...w, time: e.target.value }))}
-            />
-          </label>
-          <div className={`${field} min-w-[280px] flex-1`}>
-            <span>
-              WhatsApp Message <b className="text-destructive">*</b>{' '}
-              <small className="text-muted-foreground">(templates approved by WhatsApp)</small>
-            </span>
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-start gap-x-4 gap-y-2.5">
+            <Field label="Contact Stage" required>
+              <select
+                className={CONTROL}
+                value={stage}
+                title="Which SPOCs to list: never messaged, or the WhatsApp result they are at now"
+                onChange={e => (
+                  setStage(e.target.value as WaStage | 'all'),
+                  setPage(1),
+                  resetPick()
+                )}
+              >
+                {[...WA_STAGES, 'all' as const].map(k => (
+                  <option key={k} value={k}>
+                    {stageLabel(k)}
+                    {stageN(k)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Campaign Category" required>
+              <select
+                className={CONTROL}
+                value={cat}
+                title="The service line of the WhatsApp messages"
+                onChange={e => setCat(e.target.value)}
+              >
+                <option value="">All categories</option>
+                {cats.map(c => (
+                  <option key={c}>{c}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Campaign Date" hint="(2+ days ahead)" required>
+              <input
+                type="date"
+                className={CONTROL}
+                min={minDate}
+                value={when.date}
+                onChange={e => setWhen(w => ({ ...w, date: e.target.value }))}
+              />
+            </Field>
+            <Field label="Campaign Time" required>
+              <input
+                type="time"
+                step={300}
+                className={CONTROL}
+                value={when.time}
+                onChange={e => setWhen(w => ({ ...w, time: e.target.value }))}
+              />
+            </Field>
+          </div>
+          <Field label="WhatsApp Message" hint="(templates approved by WhatsApp)" required group>
             <div className="flex flex-wrap items-center gap-2">
               <select
-                className={`${input} min-w-[220px] flex-1`}
+                className={cn(CONTROL, 'w-auto min-w-64 flex-1')}
                 value={msgId}
+                aria-label="WhatsApp Message"
                 onChange={e => (setMsgId(e.target.value), setPage(1))}
               >
                 {msgs.isLoading ? (
@@ -573,7 +577,7 @@ export function WaCreatePane({
                 )}
               </select>
               <Button
-                size="sm"
+                className="h-9 text-xs"
                 variant="outline"
                 disabled={!msg}
                 title="See the message as it arrives on the phone"
@@ -583,7 +587,7 @@ export function WaCreatePane({
               </Button>
               {!rules?.off.includes('create') && (
                 <Button
-                  size="sm"
+                  className={cn(GO_BTN, 'h-9')}
                   disabled={busy}
                   title="Schedule the chosen message for the selected SPOCs at the Campaign Date & Time; it goes for 2-level approval first"
                   onClick={schedule}
@@ -593,8 +597,7 @@ export function WaCreatePane({
               )}
               {!rules?.off.includes('send') && (
                 <Button
-                  size="sm"
-                  variant="destructive"
+                  className="ml-2 h-9 bg-teal-700 text-xs text-white hover:bg-teal-800"
                   disabled={busy}
                   title="Queue the chosen message for the selected SPOCs now - no approval, no schedule"
                   onClick={sendNow}
@@ -611,27 +614,24 @@ export function WaCreatePane({
                   : 'not sent to this list yet'}
               </span>
             )}
-          </div>
+          </Field>
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-1.5">
-        <label
-          className="mr-2 flex items-center gap-1"
+      <div className="flex flex-wrap items-center gap-2">
+        <Check
+          checked={skipGot}
+          onChange={on => (setSkipGot(on), setPage(1))}
           title="Leaves out SPOCs who already got the chosen message - they would be refused as 'already messaged'"
         >
-          <input
-            type="checkbox"
-            checked={skipGot}
-            onChange={e => (setSkipGot(e.target.checked), setPage(1))}
-          />
           Skip SPOCs who already got this message
-        </label>
+        </Check>
+        <span className="ml-2" />
         {([25, 50, 100] as const).map(n => (
           <Button
             key={n}
             size="sm"
-            variant="outline"
+            className={PICK_BTN}
             title={`Auto-select ${n} SPOCs: biggest clients first, highest designation first, one SPOC per client per round`}
             onClick={() => pick(n)}
           >
@@ -640,40 +640,59 @@ export function WaCreatePane({
         ))}
         <Button
           size="sm"
-          variant="outline"
+          className={PICK_BTN}
           title="Select every SPOC listed below (one per mobile number)"
           onClick={() => pick('all')}
         >
           All shown
         </Button>
-        <Button size="sm" variant="ghost" title="Clear the selection" onClick={() => pick(0)}>
+        <Button size="sm" className={PICK_BTN} title="Clear the selection" onClick={() => pick(0)}>
           Clear
         </Button>
-        {pickNote && <span className="text-muted-foreground">{pickNote}</span>}
-        <span className="ml-auto">
-          Selected <b>{fmtNumber(sel.size)}</b>
+        <span className="ml-auto text-[13px]">
+          Selected <b className="text-base">{fmtNumber(sel.size)}</b>
         </span>
-        <Button size="sm" variant="outline" onClick={() => setMoreOpen(o => !o)}>
-          🔍 More filters {moreCount ? `(${moreCount})` : ''} {moreOpen ? '▴' : '▾'}
-        </Button>
+        {onHistory && (
+          <Button
+            size="sm"
+            variant="outline"
+            title="WhatsApp campaigns you created and where they are in approval"
+            onClick={onHistory}
+          >
+            📜 History
+          </Button>
+        )}
       </div>
+      {pickNote && <p className="text-muted-foreground">{pickNote}</p>}
+      <Button
+        size="sm"
+        variant="outline"
+        aria-expanded={moreOpen}
+        onClick={() => setMoreOpen(o => !o)}
+      >
+        🔍 More filters{' '}
+        {moreCount > 0 && (
+          <span className="rounded-full bg-amber-600 px-1.5 text-[11px] font-bold text-white">
+            {moreCount}
+          </span>
+        )}{' '}
+        {moreOpen ? '▴' : '▾'}
+      </Button>
       {moreOpen && (
-        <div className="flex flex-wrap items-end gap-2 rounded border p-2">
-          <label className={field}>
-            Search
+        <div className="flex flex-wrap items-end gap-x-4 gap-y-2.5">
+          <Field label="Search">
             <input
               type="search"
-              className={input}
+              className={CONTROL}
               placeholder="Name, client, mobile"
               value={more.q}
               onChange={e => setMore(m => ({ ...m, q: e.target.value }))}
             />
-          </label>
+          </Field>
           {MORE_FIELDS.map(([k, label, allLabel]) => (
-            <label key={k} className={field}>
-              {label}
+            <Field key={k} label={label} className="max-w-56">
               <select
-                className={`${input} max-w-[220px]`}
+                className={CONTROL}
                 value={more[k]}
                 onChange={e => setMore(m => ({ ...m, [k]: e.target.value }))}
               >
@@ -682,16 +701,21 @@ export function WaCreatePane({
                   <option key={v}>{v}</option>
                 ))}
               </select>
-            </label>
+            </Field>
           ))}
-          <Button size="sm" variant="ghost" onClick={() => setMore(NO_MORE)}>
+          <Button size="sm" className={cn(PICK_BTN, 'mb-0.5')} onClick={() => setMore(NO_MORE)}>
             Clear filters
           </Button>
         </div>
       )}
 
       <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
-        <button type="button" className="hover:underline" onClick={() => setInfoOpen(o => !o)}>
+        <button
+          type="button"
+          className="font-semibold text-blue-700 hover:underline dark:text-blue-400"
+          aria-expanded={infoOpen}
+          onClick={() => setInfoOpen(o => !o)}
+        >
           ℹ Approval &amp; schedule info · {infoOpen ? 'Hide' : 'Show'}
         </button>
         <span>· Approval: {chainTxt}</span>
@@ -740,7 +764,7 @@ export function WaCreatePane({
           ` (${fmtNumber(all.length - rows.length)} hidden by More filters)`}
         {skipMsg && ` · skipping those who already got “${msg!.name}”`}
       </div>
-      <div className="crm-box crm-scroll max-h-[48vh]">
+      <div className="crm-box crm-scroll max-h-[55vh]">
         <SpocTable
           rows={rows}
           loading={list.isLoading}
@@ -768,30 +792,12 @@ export function WaCreatePane({
           }}
         />
       </div>
-      {(page > 1 || list.data?.truncated) && (
-        <div className="flex items-center gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={page === 1}
-            onClick={() => setPage(x => x - 1)}
-          >
-            ‹ Previous
-          </Button>
-          <span>
-            Page {page} · {fmtNumber(list.data?.cap ?? 0)} a page (ticks on another page are
-            dropped)
-          </span>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={!list.data?.truncated}
-            onClick={() => setPage(x => x + 1)}
-          >
-            Next ›
-          </Button>
-        </div>
-      )}
+      <WaPager
+        page={page}
+        more={!!list.data?.truncated}
+        note={`Page ${page} · ${fmtNumber(list.data?.cap ?? 0)} a page (ticks on another page are dropped)`}
+        onPage={setPage}
+      />
       {preview && msg && <WaPhonePreview m={msg} onClose={() => setPreview(false)} />}
       {hist && (
         <MessageLogDialog

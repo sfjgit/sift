@@ -381,8 +381,10 @@ export const spocsApi = {
   csrSpent: (params: Record<string, string | number | boolean | undefined>) =>
     api.get<import('@/types/programmes').CsrSpentList>('/spocs/csr-spent', params),
   /** CASPA 📣 Campaign detail (salespeople too, for campaigns that reached their SPOCs) */
-  campaignDetail: (campaignId: string) =>
-    api.get<import('@/types/campaignDetail').CampaignDetail>(`/campaigns/${campaignId}/detail`),
+  campaignDetail: (campaignId: string, mine = false) =>
+    api.get<import('@/types/campaignDetail').CampaignDetail>(`/campaigns/${campaignId}/detail`, {
+      mine: mine ? 1 : undefined,
+    }),
   /** CASPA SPOC activity pop-up: Comments · Tasks · Sales Status · Emails */
   activity: (id: string) =>
     api.get<import('@/types/spocActivity').SpocActivity>(`/spocs/${id}/activity`),
@@ -645,13 +647,16 @@ export const deliveryTrackingApi = {
   remove: (id: string) => api.delete<void>(`/delivery-tracking/${id}`),
 };
 
+type CallListParams = { day?: string; userId?: string; owner?: 'me' | 'team' | 'all'; f?: string };
 export const callPriorityApi = {
   /** CASPA 📞 Call Priority: SPOCs mailed on the previous working day (or ?day=) */
-  list: (params?: { day?: string; userId?: string }) =>
+  list: (params?: CallListParams) =>
     api.get<import('@/types/callPriority').CallPriority>('/call-priority', params),
+  /** the number on the dashboard's button = the rows that list opens with */
+  count: (params?: CallListParams) => api.get<{ count: number }>('/call-priority/count', params),
   /** after the call: status, remarks, follow-up, SPOC sales status */
   log: (spocId: string, body: import('@/types/callPriority').LogCallInput) =>
-    api.post<import('@/types/callPriority').CallEvent>(`/spocs/${spocId}/calls`, body),
+    api.post<import('@/types/callPriority').CallEvent | null>(`/spocs/${spocId}/calls`, body),
   history: (spocId: string) =>
     api.get<import('@/types/callPriority').CallEvent[]>(`/spocs/${spocId}/calls`),
   /** 🎯 Pre MQL / MQL / SQL — derived from replies, meetings, deals */
@@ -708,7 +713,6 @@ export const repliesApi = {
 export const campaignsApi = {
   list: (params?: ListParams) => api.get<CampaignListItem[]>('/campaigns', params),
   get: (id: string) => api.get<CampaignDetail>(`/campaigns/${id}`),
-  create: (body: CampaignInput) => api.post<{ id: string }>('/campaigns', body),
   update: (id: string, body: Partial<CampaignInput> & { status?: CampaignDetail['status'] }) =>
     api.patch<void>(`/campaigns/${id}`, body),
   audienceCount: (id: string) => api.get<{ count: number }>(`/campaigns/${id}/audience-count`),

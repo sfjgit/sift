@@ -7,15 +7,12 @@
 // because the selection survives paging, and a bar that says "12 selected" when you only see
 // three of them on screen is how people send the wrong campaign to the wrong list.
 //
-// "New campaign for these" is the hand-off this whole screen is built around: it writes the
-// ticked rows into the basket, records where you are, and sends you to the real campaign page.
-// You come back with the Back bar, selection intact. CASPA opens a dialog here; a dialog cannot
-// grow into the page that actually runs the campaign.
+// "New campaign for these" opens 📣 Create Campaign over the dashboard with the ticked rows selected
+// (30 Dec 2026), as CASPA does; closing it leaves the selection as it was.
 
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { Download, Megaphone, UserCog, X, MessageCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { WhatsAppSendDialog } from '@/features/whatsapp/WhatsAppSendDialog';
@@ -24,7 +21,7 @@ import { Button } from '@/components/ui/button';
 import { AssignDialog } from '@/features/spocs/AssignDialog';
 import { LeadBulkButtons } from '@/features/spocs/LeadMark';
 import { fmtNumber } from '@/lib/format';
-import { linkWithContext, type BasketRow } from '@/lib/nav/context';
+import type { BasketRow } from '@/lib/nav/context';
 import type { Spoc } from '@/types/crm';
 
 export function BulkBar({
@@ -37,8 +34,7 @@ export function BulkBar({
   canExport,
   onClear,
   onDone,
-  homeHref,
-  homeLabel,
+  onCampaign,
 }: {
   /** everything ticked, across every page visited */
   rows: BasketRow[];
@@ -52,11 +48,9 @@ export function BulkBar({
   canExport: boolean;
   onClear: () => void;
   onDone: () => void;
-  /** where Back should return to, selection and all */
-  homeHref: string;
-  homeLabel: string;
+  /** 📣 Create Campaign on the ticked rows */
+  onCampaign: (spocIds: string[]) => void;
 }) {
-  const router = useRouter();
   const [assigning, setAssigning] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [whatsapping, setWhatsapping] = useState(false);
@@ -64,15 +58,6 @@ export function BulkBar({
   if (!ids.length) return null;
 
   const offPage = ids.length - onPage;
-
-  const startCampaign = () => {
-    const to = linkWithContext('/campaigns/new', {
-      label: homeLabel,
-      href: homeHref,
-      ids,
-    });
-    router.push(`${to}&sel=${encodeURIComponent(ids.slice(0, 500).join(','))}`);
-  };
 
   return (
     <>
@@ -123,7 +108,7 @@ export function BulkBar({
             </Button>
           )}
           {canCampaign && (
-            <Button size="sm" onClick={startCampaign}>
+            <Button size="sm" onClick={() => onCampaign(ids)}>
               <Megaphone /> New campaign for these
             </Button>
           )}

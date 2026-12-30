@@ -11,9 +11,8 @@
 'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { Pencil, Search, Trash2 } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -26,7 +25,16 @@ import { callPriorityApi } from '@/lib/api/endpoints';
 import { fmtDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import {
+  ClientCell,
+  ContactCell,
+  JourneyPath,
+  PersonChip,
+  SpocCell,
+  type OpenHistory,
+} from '@/features/leads/LeadBits';
+import {
   PREMQL_SOURCES,
+  type LeadRow,
   type PreMqlEntry,
   type PreMqlLookup,
   type PreMqlSource,
@@ -234,8 +242,20 @@ export function PreMqlDialog({ entry, onClose }: { entry?: PreMqlEntry; onClose:
   );
 }
 
-/** CASPA "📞 Added" tab */
-export function AddedTable({ canEdit, search }: { canEdit: boolean; search: string }) {
+/** CASPA "📞 Added" tab (renderManual) */
+export function AddedTable({
+  canEdit,
+  search,
+  leads,
+  onOpen,
+}: {
+  canEdit: boolean;
+  search: string;
+  /** the board's leads, for the journey of an added SPOC */
+  leads: LeadRow[];
+  onOpen: OpenHistory;
+}) {
+  const lead = new Map(leads.map(l => [l.spocId, l]));
   const q = useQuery({ queryKey: ['leads-manual'], queryFn: callPriorityApi.manual });
   const [edit, setEdit] = useState<PreMqlEntry | null>(null);
   const del = useAction((id: string) => callPriorityApi.deleteManual(id), {
@@ -261,79 +281,86 @@ export function AddedTable({ canEdit, search }: { canEdit: boolean; search: stri
       <table className="crm-sheet">
         <thead className="sticky top-0 z-10">
           <tr>
-            <th>Received</th>
-            <th>Source</th>
-            <th>SPOC</th>
+            <th>#</th>
             <th>Client</th>
-            <th>Email / mobile</th>
-            <th>Remarks</th>
+            <th>SPOC</th>
+            <th>Email / Mobile</th>
             <th>SPOC By</th>
+            <th>Business Unit</th>
+            <th>Service Line</th>
+            <th>Call received at</th>
+            <th>Came back by</th>
+            <th>Remarks</th>
             <th>Added by</th>
-            {canEdit && <th className="w-20" />}
+            <th>Journey</th>
+            {canEdit && (
+              <th>
+                <span className="sr-only">Actions</span>
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>
           {q.isLoading && (
             <tr>
-              <td colSpan={9} className="py-6 text-center text-muted-foreground">
+              <td colSpan={13} className="py-6 text-center text-muted-foreground">
                 Loading…
               </td>
             </tr>
           )}
           {!q.isLoading && !rows.length && (
             <tr>
-              <td colSpan={9} className="py-6 text-center text-muted-foreground">
-                Nothing added by hand yet.
+              <td colSpan={13} className="py-6 text-center text-muted-foreground">
+                Nothing added yet.
               </td>
             </tr>
           )}
-          {rows.map(r => (
-            <tr key={r.id}>
+          {rows.map((r, i) => (
+            <tr key={r.id} className="align-top">
+              <td className="text-muted-foreground tabular">{i + 1}</td>
+              <td>
+                <ClientCell c={r.client} onOpen={onOpen} />
+              </td>
+              <td>
+                <SpocCell s={r.spoc} onOpen={onOpen} />
+              </td>
+              <td>
+                <ContactCell email={r.spoc.email} phone={r.spoc.phone} />
+              </td>
+              <td>{r.spocBy ? <PersonChip name={r.spocBy.name} /> : 'not set'}</td>
+              <td>{r.spoc.businessUnit.name}</td>
+              <td>{r.spoc.serviceLine.name}</td>
               <td className="whitespace-nowrap">{fmtDateTime(r.receivedAt)}</td>
               <td>{r.source}</td>
-              <td className="whitespace-nowrap">
-                <Link href={`/spocs/${r.spoc.id}`} className="font-medium hover:underline">
-                  {r.spoc.name}
-                </Link>
-                <div className="max-w-48 truncate text-[11px] text-muted-foreground">
-                  {r.spoc.designation ?? ''}
-                </div>
-              </td>
-              <td className="max-w-56 truncate" title={r.client.name}>
-                <Link href={`/clients/${r.client.id}`} className="hover:underline">
-                  {r.client.name}
-                </Link>
-              </td>
-              <td className="text-[13px]">
-                {r.spoc.email ?? '—'}
-                <div className="text-muted-foreground">{r.spoc.phone ?? ''}</div>
-              </td>
               <td className="max-w-80 whitespace-pre-wrap">{r.remarks ?? '—'}</td>
-              <td className="whitespace-nowrap">{r.spocBy?.name ?? '—'}</td>
               <td className="whitespace-nowrap">
                 {r.addedBy?.name ?? '—'}
                 <div className="text-[11px] text-muted-foreground">{fmtDateTime(r.createdAt)}</div>
               </td>
+              <td className="space-y-1">
+                {lead.has(r.spoc.id) && <JourneyPath l={lead.get(r.spoc.id)!} />}
+                <Button
+                  size="xs"
+                  variant="outline"
+                  onClick={() => onOpen({ kind: 'spoc', id: r.spoc.id, name: r.spoc.name })}
+                >
+                  Journey ›
+                </Button>
+              </td>
               {canEdit && (
                 <td className="whitespace-nowrap">
+                  <Button size="xs" variant="outline" onClick={() => setEdit(r)}>
+                    Edit
+                  </Button>{' '}
                   <Button
-                    size="icon-xs"
-                    variant="ghost"
-                    aria-label="Edit"
-                    onClick={() => setEdit(r)}
-                  >
-                    <Pencil />
-                  </Button>
-                  <Button
-                    size="icon-xs"
-                    variant="ghost"
-                    aria-label="Delete"
+                    size="xs"
+                    variant="outline"
                     disabled={del.isPending}
                     onClick={() => {
                       if (confirm(`Remove the Pre MQL entry for ${r.spoc.name}?`)) del.mutate(r.id);
                     }}
                   >
-                    <Trash2 />
+                    Remove
                   </Button>
                 </td>
               )}

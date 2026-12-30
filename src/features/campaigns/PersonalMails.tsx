@@ -10,9 +10,10 @@
 
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { PICK_BTN, PickPill } from '@/components/caspa/kit';
 import { Button } from '@/components/ui/button';
 import { api, toApiError } from '@/lib/api/client';
 import { fmtDateTime, fmtNumber } from '@/lib/format';
@@ -54,7 +55,15 @@ const STATUS: Record<string, string> = {
 // #ccPersonalBox): model picker + 🔑 My Claude key + ✨ Generate personalised template + ➕ Add to
 // queue + status + the generation queue. Kept inline (not a dialog) to match CASPA, which the teams
 // are trained on. Mails are written in the background with the person's own Claude key.
-export function InlinePersonalise({ spocIds }: { spocIds: string[] }) {
+export function InlinePersonalise({
+  spocIds,
+  ticked,
+}: {
+  /** the ticked SPOCs that have no saved mails yet — the only ones ever written (and paid for) */
+  spocIds: string[];
+  /** how many are ticked in all */
+  ticked: number;
+}) {
   const qc = useQueryClient();
   const models = useQuery({
     queryKey: ['personal-mails', 'models'],
@@ -100,11 +109,20 @@ export function InlinePersonalise({ spocIds }: { spocIds: string[] }) {
   const active = (counts.queued ?? 0) + (counts.running ?? 0) + (counts.paused ?? 0);
   const done = counts.done ?? 0;
 
+  // a mail set just finished: the list below learns who has saved mails now
+  const seenDone = useRef<number | null>(null);
+  useEffect(() => {
+    if (!q.data) return;
+    if (seenDone.current !== null && done > seenDone.current)
+      void qc.invalidateQueries({ queryKey: ['campaign-assign', 'check'] });
+    seenDone.current = done;
+  }, [q.data, done, qc]);
+
   return (
     <div className="space-y-2 text-xs">
       <div className="flex flex-wrap items-center gap-2">
         <select
-          className="h-8 rounded-md border bg-background px-2"
+          className="h-9 rounded-md border bg-muted/50 px-2.5 text-[13px]"
           value={pick}
           onChange={e => setModel(e.target.value)}
           title="Claude model used to write the emails"
@@ -130,8 +148,11 @@ export function InlinePersonalise({ spocIds }: { spocIds: string[] }) {
               : 'No key of your own yet'
             : ''}
         </span>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
         <Button
           size="sm"
+          className="bg-amber-600 text-white hover:bg-amber-700"
           disabled={queue.isPending || noKey || none}
           onClick={() => queue.mutate(false)}
           title="Write the six mails for the ticked SPOCs that have none yet (your own Claude key)"
@@ -161,7 +182,9 @@ export function InlinePersonalise({ spocIds }: { spocIds: string[] }) {
       )}
       {none && (
         <p className="text-muted-foreground">
-          Tick SPOCs below — the ones without saved mails are the ones generated.
+          {ticked
+            ? 'Every ticked SPOC already has saved mails.'
+            : 'Tick SPOCs below — the ones without saved mails are the ones generated.'}
         </p>
       )}
       {active > 0 && (
@@ -199,18 +222,37 @@ export function PtplQueuePane() {
     onError: e => toast.error(toApiError(e).message),
   });
   const c = q.data?.counts ?? {};
+  const [only, setOnly] = useState('');
+  const jobs = (q.data?.jobs ?? []).filter(j => !only || j.status === only);
+  const all = Object.values(c).reduce((a, n) => a + n, 0);
   return (
-    <div className="space-y-2 text-xs">
+    <div className="space-y-2.5 text-xs">
       <div className="flex flex-wrap items-center gap-2">
+        <PickPill
+          on={!only}
+          onClick={() => setOnly('')}
+          count={{ n: q.data ? all : undefined, failed: q.isError }}
+        >
+          All
+        </PickPill>
         {Object.keys(STATUS).map(k => (
-          <span key={k} className="rounded border px-1.5 py-0.5">
-            {STATUS[k]} <b>{fmtNumber(c[k] ?? 0)}</b>
-          </span>
+          <PickPill
+            key={k}
+            on={only === k}
+            onClick={() => setOnly(k)}
+            count={{ n: q.data ? (c[k] ?? 0) : undefined, failed: q.isError }}
+          >
+            {STATUS[k]}
+          </PickPill>
         ))}
-        <span className="text-muted-foreground">
-          Claude cost so far ${(q.data?.costUsd ?? 0).toFixed(2)}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <span>
+          Showing {fmtNumber(jobs.length)} of {fmtNumber(only ? (c[only] ?? 0) : all)}
+          {all > (q.data?.jobs.length ?? 0) && ' (the latest 200 are listed)'} · Claude cost so far
+          ${(q.data?.costUsd ?? 0).toFixed(2)}
         </span>
-        <span className="ml-auto flex gap-1">
+        <span className="ml-auto flex gap-2">
           <Button
             size="sm"
             variant="outline"
@@ -229,15 +271,16 @@ export function PtplQueuePane() {
           </Button>
           <Button
             size="sm"
-            variant="outline"
+            className={PICK_BTN}
+            title="Empty the writing queue (mails already written are kept)"
             disabled={!(c.queued || c.paused) || act.isPending}
             onClick={() => act.mutate('clear')}
           >
-            🗑 Clear waiting
+            ■ Stop &amp; clear queue
           </Button>
         </span>
       </div>
-      <div className="crm-box crm-scroll max-h-[55vh]">
+      <div className="crm-box crm-scroll">
         <table className="crm-sheet">
           <thead className="sticky top-0 z-10">
             <tr>
@@ -253,18 +296,20 @@ export function PtplQueuePane() {
             </tr>
           </thead>
           <tbody>
-            {(q.isLoading || q.isError || !q.data?.jobs.length) && (
+            {(q.isLoading || q.isError || !jobs.length) && (
               <tr>
                 <td colSpan={9} className="py-6 text-center text-muted-foreground">
                   {q.isLoading
                     ? 'Loading…'
                     : q.isError
                       ? toApiError(q.error).message
-                      : 'Nothing queued — tick SPOCs in Create Campaign (Personalised, CSR) and use ✍️ Write mails.'}
+                      : only
+                        ? 'No mails with this status in the list'
+                        : 'Nothing queued — tick SPOCs in Create Campaign (Personalised Template) and press ✨ Generate.'}
                 </td>
               </tr>
             )}
-            {q.data?.jobs.map(j => (
+            {jobs.map(j => (
               <tr key={j.id}>
                 <td>{j.spocName}</td>
                 <td>{j.designation}</td>

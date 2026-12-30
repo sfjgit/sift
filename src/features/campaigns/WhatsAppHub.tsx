@@ -13,9 +13,11 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
+import { Count, PickPill, SegSwitch } from '@/components/caspa/kit';
 import { Button } from '@/components/ui/button';
 import { api, toApiError } from '@/lib/api/client';
 import { fmtDate, fmtDateTime, fmtNumber } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import { MessageLogDialog } from './MessageLog';
 
 export const WA_STAGES = ['fresh', 'sent', 'delivered', 'read', 'replied', 'failed'] as const;
@@ -114,11 +116,8 @@ export const cleanParams = (p: Record<string, unknown>) =>
     )
   );
 
-type View =
-  | { kind: 'stage'; stage: WaStage | 'all'; meet: boolean }
-  | { kind: 'clients'; which: 'institutes' | 'done' | 'notdone' };
-
-const COVERAGE: ['institutes' | 'spocs' | 'done' | 'notdone', string, string][] = [
+export type WaCover = 'institutes' | 'spocs' | 'done' | 'notdone';
+const COVERAGE: [WaCover, string, string][] = [
   [
     'institutes',
     'Total Clients',
@@ -137,218 +136,217 @@ const COVERAGE: ['institutes' | 'spocs' | 'done' | 'notdone', string, string][] 
   ],
 ];
 
+const waParams = (params: Record<string, unknown>, own: boolean) => ({
+  ...cleanParams(params),
+  ...(own && { own: '1' }),
+});
+const useWaCounts = (p: Record<string, unknown>) =>
+  useQuery({
+    queryKey: ['wa-camp', 'counts', p],
+    queryFn: () => api.get<Counts>('/spocs/wa-camp/counts', p),
+  });
+
+/** CASPA #wxStrip: whose contacts, and the WhatsApp coverage — above Status, Create Campaign and Templates */
+export function WaCoverageStrip({
+  params,
+  own,
+  onOwn,
+  active,
+  onPick,
+}: {
+  params: Record<string, unknown>;
+  own: boolean;
+  onOwn: (own: boolean) => void;
+  active: WaCover | null;
+  onPick: (w: WaCover) => void;
+}) {
+  const p = useMemo(() => waParams(params, own), [params, own]);
+  const counts = useWaCounts(p);
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <SegSwitch
+        value={own ? 'own' : ''}
+        onChange={v => onOwn(v === 'own')}
+        options={[
+          ['', 'All in my scope'],
+          ['own', 'Only mine'],
+        ]}
+        title="Whose contacts the WhatsApp tabs list"
+      />
+      <span className="ml-auto text-[11px] font-bold tracking-wider uppercase">
+        WhatsApp coverage
+      </span>
+      {COVERAGE.map(([w, label, tip]) => (
+        <button
+          key={w}
+          type="button"
+          title={tip}
+          aria-pressed={active === w}
+          onClick={() => onPick(w)}
+          className={cn(
+            'inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold',
+            active === w ? 'border-teal-700 bg-teal-700 text-white' : 'hover:bg-muted'
+          )}
+        >
+          {label}
+          <Count
+            n={counts.data?.coverage[w]}
+            failed={counts.isError}
+            tone={active === w ? 'on' : w === 'done' ? 'good' : w === 'notdone' ? 'bad' : undefined}
+          />
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** onCreate: CASPA "📣 Create a campaign for these" — opens WA Create Campaign on this Contact Stage */
 export function WaStatusPane({
   params,
+  own,
+  cover = null,
   onCreate,
   meetOnly = false,
 }: {
   params: Record<string, unknown>;
-  onCreate?: (stage: WaStage | 'all', own: boolean, client?: string) => void;
+  own: boolean;
+  /** a coverage number is open: its clients (or every SPOC) instead of the stages */
+  cover?: WaCover | null;
+  onCreate?: (stage: WaStage | 'all', client?: string) => void;
   /** G8 📅 Calendly Meetings tab: open on the SPOCs who booked a Calendly meeting */
   meetOnly?: boolean;
 }) {
-  const [own, setOwn] = useState(false);
-  const [view, setView] = useState<View>(
-    meetOnly
-      ? { kind: 'stage', stage: 'all', meet: true }
-      : { kind: 'stage', stage: 'fresh', meet: false }
+  const [pick, setPick] = useState<{ stage: WaStage | 'all'; meet: boolean }>(
+    meetOnly ? { stage: 'all', meet: true } : { stage: 'fresh', meet: false }
   );
   const [page, setPage] = useState(1);
   const [hist, setHist] = useState<{ id: string; name: string } | null>(null);
-  const p = useMemo(() => ({ ...cleanParams(params), ...(own && { own: '1' }) }), [params, own]);
-  const counts = useQuery({
-    queryKey: ['wa-camp', 'counts', p],
-    queryFn: () => api.get<Counts>('/spocs/wa-camp/counts', p),
-  });
+  const p = useMemo(() => waParams(params, own), [params, own]);
+  const [seenP, setSeenP] = useState(p);
+  if (seenP !== p) {
+    setSeenP(p); // another scope or filter: back to its first page
+    setPage(1);
+  }
+  const counts = useWaCounts(p);
+  const clients = cover && cover !== 'spocs' ? cover : null;
+  const { stage, meet } = cover === 'spocs' ? { stage: 'all' as const, meet: false } : pick;
   const lp = {
     ...p,
     page,
-    ...(view.kind === 'stage'
-      ? { which: 'spocs', stage: view.meet ? 'all' : view.stage, ...(view.meet && { meet: '1' }) }
-      : { which: view.which }),
+    ...(clients
+      ? { which: clients }
+      : { which: 'spocs', stage: meet ? 'all' : stage, ...(meet && { meet: '1' }) }),
   };
   const list = useQuery({
     queryKey: ['wa-camp', 'list', lp],
     queryFn: () => api.get<WaList<WaSpocRow | WaClientRow>>('/spocs/wa-camp/list', lp),
   });
-  const go = (v: View) => {
-    setView(v);
+  const go = (st: WaStage | 'all', m = false) => {
+    setPick({ stage: st, meet: m });
     setPage(1);
   };
   const c = counts.data;
-  const total = (k: WaStage | 'all') =>
-    k === 'all' ? (c?.coverage.spocs ?? 0) : (c?.stages[k] ?? 0);
-  const chip = (active: boolean) =>
-    `flex items-center gap-1.5 rounded-full border px-2.5 py-1 ${active ? 'border-primary bg-primary/10 font-medium' : 'hover:bg-muted'}`;
+  const total = stage === 'all' ? (c?.coverage.spocs ?? 0) : (c?.stages[stage] ?? 0);
+  const n = (v: number | undefined) => ({ n: v, failed: counts.isError });
   const dot = (color: string) => (
     <span className="inline-block size-2 rounded-full" style={{ background: color }} />
   );
-  const n = (v: number | undefined) => (
-    <b className="rounded-full bg-muted px-1.5">{c ? fmtNumber(v ?? 0) : '…'}</b>
-  );
   const rows = list.data?.rows ?? [];
-  const stageView = view.kind === 'stage' ? view : null;
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex rounded border" title="Whose contacts the WhatsApp tabs list">
-          {(
-            [
-              [false, 'All in my scope'],
-              [true, 'Only mine'],
-            ] as const
-          ).map(([v, l]) => (
-            <button
-              key={l}
-              type="button"
-              className={`px-2 py-1 ${own === v ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'}`}
-              onClick={() => (setOwn(v), setPage(1))}
+      {!cover && (
+        <div className="flex flex-wrap items-center gap-2">
+          <PickPill
+            on={stage === 'all' && !meet}
+            title="Every SPOC with a WhatsApp mobile, whatever their result - e.g. to message people again for a different programme"
+            count={n(c?.coverage.spocs)}
+            onClick={() => go('all')}
+          >
+            {dot('#0f766e')}All contacts
+          </PickPill>
+          {WA_STAGES.map(s => (
+            <PickPill
+              key={s}
+              on={stage === s && !meet}
+              title={WA_STAGE_INFO[s].tip}
+              count={n(c?.stages[s])}
+              onClick={() => go(s)}
             >
-              {l}
-            </button>
+              {dot(WA_STAGE_INFO[s].dot)}
+              {WA_STAGE_INFO[s].label}
+            </PickPill>
           ))}
+          <PickPill
+            on={meet}
+            title="Only SPOCs who booked a Calendly meeting"
+            onClick={() => go('all', true)}
+          >
+            {dot('#2563eb')}📅 Calendly meetings
+          </PickPill>
         </div>
-        <span className="ml-auto text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-          WhatsApp coverage
-        </span>
-        {COVERAGE.map(([w, l, tip]) => (
-          <button
-            key={w}
-            type="button"
-            title={tip}
-            className={chip(
-              w === 'spocs'
-                ? view.kind === 'stage' && view.stage === 'all' && !view.meet
-                : view.kind === 'clients' && view.which === w
+      )}
+      <div className="flex min-h-8 flex-wrap items-center gap-3">
+        {clients
+          ? list.data && (
+              <span>
+                {COVERAGE.find(([w]) => w === clients)![1]}:{' '}
+                <b>{fmtNumber(c?.coverage[clients] ?? rows.length)}</b> · click a client to list its
+                SPOCs in WA Create Campaign
+              </span>
+            )
+          : list.data && (
+              <span>
+                {meet
+                  ? 'SPOCs with a Calendly booking'
+                  : `${stage === 'all' ? 'All' : WA_STAGE_INFO[stage].label} SPOCs`}
+                : <b>{fmtNumber(rows.length)}</b>
+                {list.data.truncated && !meet && ` (of ${fmtNumber(total)} — next page below)`} ·
+                click a WhatsApp result for the history
+              </span>
             )}
-            onClick={() =>
-              go(
-                w === 'spocs'
-                  ? { kind: 'stage', stage: 'all', meet: false }
-                  : { kind: 'clients', which: w }
-              )
-            }
-          >
-            {l}
-            <b
-              className={`rounded-full px-1.5 ${w === 'done' ? 'bg-emerald-100 text-emerald-800' : w === 'notdone' ? 'bg-red-100 text-red-800' : 'bg-muted'}`}
-            >
-              {c ? fmtNumber(c.coverage[w]) : '…'}
-            </b>
-          </button>
-        ))}
-      </div>
-      <div className="flex flex-wrap items-center gap-1.5">
-        <button
-          type="button"
-          title="Every SPOC with a WhatsApp mobile, whatever their result - e.g. to message people again for a different programme"
-          className={chip(!!stageView && stageView.stage === 'all' && !stageView.meet)}
-          onClick={() => go({ kind: 'stage', stage: 'all', meet: false })}
-        >
-          {dot('#0f766e')}All contacts{n(total('all'))}
-        </button>
-        {WA_STAGES.map(s => (
-          <button
-            key={s}
-            type="button"
-            title={WA_STAGE_INFO[s].tip}
-            className={chip(!!stageView && stageView.stage === s && !stageView.meet)}
-            onClick={() => go({ kind: 'stage', stage: s, meet: false })}
-          >
-            {dot(WA_STAGE_INFO[s].dot)}
-            {WA_STAGE_INFO[s].label}
-            {n(c?.stages[s])}
-          </button>
-        ))}
-        <button
-          type="button"
-          title="Only SPOCs who booked a Calendly meeting"
-          className={chip(!!stageView?.meet)}
-          onClick={() => go({ kind: 'stage', stage: 'all', meet: true })}
-        >
-          {dot('#2563eb')}📅 Calendly meetings
-        </button>
-      </div>
-      <div className="flex flex-wrap items-center gap-3 text-muted-foreground">
-        {stageView && list.data && (
-          <span>
-            {stageView.meet
-              ? 'SPOCs with a Calendly booking'
-              : stageView.stage === 'all'
-                ? 'All'
-                : WA_STAGE_INFO[stageView.stage].label}{' '}
-            SPOCs: <b className="text-foreground">{fmtNumber(rows.length)}</b>
-            {list.data.truncated &&
-              !stageView.meet &&
-              ` (of ${fmtNumber(total(stageView.stage))} — next page below)`}{' '}
-            · click a WhatsApp result for the history
-          </span>
-        )}
-        {stageView && !stageView.meet && onCreate && !!rows.length && (
+        {!clients && !meet && onCreate && !!rows.length && (
           <Button
             size="sm"
             variant="outline"
             title="Open WA Create Campaign with this Contact Stage"
-            onClick={() => onCreate(stageView.stage, own)}
+            onClick={() => onCreate(stage)}
           >
             📣 Create a campaign for these
           </Button>
         )}
-        <span className="ml-auto">
-          Only SPOCs with a 10-digit mobile in Mobile 1 count. A SPOC is in the stage of the best
-          result any message to them (or to the same mobile) had. The dashboard&apos;s own WhatsApp
-          filter is not used here.
+        <span
+          className="ml-auto cursor-help text-muted-foreground underline decoration-dotted"
+          title="Only SPOCs with a 10-digit mobile in Mobile 1 count. A SPOC is in the stage of the best result any message to them (or to the same mobile) had. The dashboard's own WhatsApp filter is not used here."
+        >
+          ℹ How SPOCs are counted
         </span>
       </div>
       {counts.isError && <p className="text-destructive">{toApiError(counts.error).message}</p>}
       {list.isError && <p className="text-destructive">{toApiError(list.error).message}</p>}
-      <div className="crm-box crm-scroll max-h-[52vh]">
-        {view.kind === 'stage' ? (
-          <SpocTable
-            rows={rows as WaSpocRow[]}
-            loading={list.isLoading}
-            onHistory={r => setHist({ id: r.id, name: r.name })}
-          />
-        ) : (
+      <div className="crm-box crm-scroll max-h-[60vh]">
+        {clients ? (
           <ClientTable
             rows={rows as WaClientRow[]}
             loading={list.isLoading}
             // CASPA: a client clicked → its SPOCs in Create Campaign (Not done → the never-messaged ones)
             {...(onCreate && {
-              onPick: (name: string) =>
-                onCreate(
-                  view.kind === 'clients' && view.which === 'notdone' ? 'fresh' : 'all',
-                  own,
-                  name
-                ),
+              onPick: (name: string) => onCreate(clients === 'notdone' ? 'fresh' : 'all', name),
             })}
+          />
+        ) : (
+          <SpocTable
+            rows={rows as WaSpocRow[]}
+            loading={list.isLoading}
+            onHistory={r => setHist({ id: r.id, name: r.name })}
           />
         )}
       </div>
-      {(page > 1 || list.data?.truncated) && (
-        <div className="flex items-center gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={page === 1}
-            onClick={() => setPage(x => x - 1)}
-          >
-            ‹ Previous
-          </Button>
-          <span>
-            Page {page} · {fmtNumber(list.data?.cap ?? 0)} a page
-          </span>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={!list.data?.truncated}
-            onClick={() => setPage(x => x + 1)}
-          >
-            Next ›
-          </Button>
-        </div>
-      )}
+      <WaPager
+        page={page}
+        more={!!list.data?.truncated}
+        note={`Page ${page} · ${fmtNumber(list.data?.cap ?? 0)} a page`}
+        onPage={setPage}
+      />
       {hist && (
         <MessageLogDialog
           spocId={hist.id}
@@ -357,6 +355,34 @@ export function WaStatusPane({
           onClose={() => setHist(null)}
         />
       )}
+    </div>
+  );
+}
+
+/** ← Previous / Next → under a WhatsApp list; hidden when everything fits on one page */
+export function WaPager({
+  page,
+  more,
+  note,
+  onPage,
+}: {
+  page: number;
+  more: boolean;
+  note: string;
+  onPage: (p: number) => void;
+}) {
+  if (page === 1 && !more) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
+      {note}
+      <span className="ml-auto flex gap-2">
+        <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => onPage(page - 1)}>
+          ← Previous
+        </Button>
+        <Button size="sm" variant="outline" disabled={!more} onClick={() => onPage(page + 1)}>
+          Next →
+        </Button>
+      </span>
     </div>
   );
 }

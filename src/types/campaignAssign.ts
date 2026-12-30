@@ -34,6 +34,8 @@ export interface AssignReason {
 export interface AssignCheck {
   ok: number;
   blocks: Record<string, string>;
+  /** SPOC id → its saved personalised mail set for this category */
+  saved: Record<string, string>;
   reasons: AssignReason[];
   dateBlocked: string | null;
 }
@@ -91,7 +93,12 @@ export interface ChannelSpoc {
   phone: string | null;
   linkedinUrl: string | null;
   callStatus: string | null;
-  client: { id: string; name: string; company: { category: { label: string } | null } | null };
+  client: {
+    id: string;
+    name: string;
+    company: { category: { label: string } | null } | null;
+    csr: { authorisedCategory: string | null; itExpenses: string | null } | null;
+  };
   notesList: {
     content: string;
     createdAt: string;
@@ -107,6 +114,8 @@ export interface ChannelList {
     callEvents: { status: string; prevStatus: string | null; occurredAt: string }[];
     tasks: { title: string; dueAt: string | null; status: string }[];
     mails: number;
+    /** the furthest mail stage reached: 0 First contact … 5, -1 never mailed */
+    mailStage: number;
     lastMail: string | null;
     waSent: number;
     lastWa: string | null;

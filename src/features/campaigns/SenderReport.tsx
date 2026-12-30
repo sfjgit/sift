@@ -12,8 +12,9 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Download } from 'lucide-react';
+import { CONTROL, Field, PickPill } from '@/components/caspa/kit';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { FULLSCREEN_DIALOG } from '@/components/ui/dialog';
 import { api } from '@/lib/api/client';
 import { spocsApi } from '@/lib/api/endpoints';
 import { useLookups } from '@/hooks/queries';
@@ -58,8 +59,6 @@ interface SenderMail {
 }
 
 type DateMode = 'all' | 'day' | 'month' | 'range';
-const SELECT =
-  'h-8 rounded-md border bg-card px-1.5 text-xs focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
 
 const pct = (n: number, of: number) => (of ? `${Math.round((n / of) * 100)}%` : '');
 const ist = (s: string | null) =>
@@ -170,8 +169,9 @@ export function SenderReportDialog({
   return (
     <PaneShell
       inline={inline}
+      bare
       onClose={onClose}
-      className="sm:max-w-6xl"
+      className={cn(FULLSCREEN_DIALOG, 'gap-3 overflow-y-auto p-4 *:shrink-0')}
       title={<>📤 Sender Report</>}
       description={
         <>
@@ -189,91 +189,89 @@ export function SenderReportDialog({
         />
       ) : (
         <>
-          <div className="flex flex-wrap items-end gap-2 text-xs">
-            <div className="flex overflow-hidden rounded-md border">
-              {(['domain', 'email'] as const).map(g => (
-                <button
-                  key={g}
-                  type="button"
-                  onClick={() => setGroup(g)}
-                  className={cn(
-                    'px-2.5 py-1.5',
-                    group === g ? 'bg-primary text-primary-foreground' : 'bg-card'
-                  )}
-                >
-                  By {g}
-                </button>
-              ))}
-            </div>
-            <select
-              value={mode}
-              onChange={e => setMode(e.target.value as DateMode)}
-              className={SELECT}
-            >
-              <option value="all">Any time</option>
-              <option value="day">On a day</option>
-              <option value="month">In a month</option>
-              <option value="range">Date range</option>
-            </select>
+          <div className="flex flex-wrap gap-2">
+            <PickPill on={group === 'domain'} onClick={() => setGroup('domain')}>
+              By Sender Domain
+            </PickPill>
+            <PickPill on={group === 'email'} onClick={() => setGroup('email')}>
+              By Sender Email
+            </PickPill>
+          </div>
+          <div className="flex flex-wrap items-end gap-x-4 gap-y-2.5">
+            <Field label="Filter By">
+              <select
+                value={mode}
+                onChange={e => setMode(e.target.value as DateMode)}
+                className={CONTROL}
+              >
+                <option value="all">All Campaigns</option>
+                <option value="day">Date</option>
+                <option value="month">Month</option>
+                <option value="range">Date Range</option>
+              </select>
+            </Field>
             {mode === 'day' && (
-              <Input
-                type="date"
-                className="h-8 w-36"
-                value={day}
-                onChange={e => setDay(e.target.value)}
-              />
+              <Field label="Date">
+                <input
+                  type="date"
+                  className={CONTROL}
+                  value={day}
+                  onChange={e => setDay(e.target.value)}
+                />
+              </Field>
             )}
             {mode === 'month' && (
-              <Input
-                type="month"
-                className="h-8 w-36"
-                value={month}
-                onChange={e => setMonth(e.target.value)}
-              />
+              <Field label="Month">
+                <input
+                  type="month"
+                  className={CONTROL}
+                  value={month}
+                  onChange={e => setMonth(e.target.value)}
+                />
+              </Field>
             )}
             {mode === 'range' && (
               <>
-                <Input
-                  type="date"
-                  className="h-8 w-36"
-                  value={from}
-                  onChange={e => setFrom(e.target.value)}
-                />
-                <span className="self-center">to</span>
-                <Input
-                  type="date"
-                  className="h-8 w-36"
-                  value={to}
-                  onChange={e => setTo(e.target.value)}
-                />
+                <Field label="From">
+                  <input
+                    type="date"
+                    className={CONTROL}
+                    value={from}
+                    onChange={e => setFrom(e.target.value)}
+                  />
+                </Field>
+                <Field label="To">
+                  <input
+                    type="date"
+                    className={CONTROL}
+                    value={to}
+                    onChange={e => setTo(e.target.value)}
+                  />
+                </Field>
               </>
             )}
-            <select
-              value={srCat}
-              onChange={e => setSrCat(e.target.value)}
-              className={cn(SELECT, 'max-w-48')}
-            >
-              <option value="">All client categories</option>
-              {(cats.data ?? []).map(o => (
-                <option key={o.value} value={o.value}>
-                  {catName(o.value)} ({fmtNumber(o.count)})
-                </option>
-              ))}
-            </select>
-            <select
-              value={srDes}
-              onChange={e => setSrDes(e.target.value)}
-              className={cn(SELECT, 'max-w-56')}
-            >
-              <option value="">All designations</option>
-              {(desigs.data ?? [])
-                .filter(o => !o.value.startsWith('__'))
-                .map(o => (
+            <Field label="Client Category" className="max-w-60">
+              <select value={srCat} onChange={e => setSrCat(e.target.value)} className={CONTROL}>
+                <option value="">All categories</option>
+                {(cats.data ?? []).map(o => (
                   <option key={o.value} value={o.value}>
-                    {o.label} ({fmtNumber(o.count)})
+                    {catName(o.value)} ({fmtNumber(o.count)})
                   </option>
                 ))}
-            </select>
+              </select>
+            </Field>
+            <Field label="Designation" className="max-w-96">
+              <select value={srDes} onChange={e => setSrDes(e.target.value)} className={CONTROL}>
+                <option value="">All designations</option>
+                {(desigs.data ?? [])
+                  .filter(o => !o.value.startsWith('__'))
+                  .map(o => (
+                    <option key={o.value} value={o.value}>
+                      {o.label} ({fmtNumber(o.count)})
+                    </option>
+                  ))}
+              </select>
+            </Field>
             <Button
               size="sm"
               variant="outline"

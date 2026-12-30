@@ -118,7 +118,7 @@ import {
 } from '@/features/programmes/Programmes';
 import { AssignedReportDialog } from '@/features/reports/AssignedReport';
 import { useDebouncedCallback } from 'use-debounce';
-import { coverageApi, spocActivityApi, spocsApi } from '@/lib/api/endpoints';
+import { callPriorityApi, coverageApi, spocActivityApi, spocsApi } from '@/lib/api/endpoints';
 import { useUrlState } from '@/lib/nav/url-state';
 import { useUi } from '@/stores/ui';
 import { fmtNumber } from '@/lib/format';
@@ -151,20 +151,14 @@ import { useAuth } from '@/features/auth/AuthProvider';
 import { WS_DEFAULTS, spocParamsFromState } from './params';
 import { IdListFilter } from './IdListFilter';
 import { MailStatusDialog, mailStageLabel } from '@/features/campaigns/MailStatus';
-import { CreateAssignDialog } from '@/features/campaigns/CreateAssign';
+import { CreateAssignDialog, type CreatePreset } from '@/features/campaigns/CreateAssign';
 import { CampaignHubDialog } from '@/features/campaigns/CampaignHub';
 import type { WaTab } from '@/features/campaigns/WhatsAppTabs';
 import { CampaignHistoryDialog } from '@/features/campaigns/CampaignHistory';
 import { SenderReportDialog } from '@/features/campaigns/SenderReport';
 import { SavedTemplatesDialog } from '@/features/campaigns/SavedTemplates';
 import { WhatsAppBar, WhatsAppFilterRow, waFilterOn, type WaFilterValue } from './WhatsAppFilter';
-import {
-  type BasketRow,
-  dropSelection,
-  linkWithContext,
-  loadSelection,
-  saveSelection,
-} from '@/lib/nav/context';
+import { type BasketRow, dropSelection, loadSelection, saveSelection } from '@/lib/nav/context';
 import { BulkBar } from './BulkBar';
 import { InlineCell } from './InlineEdit';
 import { SpocSummaryDialog } from './SpocSummaryDialog';
@@ -414,7 +408,7 @@ export function CommandView() {
 
   // The screen's state IS the address bar. Back comes home to this exact view, any count can be
   // turned into a link with hrefWith(), and the view can be pasted to a colleague.
-  const { state: u, set: setU, hrefWith, href: hereHref } = useUrlState(WS_DEFAULTS);
+  const { state: u, set: setU, hrefWith } = useUrlState(WS_DEFAULTS);
 
   // '' = not chosen yet, so the ownership probe below may widen for a new joiner
   const ownerPick = (u.owner || null) as Owner | null;
@@ -936,10 +930,8 @@ export function CommandView() {
       setHubOpen(true);
     }
   }
-  // E4 Create & Assign: open on its own, or with the SPOCs ticked in Saved Templates
-  const [createOpen, setCreateOpen] = useState<
-    { spocIds: string[]; category: string } | true | null
-  >(null);
+  // E4 Create & Assign: open on its own, for one client, or with the SPOCs ticked here / in Saved Templates
+  const [createOpen, setCreateOpen] = useState<CreatePreset | true | null>(null);
   // CASPA warms the SPOC Activity figures in the background when the dashboard opens, so the
   // 📋 SPOC Activity page then loads from its 15-minute cache
   useEffect(() => {
@@ -1052,14 +1044,26 @@ export function CommandView() {
   // the Leads board + Call priority open from the funnel buttons; carry the dashboard's owner and
   // its whole filter slice (panel filters + BU + SL + segment) so the board shows the same count
   // the button did — "every filter moves every number", in the pop-up too
-  const leadsHref = (tab: string) => {
+  const sliceF = useMemo(() => {
     const sp = new URLSearchParams(filterQs);
     if (buId) sp.set('businessUnitId', buId);
     if (slId) sp.set('serviceLineId', slId);
     if (seg) sp.set('segment', seg);
-    const f = sp.toString();
-    return `/leads?tab=${tab}&owner=${owner}${f ? `&f=${encodeURIComponent(f)}` : ''}`;
-  };
+    return sp.toString();
+  }, [filterQs, buId, slId, seg]);
+  const sliceQs = `owner=${owner}${sliceF ? `&f=${encodeURIComponent(sliceF)}` : ''}`;
+  const leadsHref = (tab: string) => `/leads?tab=${tab}&${sliceQs}`;
+  // the number on 📞 Call priority = the rows its list opens with (not the hand-set "call today" flag)
+  const callCount = useQuery({
+    queryKey: ['call-priority', 'count', owner, sliceF],
+    queryFn: () =>
+      callPriorityApi.count({
+        owner: owner as 'me' | 'team' | 'all',
+        ...(sliceF && { f: sliceF }),
+      }),
+    enabled: canSpocs && controls,
+    placeholderData: keepPreviousData,
+  });
   const segCounts = useQuery({
     queryKey: ['spocs', 'segments', segParams],
     queryFn: () => spocsApi.segments(segParams),
@@ -1181,7 +1185,7 @@ export function CommandView() {
     can('outreach.manage') && {
       label: 'New campaign for client',
       icon: Megaphone,
-      onSelect: () => router.push(`/campaigns/new?clientId=${s.client.id}`),
+      onSelect: () => setCreateOpen({ clientId: s.client.id, clientName: s.client.name }),
     },
     can('spocs.create') && {
       label: 'Add another SPOC here',
@@ -1246,7 +1250,7 @@ export function CommandView() {
     can('outreach.manage') && {
       label: 'New campaign',
       icon: Megaphone,
-      onSelect: () => router.push(`/campaigns/new?clientId=${c.id}`),
+      onSelect: () => setCreateOpen({ clientId: c.id, clientName: c.name }),
     },
     can('clients.update') && {
       label: 'Edit',
@@ -1663,10 +1667,10 @@ export function CommandView() {
             <Pill
               label={owner === 'me' ? 'My call priority' : 'Call priority'}
               icon={Phone}
-              count={d?.funnel.callPriority}
-              loading={summary.isLoading}
+              count={callCount.data?.count}
+              loading={callCount.isLoading}
               active={mark === 'call'}
-              onClick={() => router.push('/call-priority', { scroll: false })}
+              onClick={() => router.push(`/call-priority?${sliceQs}`, { scroll: false })}
               colour="rose"
             />
             <Pill
@@ -2006,10 +2010,8 @@ export function CommandView() {
 
             <span className="ml-auto" />
             {can('outreach.manage') && (
-              <Button size="sm" asChild>
-                <Link href={`/campaigns/new${slice ? `?${slice}` : ''}`}>
-                  <Megaphone /> New campaign for these
-                </Link>
+              <Button size="sm" onClick={() => setCreateOpen(true)}>
+                <Megaphone /> New campaign for these
               </Button>
             )}
           </div>
@@ -2238,8 +2240,7 @@ export function CommandView() {
             clearPicked();
             refresh();
           }}
-          homeHref={hereHref}
-          homeLabel={`SPOCs · page ${grid.state.page}`}
+          onCampaign={spocIds => setCreateOpen({ spocIds, category: 'CSR', ticked: true })}
         />
       )}
 

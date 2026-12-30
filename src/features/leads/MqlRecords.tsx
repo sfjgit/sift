@@ -10,7 +10,6 @@
 'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { FileText, Search } from 'lucide-react';
 import { toast } from 'sonner';
@@ -23,6 +22,13 @@ import { useAction } from '@/hooks/useResource';
 import { callPriorityApi } from '@/lib/api/endpoints';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import {
+  ClientCell,
+  ContactCell,
+  PersonChip,
+  SpocCell,
+  type OpenHistory,
+} from '@/features/leads/LeadBits';
 import type { MqlRecord, PreMqlLookup } from '@/types/callPriority';
 
 const todayIst = () => new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
@@ -190,7 +196,8 @@ export function AddMqlDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function MqlTable({ search }: { search: string }) {
+/** CASPA "🎯 B2G PreMQL" tab (renderMyMqlTab) */
+export function MqlTable({ search, onOpen }: { search: string; onOpen: OpenHistory }) {
   const [mine, setMine] = useState(false);
   const q = useQuery({
     queryKey: ['leads-mql', mine],
@@ -246,51 +253,49 @@ export function MqlTable({ search }: { search: string }) {
         <table className="crm-sheet">
           <thead className="sticky top-0 z-10">
             <tr>
-              <th>Received</th>
-              <th>SPOC</th>
+              <th>#</th>
+              <th>Lead received</th>
               <th>Client</th>
-              <th>Email / mobile</th>
-              <th>Assigned to</th>
-              <th>PDF</th>
+              <th>SPOC</th>
+              <th>Email / Mobile</th>
+              <th>Assigned To</th>
+              <th>Attachment</th>
               <th>Added by</th>
+              <th>Journey</th>
             </tr>
           </thead>
           <tbody>
             {q.isLoading && (
               <tr>
-                <td colSpan={7} className="py-6 text-center text-muted-foreground">
+                <td colSpan={9} className="py-6 text-center text-muted-foreground">
                   Loading…
                 </td>
               </tr>
             )}
             {!q.isLoading && !rows.length && (
               <tr>
-                <td colSpan={7} className="py-6 text-center text-muted-foreground">
+                <td colSpan={9} className="py-6 text-center text-muted-foreground">
                   {mine ? 'No MQL assigned to you.' : 'No MQL records yet.'}
                 </td>
               </tr>
             )}
-            {rows.map(r => (
-              <tr key={r.id}>
+            {rows.map((r, i) => (
+              <tr key={r.id} className="align-top">
+                <td className="text-muted-foreground tabular">{i + 1}</td>
                 <td className="whitespace-nowrap">{fmtDate(r.receivedOn)}</td>
-                <td className="whitespace-nowrap">
-                  <Link href={`/spocs/${r.spoc.id}`} className="font-medium hover:underline">
-                    {spocName(r.spoc)}
-                  </Link>
-                  <div className="max-w-48 truncate text-[11px] text-muted-foreground">
-                    {r.spoc.designation ?? ''}
-                  </div>
+                <td>
+                  <ClientCell c={r.client} onOpen={onOpen} />
                 </td>
-                <td className="max-w-56 truncate" title={r.client.name}>
-                  <Link href={`/clients/${r.client.id}`} className="hover:underline">
-                    {r.client.name}
-                  </Link>
+                <td>
+                  <SpocCell
+                    s={{ id: r.spoc.id, name: spocName(r.spoc), designation: r.spoc.designation }}
+                    onOpen={onOpen}
+                  />
                 </td>
-                <td className="text-[13px]">
-                  {r.spoc.email ?? '—'}
-                  <div className="text-muted-foreground">{r.spoc.phone ?? ''}</div>
+                <td>
+                  <ContactCell email={r.spoc.email} phone={r.spoc.phone} />
                 </td>
-                <td className="whitespace-nowrap">{r.assignedTo?.name ?? '—'}</td>
+                <td>{r.assignedTo ? <PersonChip name={r.assignedTo.name} /> : 'not set'}</td>
                 <td className="max-w-64">
                   {r.file === 'sift' ? (
                     <Button
@@ -317,6 +322,15 @@ export function MqlTable({ search }: { search: string }) {
                   <div className="text-[11px] text-muted-foreground">
                     {fmtDateTime(r.createdAt)}
                   </div>
+                </td>
+                <td>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    onClick={() => onOpen({ kind: 'spoc', id: r.spoc.id, name: spocName(r.spoc) })}
+                  >
+                    Journey ›
+                  </Button>
                 </td>
               </tr>
             ))}

@@ -12,23 +12,25 @@
 //   ⚙️ Rules (G12)            WaRules.tsx — which WhatsApp parts are on, who is exempt / has none, Send Now limits;
 //                             the tabs switched off for me are hidden (useWaRulesMine)
 //   WhatsApp Approvals (G4)   WaApprovals.tsx — Waiting for me / I created / All, tick + comment, count on the tab
-//   📜 My WhatsApp campaigns (G6) — WaApprovals.tsx WaMyCampaignsDialog
+//   📜 My WhatsApp campaigns (G6) — WaApprovals.tsx WaMyCampaignsDialog, opened by 📜 History in WA Create Campaign
+// Laid out like CASPA (30 Dec): underlined tabs in its order, then the strip "All in my scope / Only mine" +
+// WhatsApp coverage above Status, Create, Templates and Calendly; a coverage number opens its list there.
 // sift never sends: WhatsApp messages are queued for n8n.
 
 'use client';
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Button } from '@/components/ui/button';
+import { StripTab } from '@/components/caspa/kit';
 import { WaBotRoomPane } from './WaBotRoom';
 import { WaRulesPane, useWaRulesMine } from './WaRules';
 import { usePermissions } from '@/features/auth/usePermissions';
 import { WaApprovalsPane, WaMyCampaignsDialog, useWaApprCount } from './WaApprovals';
 import { WaCreatePane } from './WaCreate';
 import { WaEmailReportPane } from './WaEmailReport';
-import { WaReportPane } from './WaReport';
+import { WaReportPane, type WaRepFilters } from './WaReport';
 import { WaTemplatesPane } from './WaTemplates';
-import { WaStatusPane, type WaStage } from './WhatsAppHub';
+import { WaCoverageStrip, WaStatusPane, type WaCover, type WaStage } from './WhatsAppHub';
 
 export type WaTab =
   | 'status'
@@ -46,7 +48,6 @@ const WA_TABS: [WaTab, string, string][] = [
     'WhatsApp Status',
     'Where every SPOC with a WhatsApp mobile stands, and how many clients are fully covered',
   ],
-  ['meet', '📅 Calendly Meetings', 'Only the SPOCs who booked a Calendly meeting'],
   [
     'create',
     'WA Create Campaign',
@@ -58,21 +59,22 @@ const WA_TABS: [WaTab, string, string][] = [
     'The WhatsApp messages approved for this list, as they arrive on the phone',
   ],
   [
+    'approvals',
+    'WhatsApp Approvals',
+    'Scheduled WhatsApp campaigns waiting for your approval, the ones you created, and all',
+  ],
+  [
     'report',
     'WhatsApp Report',
     'Every WhatsApp message and what happened to it: delivered, read, replied, not delivered',
   ],
   [
     'waem',
-    '📧 Email → WhatsApp',
+    '📧 Email → WhatsApp Report',
     'WhatsApp campaigns made from e-mail campaigns: their approval and results',
   ],
+  ['meet', '📅 Calendly Meetings', 'Only the SPOCs who booked a Calendly meeting'],
   ['botroom', '🤖 Bot Room', 'The WhatsApp bots — what they did with your messages'],
-  [
-    'approvals',
-    '✅ WhatsApp Approvals',
-    'Scheduled WhatsApp campaigns waiting for your approval, the ones you created, and all',
-  ],
 ];
 
 export function WhatsAppPane({
@@ -83,8 +85,11 @@ export function WhatsAppPane({
   initialTab?: WaTab;
 }) {
   const [tab, setTab] = useState<WaTab>(initialTab ?? 'status');
+  // CASPA's strip above Status / Create / Templates: whose contacts, and a coverage number opened as a list
+  const [own, setOwn] = useState(false);
   const [hist, setHist] = useState(false);
-  const [repMsg, setRepMsg] = useState('');
+  const [cover, setCover] = useState<WaCover | null>(null);
+  const [rep, setRep] = useState<{ f: Partial<WaRepFilters>; campaign?: string }>({ f: {} });
   const count = useWaApprCount();
   const { can } = usePermissions();
   const rules = useWaRulesMine().data;
@@ -103,10 +108,9 @@ export function WhatsAppPane({
   ];
   const [preset, setPreset] = useState<{
     stage: WaStage | 'all';
-    own: boolean;
     msgId?: string;
     client?: string;
-  }>({ stage: 'fresh', own: false });
+  }>({ stage: 'fresh' });
   if (rules?.none && !can('outreach.manage'))
     return (
       <p className="py-6 text-center text-muted-foreground">
@@ -114,73 +118,102 @@ export function WhatsAppPane({
       </p>
     );
   const shown = tabs.some(([t]) => t === tab) ? tab : (tabs[0]?.[0] ?? 'rules');
+  const strip = ['status', 'create', 'templates', 'meet'].includes(shown);
+  const open = (t: WaTab) => {
+    setTab(t);
+    setCover(null);
+    if (t === 'report') setRep({ f: {} });
+    if (t === 'create') setPreset({ stage: 'fresh' });
+  };
+  const toCreate = (stage: WaStage | 'all', client?: string) => {
+    setPreset({ stage, ...(client && { client }) });
+    setTab('create');
+    setCover(null);
+  };
   return (
-    <div className="space-y-2 text-xs">
-      <div className="flex flex-wrap items-center gap-1">
+    <div className="space-y-2.5 text-xs">
+      <div className="flex flex-wrap items-end border-b">
         {tabs.map(([t, l, hint]) => (
-          <Button
-            key={t}
-            size="sm"
-            variant={shown === t ? 'secondary' : 'ghost'}
-            title={hint}
-            onClick={() => (setTab(t), t === 'report' && setRepMsg(''))}
-          >
+          <StripTab key={t} on={shown === t && !cover} title={hint} onClick={() => open(t)}>
             {l}
             {t === 'approvals' && !!count.data?.mine && (
-              <span className="ml-1 rounded-full bg-destructive px-1.5 text-[10px] text-white">
+              <span className="rounded-full bg-destructive px-1.5 text-[10px] text-white">
                 {count.data.mine}
               </span>
             )}
-          </Button>
+          </StripTab>
         ))}
-        <Button
-          size="sm"
-          variant="ghost"
-          title="WhatsApp campaigns you created and where they are in approval"
-          onClick={() => setHist(true)}
+        <Link
+          href="/whatsapp"
+          title="What you queued for n8n to send"
+          className="-mb-px ml-auto border-b-[3px] border-transparent px-3.5 py-2 text-[13px] font-semibold whitespace-nowrap hover:underline"
         >
-          📜 History
-        </Button>
-        <Button size="sm" variant="ghost" asChild title="What you queued for n8n to send">
-          <Link href="/whatsapp">📜 My scheduled WhatsApp</Link>
-        </Button>
+          📜 My scheduled WhatsApp
+        </Link>
       </div>
-      {(shown === 'status' || shown === 'meet') && (
-        <WaStatusPane
-          key={shown}
-          meetOnly={shown === 'meet'}
+      {strip && (
+        <WaCoverageStrip
           params={params}
-          onCreate={(stage, own, client) => {
-            setPreset(p => ({ ...p, stage, own, ...(client && { client }) }));
-            setTab('create');
-          }}
+          own={own}
+          onOwn={setOwn}
+          active={cover}
+          onPick={setCover}
         />
       )}
-      {shown === 'create' && (
-        <WaCreatePane
+      {strip && cover ? (
+        <WaStatusPane key={cover} params={params} own={own} cover={cover} onCreate={toCreate} />
+      ) : (
+        <>
+          {(shown === 'status' || shown === 'meet') && (
+            <WaStatusPane
+              key={shown}
+              meetOnly={shown === 'meet'}
+              params={params}
+              own={own}
+              onCreate={toCreate}
+            />
+          )}
+          {shown === 'create' && (
+            <WaCreatePane
+              params={params}
+              initialStage={preset.stage}
+              own={own}
+              initialMsgId={preset.msgId}
+              initialClient={preset.client}
+              onHistory={() => setHist(true)}
+            />
+          )}
+          {shown === 'templates' && (
+            <WaTemplatesPane
+              onUse={msgId => {
+                setPreset({ stage: 'fresh', msgId });
+                setTab('create');
+              }}
+              onReport={msg => {
+                setRep({ f: { msg } });
+                setTab('report');
+              }}
+            />
+          )}
+        </>
+      )}
+      {shown === 'report' && (
+        <WaReportPane
+          key={JSON.stringify(rep)}
           params={params}
-          initialStage={preset.stage}
-          own={preset.own}
-          initialMsgId={preset.msgId}
-          initialClient={preset.client}
+          initial={rep.f}
+          campaign={rep.campaign}
+          onLeaveCampaign={() => setRep({ f: {} })}
         />
       )}
-      {shown === 'templates' && (
-        <WaTemplatesPane
-          onUse={msgId => {
-            setPreset(p => ({ ...p, msgId }));
-            setTab('create');
-          }}
-          onReport={msg => {
-            setRepMsg(msg);
+      {shown === 'waem' && (
+        <WaEmailReportPane
+          onOpen={(campaign, res) => {
+            setRep({ f: { camp: campaign, ...(res && { res }) }, campaign });
             setTab('report');
           }}
         />
       )}
-      {shown === 'report' && (
-        <WaReportPane key={repMsg} params={params} initial={{ msg: repMsg }} />
-      )}
-      {shown === 'waem' && <WaEmailReportPane />}
       {shown === 'botroom' && <WaBotRoomPane />}
       {shown === 'approvals' && <WaApprovalsPane />}
       {shown === 'rules' && <WaRulesPane />}
