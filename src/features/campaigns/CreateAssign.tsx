@@ -128,6 +128,14 @@ const ymdDow = (ymd: string) => new Date(`${ymd}T00:00:00Z`).getUTCDay();
 /** personalised only: held back just because its mails aren't written yet — it can still be ticked to write them */
 const NO_MAILS = 'no saved personalised mails';
 
+/** what the screen opens on, instead of the dashboard's filters:
+ *    SPOCs from 🗂 Saved Templates (personalised) · SPOCs ticked on the dashboard · one client's SPOCs */
+export type CreatePreset =
+  | { spocIds: string[]; category: string; ticked?: boolean }
+  | { clientId: string; clientName?: string };
+/** ticked SPOCs listed at most: their ids travel in the address of each list request */
+const MAX_TICKED = 200;
+
 /** the Generic Template option that opens the editor instead of a stored template */
 const TYPE_HERE = '__type__';
 // CASPA renderCcList's columns
@@ -244,14 +252,13 @@ function HolidayEditor() {
 
 export function CreateAssignDialog({
   params,
-  preset,
+  preset: from,
   onClose,
   inline = false,
 }: {
   /** the workspace's list params (every filter) */
   params: object;
-  /** from 🗂 Saved Templates "Use selected for assigning": exactly these SPOCs, personalised */
-  preset?: { spocIds: string[]; category: string };
+  preset?: CreatePreset;
   onClose: () => void;
   /** inside the 📣 Campaigns hub instead of a dialog */
   inline?: boolean;
@@ -260,20 +267,24 @@ export function CreateAssignDialog({
   const { user } = useAuth();
   const { can } = usePermissions();
   const canHolidays = !!user?.isSuperAdmin || can('outreach.manage');
+  const client = from && 'clientId' in from ? from : null;
+  const preset = from && 'spocIds' in from ? from : null;
+  /** from Saved Templates: their mails are written, so the campaign starts as Personalised */
+  const personal = !!preset && !preset.ticked;
   const presetCat = (
     ['CSR', 'KaaS', 'TaaS'].includes(preset?.category ?? '') ? preset!.category : 'CSR'
   ) as AssignCategory;
 
   const [category, setCategory] = useState<AssignCategory>(presetCat);
-  const [stage, setStage] = useState(preset ? 'all' : 'fresh');
+  const [stage, setStage] = useState(from ? 'all' : 'fresh');
   const [pickedDate, setPickedDate] = useState('');
   const [time, setTime] = useState('');
   // CASPA outreach_track (CSR coverage) + attachment_path (a brochure / deck sent with the mail)
   const [outreachTrack, setOutreachTrack] = useState<'' | 'SKILLING' | 'PLACEMENT'>('');
   const [attachmentPath, setAttachmentPath] = useState('');
-  const [mode, setMode] = useState<AssignMode>(preset ? 'personal' : 'template');
+  const [mode, setMode] = useState<AssignMode>(personal ? 'personal' : 'template');
   const [templateType, setTemplateType] = useState<'generic' | 'personal'>(
-    preset ? 'personal' : 'generic'
+    personal ? 'personal' : 'generic'
   );
   const [templateId, setTemplateId] = useState('');
   const [manual, setManual] = useState<Record<string, { subject: string; body: string }>>({
@@ -286,7 +297,13 @@ export function CreateAssignDialog({
   const [sel, setSel] = useState<Set<string>>(
     () => new Set((preset?.spocIds ?? []).slice(0, MAX_SEL))
   );
-  const [note, setNote] = useState('');
+  const [note, setNote] = useState(() => {
+    const n = preset?.spocIds.length ?? 0;
+    return n > MAX_SEL
+      ? `You ticked ${fmtNumber(n)} SPOCs. A campaign can have at most ${MAX_SEL} — the first ${MAX_SEL} are selected` +
+          (n > MAX_TICKED ? `, the first ${MAX_TICKED} are listed` : '')
+      : '';
+  });
   // CASPA's FILTERS row + pager: they narrow the rows already loaded, no round trip
   const [fCat, setFCat] = useState('');
   const [fCsr, setFCsr] = useState('');
@@ -346,12 +363,15 @@ export function CreateAssignDialog({
 
   // the pane's SPOCs: the workspace slice at this contact stage (or the preset), up to 500
   const listParams = useMemo(() => {
-    if (preset) return { ids: preset.spocIds.join(',') };
-    const p: Record<string, unknown> = { ...(params as Record<string, unknown>) };
+    if (preset) return { ids: preset.spocIds.slice(0, MAX_TICKED).join(',') };
+    // one client: all its SPOCs, whatever the dashboard is filtered on
+    const p: Record<string, unknown> = client
+      ? { clientId: client.clientId }
+      : { ...(params as Record<string, unknown>) };
     if (stage !== 'all') p.mailStage = stage;
     if (stacks) p.stacks = stacks;
     return p;
-  }, [params, preset, stage, stacks]);
+  }, [params, preset, client, stage, stacks]);
   // the first 100 paint at once; the other pages follow
   const list = useQuery({
     queryKey: ['campaign-assign', 'spocs', listParams, 1],
@@ -618,7 +638,7 @@ export function CreateAssignDialog({
                   disabled={!!preset}
                   title={
                     preset
-                      ? 'Showing the SPOCs ticked in Saved Templates'
+                      ? `Showing the SPOCs ticked ${personal ? 'in Saved Templates' : 'on the dashboard'}`
                       : 'Which SPOCs to list: never contacted, or the stage they are at now'
                   }
                   onChange={e => {
@@ -1196,8 +1216,12 @@ export function CreateAssignDialog({
       </div>
 
       <div className="text-xs">
-        {preset ? 'SPOCs picked in Templates' : `${stageLabel} SPOCs`}:{' '}
-        <b>{list.isLoading ? '…' : fmtNumber(filtered ? shown.length : total)}</b>
+        {preset
+          ? personal
+            ? 'SPOCs picked in Templates'
+            : 'SPOCs you ticked'
+          : `${stageLabel} SPOCs${client ? ` of ${client.clientName || rows[0]?.client.name || 'this client'}` : ''}`}
+        : <b>{list.isLoading ? '…' : fmtNumber(filtered ? shown.length : total)}</b>
         {filtered && ` after filters (of ${fmtNumber(rows.length)} loaded)`}
         {!filtered &&
           !loadingRest &&

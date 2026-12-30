@@ -257,7 +257,7 @@ export const HOME_PAGES: ManualPage[] = [
           'Narrow the table with the switches, chips and Filters until it shows the right people.',
           'Tick the rows you want (the top checkbox ticks the whole page; ticks survive paging).',
           'In the bar that appears, click “New campaign for these”.',
-          'Finish the campaign on the campaign page, then use the Back bar to return here.',
+          'Create Campaign opens with them selected (at most 50 in one campaign). Pick the date and the mails, then create it.',
         ],
         perm: 'outreach.manage',
       },
@@ -372,7 +372,7 @@ export const HOME_PAGES: ManualPage[] = [
       },
       {
         label: 'New campaign for these',
-        does: 'Opens the new-campaign page pre-filled with the business unit, service line and filters on this screen.',
+        does: 'Opens Create Campaign on the SPOCs of this screen.',
         perm: 'outreach.manage',
       },
       {
@@ -549,7 +549,7 @@ export const HOME_PAGES: ManualPage[] = [
       },
       {
         label: '⋯ → New campaign for client / New campaign',
-        does: 'Opens the new-campaign page for that client.',
+        does: 'Opens Create Campaign with that client’s SPOCs.',
         perm: 'outreach.manage',
       },
       {

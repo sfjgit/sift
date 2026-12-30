@@ -20,7 +20,7 @@ import { fmtNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { CampaignHistoryDialog } from './CampaignHistory';
 import { ChannelPane, LinkedinPane } from './ChannelViews';
-import { CreateAssignDialog } from './CreateAssign';
+import { CreateAssignDialog, type CreatePreset } from './CreateAssign';
 import { CoverageClients, CoverageTabs, MailStatusDialog, type Which } from './MailStatus';
 import { MyClaudeKeyDialog } from './MyClaudeKey';
 import { PtplQueuePane } from './PersonalMails';
@@ -101,6 +101,8 @@ export function CampaignHubContent({
   params,
   mailStage,
   initialWa,
+  initialTab,
+  initialPreset,
   /** Dialog shell passes its close; the page omits it (panes then just stay put). */
   onClose,
   /** What "🔍 Filters" does: the dialog closes so filters can be edited; the page links to /dashboard. */
@@ -112,11 +114,15 @@ export function CampaignHubContent({
   mailStage?: string;
   /** open on 💬 WhatsApp at this tab */
   initialWa?: WaTab;
+  /** open on this ✉️ Email tab */
+  initialTab?: Tab;
+  /** Create Campaign starts on these SPOCs / this client */
+  initialPreset?: CreatePreset;
   onClose?: () => void;
   onEditFilters?: () => void;
 }) {
   const [chan, setChan] = useState<Channel>(initialWa ? 'wa' : 'email');
-  const [tab, setTab] = useState<Tab>('status');
+  const [tab, setTab] = useState<Tab>(initialTab ?? 'status');
   const [seg, setSeg] = useState<string>(String(params.segment ?? ''));
   // The Mail Status chip filters WITHIN the hub (CASPA): picking a stage shows those SPOCs here,
   // it does NOT close the hub and bounce to the main roster.
@@ -126,7 +132,7 @@ export function CampaignHubContent({
   const [spocBy, setSpocBy] = useState('');
   const [assigned, setAssigned] = useState('');
   const [keyOpen, setKeyOpen] = useState(false);
-  const [preset, setPreset] = useState<{ spocIds: string[]; category: string } | undefined>();
+  const [preset, setPreset] = useState<CreatePreset | undefined>(initialPreset);
 
   const base = useMemo(() => ({ ...params, segment: seg || undefined }), [params, seg]);
   const hubParams = useMemo(
@@ -283,7 +289,7 @@ export function CampaignHubContent({
         )}
         {pane === 'create' && (
           <CreateAssignDialog
-            key={preset ? preset.spocIds.join(',') : 'free'}
+            key={preset ? JSON.stringify(preset) : 'free'}
             inline
             params={hubParams}
             preset={preset}

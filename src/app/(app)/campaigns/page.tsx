@@ -12,7 +12,18 @@ import { useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useUrlState } from '@/lib/nav/url-state';
 import { WS_DEFAULTS, spocParamsFromState } from '@/features/workspace/params';
-import { CampaignHubContent } from '@/features/campaigns/CampaignHubContent';
+import { CampaignHubContent, type Tab } from '@/features/campaigns/CampaignHubContent';
+import type { CreatePreset } from '@/features/campaigns/CreateAssign';
+
+/** ?tab=create, with ?clientId= or ?sel=id,id — where the old /campaigns/new links land */
+function openOn(sp: URLSearchParams): { tab?: Tab; preset?: CreatePreset } {
+  if (sp.get('tab') !== 'create') return {};
+  const clientId = sp.get('clientId');
+  const spocIds = (sp.get('sel') ?? '').split(',').filter(Boolean);
+  if (clientId) return { tab: 'create', preset: { clientId } };
+  if (spocIds.length) return { tab: 'create', preset: { spocIds, category: 'CSR', ticked: true } };
+  return { tab: 'create' };
+}
 
 export default function CampaignsPage() {
   const router = useRouter();
@@ -20,11 +31,15 @@ export default function CampaignsPage() {
   const { state: u } = useUrlState(WS_DEFAULTS);
   const params = useMemo(() => spocParamsFromState(u, { owner: u.owner || undefined }), [u]);
 
+  const start = openOn(new URLSearchParams(sp.toString()));
+
   return (
     <div className="flex h-[calc(100svh-5.5rem)] min-h-0 flex-col">
       <CampaignHubContent
         params={params}
         mailStage={u.mailStage || undefined}
+        initialTab={start.tab}
+        initialPreset={start.preset}
         // No dashboard behind the page, so "Filters" takes you to the dashboard carrying this slice.
         onEditFilters={() => router.push(`/dashboard?${sp.toString()}`)}
       />

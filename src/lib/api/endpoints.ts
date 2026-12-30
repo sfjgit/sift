@@ -710,7 +710,6 @@ export const repliesApi = {
 export const campaignsApi = {
   list: (params?: ListParams) => api.get<CampaignListItem[]>('/campaigns', params),
   get: (id: string) => api.get<CampaignDetail>(`/campaigns/${id}`),
-  create: (body: CampaignInput) => api.post<{ id: string }>('/campaigns', body),
   update: (id: string, body: Partial<CampaignInput> & { status?: CampaignDetail['status'] }) =>
     api.patch<void>(`/campaigns/${id}`, body),
   audienceCount: (id: string) => api.get<{ count: number }>(`/campaigns/${id}/audience-count`),

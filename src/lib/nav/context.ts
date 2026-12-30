@@ -11,7 +11,7 @@
 // One short key in the URL carries both halves of the hand-off:
 //
 //   workspace            → pushContext({ label, href, ids }) → "k7f2"
-//   /campaigns/new?ctx=k7f2
+//   /spocs?ctx=k7f2
 //     • readContext("k7f2").ids  → the 10 SPOCs are already in the basket
 //     • readContext("k7f2").href → the Back bar knows exactly where home is
 //
