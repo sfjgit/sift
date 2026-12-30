@@ -1503,7 +1503,7 @@ export const spocActivityApi = {
       params
     ),
   clients: (params: Record<string, unknown>) =>
-    api.get<{ items: import('@/types/spocActivityDashboard').SadClient[]; capped: boolean }>(
+    api.get<{ items: import('@/types/spocActivityDashboard').SadClient[]; total: number }>(
       '/spoc-activity/clients',
       params
     ),

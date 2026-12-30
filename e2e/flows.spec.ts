@@ -118,6 +118,35 @@ test('client summary: SPOC and campaign counts open exactly those records', asyn
   await expectNoCrash(page);
 });
 
+test('spoc activity: Total clients opens all of them, a card lists its SPOCs', async ({ page }) => {
+  await page.addLocatorHandler(
+    page.getByRole('button', { name: 'Later', exact: true }),
+    b => b.click({ timeout: 3000 }).catch(() => undefined),
+    { noWaitAfter: true }
+  );
+  await page.goto('/spoc-activity', { waitUntil: 'domcontentloaded' });
+  const card = (label: string) =>
+    page
+      .locator('div.rounded-lg', { has: page.getByText(label, { exact: true }) })
+      .last()
+      .locator('button') // not by role: the notifications pop-up hides the page's roles until it is closed
+      .first();
+
+  await expect(card('Total clients')).toBeVisible({ timeout: 60_000 });
+  const clients = await card('Total clients').innerText();
+  await card('Total clients').click();
+  await expect(
+    page.getByRole('dialog').getByText(new RegExp(`of ${clients} clients?$`))
+  ).toBeVisible({ timeout: 30_000 });
+  await page.keyboard.press('Escape');
+
+  const active = await card('SPOCs with activity').innerText();
+  await card('SPOCs with activity').click();
+  await expect(page).toHaveURL(/activity=with/);
+  await expect(page.getByText(new RegExp(`^${active} SPOCs$`))).toBeVisible({ timeout: 60_000 });
+  await expectNoCrash(page);
+});
+
 test('meetings page shows the calendar and the new-meeting button', async ({ page }) => {
   await page.goto('/meetings', { waitUntil: 'domcontentloaded' });
   await page.waitForLoadState('networkidle').catch(() => undefined);

@@ -15,7 +15,13 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
+import { useDebounce } from 'use-debounce';
 import { toast } from 'sonner';
 import { Bell, Download, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -279,27 +285,34 @@ function ClientsDialog({
 }) {
   const [mode, setMode] = useState(initial);
   const [find, setFind] = useState('');
-  const q = useQuery({
-    queryKey: ['spoc-activity', 'clients', params.ccat ?? ''],
-    queryFn: () => spocActivityApi.clients({ ccat: params.ccat || undefined }),
+  const [typed] = useDebounce(find.trim(), 300);
+  const ask = {
+    ccat: params.ccat || undefined,
+    sl: params.sl || undefined,
+    mode,
+    q: typed || undefined,
+  };
+  const q = useInfiniteQuery({
+    queryKey: ['spoc-activity', 'clients', ask],
+    queryFn: ({ pageParam }) => spocActivityApi.clients({ ...ask, page: pageParam, limit: 100 }),
+    initialPageParam: 1,
+    getNextPageParam: (last, pages) =>
+      pages.length * 100 < last.total ? pages.length + 1 : undefined,
+    placeholderData: keepPreviousData,
   });
-  const items = useMemo(() => {
-    const t = find.trim().toLowerCase();
-    return (q.data?.items ?? []).filter(
-      (c: SadClient) =>
-        (mode === 'all' || (mode === 'with' ? c.spocs > 0 : c.spocs === 0)) &&
-        (!t || `${c.name} ${c.cat} ${c.ind} ${c.sales ?? ''}`.toLowerCase().includes(t))
-    );
-  }, [q.data, mode, find]);
+  const items = q.data?.pages.flatMap(p => p.items) ?? [];
+  const total = q.data?.pages[0]?.total ?? 0;
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
       <DialogContent className="sm:max-w-5xl">
         <DialogHeader>
           <DialogTitle>Clients</DialogTitle>
           <DialogDescription>
-            {q.data
-              ? `${fmtNumber(items.length)} of ${fmtNumber(q.data.items.length)} clients${q.data.capped ? ' (first 5,000)' : ''}`
-              : 'Loading…'}
+            {q.isError
+              ? 'Could not load the clients.'
+              : q.data
+                ? `Showing ${fmtNumber(items.length)} of ${fmtNumber(total)} client${total === 1 ? '' : 's'}`
+                : 'Loading…'}
           </DialogDescription>
         </DialogHeader>
         <div className="flex gap-2">
@@ -332,7 +345,14 @@ function ClientsDialog({
               </tr>
             </thead>
             <tbody>
-              {items.slice(0, 1000).map((c, i) => (
+              {q.data && !items.length && (
+                <tr>
+                  <td colSpan={6} className="py-8 text-center text-muted-foreground">
+                    No clients.
+                  </td>
+                </tr>
+              )}
+              {items.map((c: SadClient, i) => (
                 <tr key={c.id}>
                   <td className="text-muted-foreground">{i + 1}</td>
                   <td>
@@ -364,10 +384,20 @@ function ClientsDialog({
               ))}
             </tbody>
           </table>
+          {q.hasNextPage && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="mx-auto my-3 flex"
+              disabled={q.isFetchingNextPage}
+              onClick={() => void q.fetchNextPage()}
+            >
+              {q.isFetchingNextPage
+                ? 'Loading…'
+                : `Load ${fmtNumber(Math.min(100, total - items.length))} more`}
+            </Button>
+          )}
         </div>
-        {items.length > 1000 && (
-          <p className="text-xs text-muted-foreground">First 1,000 shown — search to narrow.</p>
-        )}
       </DialogContent>
     </Dialog>
   );
@@ -438,7 +468,7 @@ function SpocActivityPage() {
   const sortBtn = (key: string, label: string) => (
     <button
       type="button"
-      className="whitespace-nowrap hover:underline"
+      className="tracking-[inherit] whitespace-nowrap uppercase hover:underline"
       onClick={() =>
         set({ sort: key, dir: f.sort === key && f.dir === 'desc' ? 'asc' : 'desc', page: 1 })
       }

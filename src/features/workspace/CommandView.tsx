@@ -956,12 +956,6 @@ export function CommandView() {
   }
   // E4 Create & Assign: open on its own, for one client, or with the SPOCs ticked here / in Saved Templates
   const [createOpen, setCreateOpen] = useState<CreatePreset | true | null>(null);
-  // CASPA warms the SPOC Activity figures in the background when the dashboard opens, so the
-  // 📋 SPOC Activity page then loads from its 15-minute cache
-  useEffect(() => {
-    const t = setTimeout(() => void spocActivityApi.get({}).catch(() => {}), 4000);
-    return () => clearTimeout(t);
-  }, []);
 
   // ── records: CASPA "Summary" — the SAME SPOC slice, grouped by client ──
   const [csort, setCsort] = useState<{ by: ClientSummarySort; dir: 'asc' | 'desc' }>({
@@ -1038,6 +1032,25 @@ export function CommandView() {
     void _s;
     return rest;
   }, [drillParams]);
+  // 📋 SPOC Activity opens on the service line picked here, that line only (CASPA ?sl=…&lock=1)
+  const activityLine = slPicked
+    ? ({ KAAS: 'KaaS', TAAS: 'TaaS' }[slPicked.code ?? ''] ?? slPicked.code ?? slPicked.name)
+    : '';
+  const activityHref = activityLine
+    ? `/spoc-activity?sl=${encodeURIComponent(activityLine)}&lock=1`
+    : '/spoc-activity';
+  // its figures take some seconds the first time, then the server keeps them 15 minutes: ask for them as CASPA does,
+  // once the dashboard's own numbers have had their turn, or as soon as the pointer reaches the button
+  const warmed = useRef<string | null>(null);
+  const warmActivity = (line: string) => {
+    if (warmed.current === line) return;
+    warmed.current = line;
+    void spocActivityApi.get(line ? { sl: line } : {}).catch(() => undefined);
+  };
+  useEffect(() => {
+    const t = setTimeout(() => warmActivity(activityLine), 15_000);
+    return () => clearTimeout(t);
+  }, [activityLine]);
   const segFiltered = !!filterQs || !!buId || !!slId || owner !== 'all';
 
   // the Leads board + Call priority open from the funnel buttons; carry the dashboard's owner and
@@ -1367,7 +1380,7 @@ export function CommandView() {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64">
         <DropdownMenuItem asChild>
-          <Link href="/spoc-activity">
+          <Link href={activityHref} scroll={false}>
             <Activity /> SPOC activity
           </Link>
         </DropdownMenuItem>
@@ -1709,7 +1722,11 @@ export function CommandView() {
               title="Calls, meetings and follow-ups logged against SPOCs"
               className="border-sky-200 text-sky-700 hover:bg-sky-50 dark:border-sky-900 dark:text-sky-300"
             >
-              <Link href="/spoc-activity" scroll={false}>
+              <Link
+                href={activityHref}
+                scroll={false}
+                onMouseEnter={() => warmActivity(activityLine)}
+              >
                 <Activity /> SPOC Activity
               </Link>
             </Button>

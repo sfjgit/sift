@@ -493,7 +493,7 @@ export const HOME_PAGES: ManualPage[] = [
       },
       {
         label: '📋 SPOC Activity',
-        does: 'Opens the SPOC activity page (calls, comments, tasks, mails, meetings).',
+        does: 'Opens SPOC Activity (calls, comments, tasks, mails, meetings). With one service line picked on the dashboard it opens on that line only.',
       },
       {
         label: '🗂 Saved Templates',
@@ -1100,6 +1100,10 @@ export const HOME_PAGES: ManualPage[] = [
       },
     ],
     controls: [
+      {
+        label: 'Total clients · with SPOCs · without',
+        does: 'Lists those clients with category, industry, SPOCs and who added them: 100 at a time, searched over all of them. A SPOC number shows that client’s SPOCs in the table. The Client category filter moves this card too.',
+      },
       {
         label: '↻ Refresh now',
         does: 'Recounts the figures straight away (they are otherwise refreshed every 15 minutes).',
