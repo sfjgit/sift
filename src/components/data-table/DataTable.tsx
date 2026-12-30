@@ -436,7 +436,9 @@ export function DataTable<T>({
     if (!scrollMode || loaded.key !== baseKey) return current;
     const out: T[] = [];
     for (let p = 1; p <= state.page; p++) {
-      const chunk = loaded.pages[p] ?? (p === state.page ? current : undefined);
+      // while a page loads, query.data is still the page before it: those rows are already here
+      const arrived = p === state.page && query.data?.meta.page === p;
+      const chunk = loaded.pages[p] ?? (arrived ? current : undefined);
       if (chunk) out.push(...chunk);
     }
     return out;
@@ -1260,10 +1262,7 @@ export function DataTable<T>({
                                 {visibleCols.map(c => (
                                   <td
                                     key={c.id}
-                                    className={cn(
-                                      'border-b px-4',
-                                      compact ? 'h-10' : 'h-12'
-                                    )}
+                                    className={cn('border-b px-4', compact ? 'h-10' : 'h-12')}
                                   >
                                     <Skeleton
                                       className={cn(

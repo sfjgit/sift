@@ -90,6 +90,11 @@ interface WaLevel {
 /** a scheduled WhatsApp campaign and its 2-level approval (CASPA wa_campaign_approval + items) */
 export interface WaApproval {
   id: string;
+  /** email = made from an e-mail campaign (CASPA WAEM-…), sched = WhatsApp only */
+  kind: 'sched' | 'email';
+  /** a day's batch of a 🔁 daily plan */
+  daily: boolean;
+  messageId: string | null;
   campaignId: string;
   campaignNo: string | null;
   campaignName: string;
@@ -171,6 +176,8 @@ export interface WaBotRoom {
     readToday: number;
     repliedToday: number;
     failedToday: number;
+    /** WhatsApp replies of the last 7 days I can still answer */
+    repliesToAnswer: number;
     campWaiting: number;
   };
   week: Record<string, number>;
@@ -210,4 +217,74 @@ export interface WaRulesAll {
   parts: WaPart[];
   users: { id: string; name: string }[];
   messages: { id: string; name: string; serviceLine: string | null }[];
+}
+
+/** 🔁 daily plans (GET /wa-campaigns/plans): every day the next contacts of each list go for approval */
+export type WaPlanStatus = 'active' | 'paused' | 'done' | 'stopped';
+export interface WaPlan {
+  id: string;
+  message: string;
+  perDay: number;
+  from: string;
+  to: string | null;
+  time: string;
+  status: WaPlanStatus;
+  note: string | null;
+  lastFor: string | null;
+  stopWhenDone: boolean;
+  createdAt: string;
+  total: number;
+  planned: number;
+  leftOut: number;
+  lists: { line: string; name: string; total: number; planned: number }[];
+}
+export type WaPlanShow = 'all' | 'planned' | 'waiting' | 'left';
+export interface WaPlanDetail {
+  total: number;
+  shown: number;
+  batches: {
+    id: string;
+    campaignId: string;
+    name: string;
+    title: string;
+    scheduledAt: string;
+    contacts: number;
+    status: 'pending' | 'approved' | 'rejected';
+    sentAt: string | null;
+    waitingFor: string | null;
+  }[];
+  contacts: {
+    spocId: string;
+    clientId: string;
+    client: string;
+    name: string;
+    designation: string;
+    list: string;
+    day: string | null;
+    campaign: string | null;
+    leftOut: string | null;
+  }[];
+}
+export interface WaPlanInput {
+  spocIds?: string[];
+  /** every contact of the filters (the list's own query goes with it) */
+  all?: boolean;
+  more?: Partial<Record<'q' | 'inst' | 'cat' | 'type' | 'state' | 'des', string>>;
+  programmeId: string;
+  perDay: number;
+  from: string;
+  to: string | null;
+  time: string;
+  skipGot: boolean;
+  stopWhenDone: boolean;
+  /** only count them */
+  dry?: boolean;
+}
+export interface WaPlanSaved {
+  id: string | null;
+  contacts: number;
+  lists: { name: string; n: number }[];
+  leftOut: { text: string; n: number }[];
+  firstBatchFor: string;
+  made: number;
 }

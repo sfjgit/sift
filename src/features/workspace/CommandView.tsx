@@ -148,7 +148,7 @@ import {
   type FilterValues,
 } from './FilterPanel';
 import { useAuth } from '@/features/auth/AuthProvider';
-import { WS_DEFAULTS, spocParamsFromState } from './params';
+import { DEFAULT_SORT, WS_DEFAULTS, spocParamsFromState } from './params';
 import { IdListFilter } from './IdListFilter';
 import { MailStatusDialog, mailStageLabel } from '@/features/campaigns/MailStatus';
 import { CreateAssignDialog, type CreatePreset } from '@/features/campaigns/CreateAssign';
@@ -667,6 +667,7 @@ export function CommandView() {
   const grid = useTableState('dashboard-spocs', [], {
     syncUrl: false,
     sort: u.sortBy ? { id: u.sortBy, desc: u.sortDir === 'desc' } : null,
+    page: u.page,
     limit: 50,
   });
   // the Clients view's own grid state (CASPA Summary): most SPOCs first
@@ -880,6 +881,25 @@ export function CommandView() {
     gridActions.setPage(1);
     cgridActions.setPage(1);
   }, [sliceKey, gridActions, cgridActions]);
+  // The grid owns its order and page; the address carries them too, so a reload, Back or a pasted
+  // link opens the same rows. Written only when the grid itself changed, never on a filter change
+  // (that goes through setSlice), and never onto a pop-up's address.
+  const gridSort = grid.state.sort;
+  const gridPage = grid.state.page;
+  const gridKey = `${gridSort?.id ?? ''}|${gridSort?.desc ? 'desc' : 'asc'}|${gridPage}`;
+  const lastGrid = useRef(gridKey);
+  useEffect(() => {
+    if (lastGrid.current === gridKey) return;
+    const href = hrefWith({
+      sortBy: gridSort?.id ?? DEFAULT_SORT.by,
+      sortDir: gridSort ? (gridSort.desc ? 'desc' : 'asc') : DEFAULT_SORT.dir,
+      page: gridPage,
+    });
+    if (href.split('?')[0] !== window.location.pathname) return;
+    lastGrid.current = gridKey;
+    if (href !== `${window.location.pathname}${window.location.search}`)
+      window.history.replaceState(window.history.state, '', href);
+  }, [gridKey, gridSort, gridPage, hrefWith]);
   const spocList = spocHooks.useList(spocParams, { enabled: view === 'spocs' && canSpocs });
   // Paint-first: the roster renders from spocList at once; the per-row enrichment (campaign/WhatsApp
   // ticks, Calendly, assigned sales, comments, tasks, CASPA ids, programs, campaigns-run) is fetched
@@ -1297,6 +1317,95 @@ export function CommandView() {
   };
 
   // the buttons over the records (both views)
+  // CASPA's campaign and report buttons (folded into two menus, 24 Dec). They sit in the button row, as in CASPA;
+  // with that row folded away they move to the table's header, so they are never out of reach.
+  const campaignButtons = (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button size="sm">
+            <Megaphone /> Campaigns <ChevronDown className="opacity-70" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-64">
+          <DropdownMenuItem onSelect={() => setHubOpen(true)}>
+            <Megaphone /> All campaign panes
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setCreateOpen(true)}>
+            <Plus /> Create campaign
+          </DropdownMenuItem>
+          <DropdownMenuItem asChild>
+            <Link href={`/campaigns${slice ? `?${slice}` : ''}`}>
+              <FileStack /> Campaign list
+            </Link>
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setHistoryOpen(true)}>
+            <History /> Campaign history
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setMailStatusOpen(true)}>
+            <MailCheck /> Mail status & coverage
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setSenderOpen(true)}>
+            <Send /> Sender report
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setSavedTplOpen(true)}>
+            <FileStack /> Saved templates
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem asChild>
+            <Link href="/campaign-approvals">
+              <CheckCheck /> Campaign approvals
+            </Link>
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <Button
+        size="sm"
+        variant="outline"
+        title="WhatsApp Pre-Campaign: who was messaged, results, create, templates, approvals, report"
+        className="border-emerald-200 text-[#128C7E] hover:bg-emerald-50 dark:border-emerald-900 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
+        onClick={() => {
+          setHubWa('status');
+          setHubOpen(true);
+        }}
+      >
+        <WhatsAppIcon /> WhatsApp
+      </Button>
+    </>
+  );
+  const reportsMenu = (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="sm">
+          <BarChart3 /> Reports <ChevronDown className="opacity-70" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-64">
+        <DropdownMenuItem asChild>
+          <Link href="/spoc-activity">
+            <Activity /> SPOC activity
+          </Link>
+        </DropdownMenuItem>
+        {(isSuperAdmin || user?.caspaUserType === 8) && (
+          <DropdownMenuItem asChild>
+            <Link href="/sales-review" scroll={false}>
+              <TrendingUp /> Sales report
+            </Link>
+          </DropdownMenuItem>
+        )}
+        {(isSuperAdmin || can('clients.assign')) && (
+          <DropdownMenuItem onSelect={() => setAssignedRep(true)}>
+            <Compass /> Assigned report
+          </DropdownMenuItem>
+        )}
+        {can('client_financials.read') && (
+          <DropdownMenuItem onSelect={() => setCsrList(true)}>
+            <IndianRupee /> CSR spent list
+          </DropdownMenuItem>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
   const tableActions = (
     <div className="flex flex-wrap items-center justify-end gap-2">
       {view === 'spocs' && can('spocs.export') && (
@@ -1327,84 +1436,12 @@ export function CommandView() {
           <Download /> {exporting ? 'Exporting…' : 'Export'}
         </Button>
       )}
-      {/* CASPA's 💬 WhatsApp Pre-Campaign button: the hub straight on WhatsApp Status */}
-      <Button
-        size="sm"
-        variant="outline"
-        title="WhatsApp Pre-Campaign: who was messaged, results, create, templates, approvals, report"
-        className="border-emerald-200 text-[#128C7E] hover:bg-emerald-50 dark:border-emerald-900 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
-        onClick={() => {
-          setHubWa('status');
-          setHubOpen(true);
-        }}
-      >
-        <WhatsAppIcon /> WhatsApp
-      </Button>
-      {/* CASPA's campaign + report buttons, folded into two menus (24 Dec declutter) */}
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button size="sm">
-            <Megaphone /> Campaigns <ChevronDown className="opacity-70" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-64">
-          <DropdownMenuItem onSelect={() => setHubOpen(true)}>
-            <Megaphone /> All campaign panes
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setCreateOpen(true)}>
-            <Plus /> Create campaign
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setHistoryOpen(true)}>
-            <History /> Campaign history
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setMailStatusOpen(true)}>
-            <MailCheck /> Mail status & coverage
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setSenderOpen(true)}>
-            <Send /> Sender report
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setSavedTplOpen(true)}>
-            <FileStack /> Saved templates
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem asChild>
-            <Link href="/campaign-approvals">
-              <CheckCheck /> Campaign approvals
-            </Link>
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm">
-            <BarChart3 /> Reports <ChevronDown className="opacity-70" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-64">
-          <DropdownMenuItem asChild>
-            <Link href="/spoc-activity">
-              <Activity /> SPOC activity
-            </Link>
-          </DropdownMenuItem>
-          {(isSuperAdmin || user?.caspaUserType === 8) && (
-            <DropdownMenuItem asChild>
-              <Link href="/sales-review" scroll={false}>
-                <TrendingUp /> Sales report
-              </Link>
-            </DropdownMenuItem>
-          )}
-          {(isSuperAdmin || can('clients.assign')) && (
-            <DropdownMenuItem onSelect={() => setAssignedRep(true)}>
-              <Compass /> Assigned report
-            </DropdownMenuItem>
-          )}
-          {can('client_financials.read') && (
-            <DropdownMenuItem onSelect={() => setCsrList(true)}>
-              <IndianRupee /> CSR spent list
-            </DropdownMenuItem>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      {!controls && (
+        <>
+          {campaignButtons}
+          {reportsMenu}
+        </>
+      )}
       {view === 'clients' && can('spocs.export') && (
         <Button
           variant="outline"
@@ -1664,8 +1701,33 @@ export function CommandView() {
             aria-label="Work this slice"
             {...tourTarget('ws-pills')}
           >
+            {campaignButtons}
+            {/* the rest of CASPA's toolbar: each opens full screen over the Dashboard (the
+                pages are intercepted in dashboard/@modal), like CASPA's overlays */}
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              title="Campaign approvals: waiting for me, created by me, all (CASPA Approvals)"
+              className="border-teal-200 text-teal-700 hover:bg-teal-50 dark:border-teal-900 dark:text-teal-300"
+            >
+              <Link href="/campaign-approvals" scroll={false}>
+                <CheckCheck /> Approvals
+              </Link>
+            </Button>
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              title="Calls, meetings and follow-ups logged against SPOCs"
+              className="border-sky-200 text-sky-700 hover:bg-sky-50 dark:border-sky-900 dark:text-sky-300"
+            >
+              <Link href="/spoc-activity" scroll={false}>
+                <Activity /> SPOC Activity
+              </Link>
+            </Button>
             <Pill
-              label={owner === 'me' ? 'My call priority' : 'Call priority'}
+              label={owner === 'me' ? 'My Call Priority' : 'Call Priority'}
               icon={Phone}
               count={callCount.data?.count}
               loading={callCount.isLoading}
@@ -1674,7 +1736,7 @@ export function CommandView() {
               colour="rose"
             />
             <Pill
-              label={owner === 'me' ? 'My Pre-MQL' : 'Pre-MQL'}
+              label={owner === 'me' ? 'My Pre MQL' : 'Pre MQL'}
               icon={Target}
               count={d?.funnel.preMql}
               loading={summary.isLoading}
@@ -1705,9 +1767,19 @@ export function CommandView() {
                 Clear filter
               </Button>
             )}
-
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              title="Clients and SPOCs per category - click a number for those records"
+              className="border-indigo-200 text-indigo-700 hover:bg-indigo-50 dark:border-indigo-900 dark:text-indigo-300"
+            >
+              <Link href="/category-report" scroll={false}>
+                <BarChart3 /> Category Report
+              </Link>
+            </Button>
+            {reportsMenu}
             <span className="mx-1 h-5 w-px bg-border" aria-hidden />
-
             {/* quick filters: CASPA's two chip rows (data gaps · worked · programmes · duplicates),
                 folded into one button on 24 Dec — the page was rows of chips before the table */}
             <Popover>
@@ -1960,60 +2032,6 @@ export function CommandView() {
                 {q.label} <X className="size-3" />
               </button>
             ))}
-
-            {/* the rest of CASPA's toolbar: each opens full screen over the Dashboard (the
-                pages are intercepted in dashboard/@modal), like CASPA's overlays */}
-            <Button
-              asChild
-              variant="outline"
-              size="sm"
-              title="Campaign approvals: waiting for me, created by me, all (CASPA Approvals)"
-              className="border-teal-200 text-teal-700 hover:bg-teal-50 dark:border-teal-900 dark:text-teal-300"
-            >
-              <Link href="/campaign-approvals" scroll={false}>
-                <CheckCheck /> Approvals
-              </Link>
-            </Button>
-            <Button
-              asChild
-              variant="outline"
-              size="sm"
-              title="Calls, meetings and follow-ups logged against SPOCs"
-              className="border-sky-200 text-sky-700 hover:bg-sky-50 dark:border-sky-900 dark:text-sky-300"
-            >
-              <Link href="/spoc-activity" scroll={false}>
-                <Activity /> SPOC activity
-              </Link>
-            </Button>
-            <Button
-              asChild
-              variant="outline"
-              size="sm"
-              title="Clients and SPOCs per category - click a number for those records"
-              className="border-indigo-200 text-indigo-700 hover:bg-indigo-50 dark:border-indigo-900 dark:text-indigo-300"
-            >
-              <Link href="/category-report" scroll={false}>
-                <BarChart3 /> Category report
-              </Link>
-            </Button>
-            <Button
-              asChild
-              variant="outline"
-              size="sm"
-              title="Every email & WhatsApp campaign, one row each"
-              className="border-violet-200 text-violet-700 hover:bg-violet-50 dark:border-violet-900 dark:text-violet-300"
-            >
-              <Link href={`/campaigns${slice ? `?${slice}` : ''}`}>
-                <Megaphone /> Campaign list
-              </Link>
-            </Button>
-
-            <span className="ml-auto" />
-            {can('outreach.manage') && (
-              <Button size="sm" onClick={() => setCreateOpen(true)}>
-                <Megaphone /> New campaign for these
-              </Button>
-            )}
           </div>
 
           {/* ── CASPA's WhatsApp filter row, and the summary bar for the SPOCs in view ── */}

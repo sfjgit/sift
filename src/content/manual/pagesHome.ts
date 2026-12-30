@@ -359,21 +359,32 @@ export const HOME_PAGES: ManualPage[] = [
         does: 'Total is everything you could see; Filtered is what the table shows now (it turns blue when a filter is cutting the list).',
       },
       {
-        label: 'Call priority / Pre-MQL / MQL / SQL pills (“My …” when on Mine)',
-        does: 'Each shows a live count and filters the table to SPOCs flagged to call today, or at that lead stage; click again or “Clear filter” to undo.',
+        label: 'Campaigns ▾',
+        does: 'All campaign panes, Create campaign, Campaign list, history, mail status, sender report, saved templates and campaign approvals.',
+      },
+      {
+        label: 'WhatsApp',
+        does: 'Opens the WhatsApp screens: status, create, templates, approvals and reports.',
       },
       {
         label: 'Approvals',
-        does: 'Opens the SPOC releases page (requests to release or move SPOCs that need a decision).',
+        does: 'Opens campaign approvals: waiting for you, created by you, all.',
       },
       {
-        label: 'Campaigns',
-        does: 'Opens the list of e-mail and WhatsApp campaigns.',
+        label: 'SPOC Activity',
+        does: 'Opens the calls, meetings and follow-ups logged on SPOCs.',
       },
       {
-        label: 'New campaign for these',
-        does: 'Opens Create Campaign on the SPOCs of this screen.',
-        perm: 'outreach.manage',
+        label: 'Call Priority / Pre MQL / MQL / SQL (“My …” when on Mine)',
+        does: 'The number is what the button opens: today’s call list, or the leads at that stage. It follows the owner and every filter on the dashboard.',
+      },
+      {
+        label: 'Category Report / Reports ▾',
+        does: 'Clients and SPOCs per category, and the other reports you may open.',
+      },
+      {
+        label: 'Quick filters ▾',
+        does: 'The chips below: missing or existing details, WhatsApp, worked or not, programmes, duplicates.',
       },
       {
         label: 'Missing chips: No email / No mobile / No LinkedIn / Any gap',
@@ -486,7 +497,7 @@ export const HOME_PAGES: ManualPage[] = [
       },
       {
         label: '🗂 Saved Templates',
-        does: 'Shows the personalised mails already written per SPOC — view, delete, back up, or use them to create a campaign.',
+        does: 'Shows the personalised mails already written per SPOC — view, delete your own, or use them to create a campaign. Only super admins can back up all templates or delete other people’s.',
       },
       {
         label: '🧭 Assigned Report',
@@ -730,7 +741,7 @@ export const HOME_PAGES: ManualPage[] = [
     title: 'Call priority',
     group: 'Home',
     perm: 'spocs.read',
-    what: 'Your call list for today: SPOCs a campaign mailed on the previous working day, that you own, whose client has an Assigned Sales and who have a 10-digit mobile. Each row has the update to save after the call.',
+    what: 'Your call list for today: SPOCs a campaign mailed on the previous working day, whose client has an Assigned Sales and who have a 10-digit mobile. Enterprise SPOCs are on the list of the Assigned Sales of their service line: CSR (clients tagged CSR-NEW), KaaS or TaaS. Every other SPOC, and one whose salesperson has left, is on the list of the person who added it. Each row has the update to save after the call.',
     when: 'CSR / sales callers every morning — call each SPOC, then update the row. On Monday it shows Friday’s campaigns.',
     howTo: [
       {
@@ -766,7 +777,7 @@ export const HOME_PAGES: ManualPage[] = [
         does: 'Shows the SPOCs mailed on that day.',
       },
       {
-        label: 'SPOC By',
+        label: 'Call list of',
         does: 'Shows another person’s call list, or “My whole team”; clear it to go back.',
         perm: 'clients.assign',
       },
@@ -796,7 +807,8 @@ export const HOME_PAGES: ManualPage[] = [
     ],
     tips: [
       'Save right after each call — the numbers here and the 🔔 waiting number update from it.',
-      'If a SPOC you expected is missing, check that the client has an Assigned Sales and the SPOC has a 10-digit mobile.',
+      'If a SPOC you expected is missing, check that the client has an Assigned Sales and the SPOC has a 10-digit mobile. For an Enterprise SPOC, you must be the Assigned Sales of its service line.',
+      'A SPOC name you cannot click is on your list as Assigned Sales only: call and save the update here; the full record opens for the person who added it.',
       'On the dashboard, the number on the Call priority button is the number of rows it opens.',
     ],
   },

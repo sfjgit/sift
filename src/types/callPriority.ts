@@ -38,6 +38,8 @@ export interface CallPriorityRow {
   client: NamedRef;
   assignedSales: NamedRef[];
   owner: NamedRef | null;
+  /** false = listed as the client's Assigned Sales only: the call can be logged, the full record stays closed */
+  canOpen: boolean;
   campaigns: NamedRef[];
   stage: string;
   mailStatus: string;

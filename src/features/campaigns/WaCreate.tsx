@@ -5,6 +5,7 @@
 //   ⚙ Campaign settings  Contact Stage (with counts) · Campaign Category · Campaign Date (2+ days ahead) · Time ·
 //                        the approved WhatsApp message (👁 phone preview, "sent N× so far") · 📅 Schedule · ▶ Send Now
 //   action row           skip SPOCs who already got this message · auto-pick 25 / 50 / 100 / All shown / Clear · selected
+//   🔁 Repeat daily      a daily plan instead of one campaign, and "My daily plans" (WaDailyPlans.tsx)
 //   🔍 More filters      search, client, category, industry, state, designation (inside the list already loaded)
 //   ℹ approval info      You create it → Level 1 → Level 2 → sent automatically at the date & time
 // 📅 Schedule = POST /wa-campaigns (held until both levels approve). ▶ Send Now = POST /whatsapp/send: queued for n8n
@@ -33,6 +34,13 @@ import type { WaMessage } from '@/types/whatsapp';
 import { categoryRank, desigRank } from './CreateAssign';
 import { desigLine, desigScore } from './desigPriority';
 import { MessageLogDialog } from './MessageLog';
+import {
+  PLAN_MAX_PER_DAY,
+  REPEAT_START,
+  WaMyPlans,
+  WaRepeatFields,
+  type RepeatState,
+} from './WaDailyPlans';
 import { useWaRulesMine } from './WaRules';
 import {
   cleanParams,
@@ -210,6 +218,11 @@ export function WaPhonePreview({ m, onClose }: { m: WaMessage; onClose: () => vo
           </DialogDescription>
         </DialogHeader>
         <WaPhone m={m} />
+        {/(^|\s)\?(?=\s|$)/.test(m.template?.body ?? '') && (
+          <p className="text-center text-xs text-amber-700 dark:text-amber-400">
+            A “?” standing alone was an emoji: it was already lost in the copy we got from CASPA.
+          </p>
+        )}
         <p className="text-center text-xs text-muted-foreground">
           [Name] is filled in for each person; the right wording for each person&apos;s role is
           picked automatically.
@@ -257,6 +270,9 @@ export function WaCreatePane({
   const [page, setPage] = useState(1);
   const [preview, setPreview] = useState(false);
   const [hist, setHist] = useState<{ id: string; name: string } | null>(null);
+  // 🔁 a daily plan instead of one campaign
+  const [repeatOn, setRepeat] = useState(false);
+  const [rep, setRep] = useState<RepeatState>(REPEAT_START);
   useEffect(() => setStage(initialStage), [initialStage]);
   useEffect(() => {
     if (!initialMsgId) return;
@@ -303,7 +319,8 @@ export function WaCreatePane({
   const msg = (msgs.data ?? []).find(m => m.id === msgId) ?? null;
   const skipMsg = skipGot && msg ? msg.id : undefined;
 
-  const lp = { ...base, which: 'spocs', stage, page, ...(skipMsg && { skipMsg }) };
+  const listQuery = { ...base, which: 'spocs', stage, ...(skipMsg && { skipMsg }) };
+  const lp = { ...listQuery, page };
   const list = useQuery({
     queryKey: ['wa-camp', 'list', lp],
     queryFn: () => api.get<WaList>('/spocs/wa-camp/list', lp),
@@ -377,6 +394,8 @@ export function WaCreatePane({
       : (info.data.l2?.name ?? '—')
     : '…';
 
+  const repeat = repeatOn && !rules?.off.includes('create');
+
   const check = () => {
     if (!msg) return 'Choose the WhatsApp message first (Campaign settings › WhatsApp Message).';
     if (!sel.size)
@@ -390,6 +409,72 @@ export function WaCreatePane({
     void qc.invalidateQueries({ queryKey: ['wa-campaigns'] });
     void qc.invalidateQueries({ queryKey: ['whatsapp'] });
   };
+
+  async function savePlan() {
+    const say = (text: string) => setStatus({ ok: false, text });
+    if (!msg)
+      return say('Choose the WhatsApp message first (Campaign settings › WhatsApp Message).');
+    const perDay = Number(rep.perDay);
+    if (!Number.isInteger(perDay) || perDay < 1 || perDay > PLAN_MAX_PER_DAY)
+      return say(`Per day: a number from 1 to ${fmtNumber(PLAN_MAX_PER_DAY)}.`);
+    if (!when.date || !when.time)
+      return say('Pick the From date (Campaign Date) and the send time.');
+    if (when.date < minDate)
+      return say('Start at least 2 days ahead - the approvers need the time.');
+    if (rep.to && rep.to < when.date) return say('The To date must be on or after the From date.');
+    if (!rep.all && !sel.size)
+      return say('Select at least one SPOC: tick the rows, or tick “All contacts of the filters”.');
+    // in the order on screen; ticked ones hidden by More filters come last
+    const onScreen = rows.filter(r => sel.has(r.id)).map(r => r.id);
+    const ticked = [...new Set([...onScreen, ...sel])];
+    const body = {
+      ...(rep.all
+        ? { all: true, more: Object.fromEntries(Object.entries(more).filter(([, v]) => v)) }
+        : { spocIds: ticked }),
+      programmeId: msg.id,
+      perDay,
+      from: when.date,
+      to: rep.to || null,
+      time: when.time,
+      skipGot,
+      stopWhenDone: rep.stop,
+    };
+    const per = (l: { name: string; n: number }[]) =>
+      l.map(x => `${x.name}: ${fmtNumber(x.n)}`).join(' · ');
+    const why = (l: { text: string; n: number }[]) =>
+      l.length ? ` Left out: ${l.map(x => `${fmtNumber(x.n)} × ${x.text}`).join('; ')}.` : '';
+    setBusy(true);
+    setStatus({ ok: true, text: 'Counting the contacts…' });
+    try {
+      const n = await waCampaignsApi.createPlan(listQuery, { ...body, dry: true });
+      setStatus(null);
+      const ok = await confirm({
+        title: `🔁 Daily plan: “${msg.name}” to ${fmtNumber(n.contacts)} contact${n.contacts === 1 ? '' : 's'}?`,
+        description:
+          `Up to ${fmtNumber(perDay)} a day in EACH list (${per(n.lists)}), from ${fmtDate(when.date)}` +
+          `${rep.to ? ` to ${fmtDate(rep.to)}` : ''} at ${when.time}${rep.stop ? ', and it ends when the contacts finish' : ''}.` +
+          `${why(n.leftOut)} Every day's batch is made 2 days ahead and goes for approval before it is sent.`,
+        confirmLabel: '🔁 Save daily plan',
+      });
+      if (!ok) return;
+      setStatus({ ok: true, text: 'Saving the plan…' });
+      const d = await waCampaignsApi.createPlan(listQuery, body);
+      setStatus({
+        ok: true,
+        text:
+          `✓ Daily plan saved: ${fmtNumber(d.contacts)} contacts in ${d.lists.length} list${d.lists.length === 1 ? '' : 's'} (${per(d.lists)}). ` +
+          (d.made
+            ? `The first batch is made for ${fmtDate(d.firstBatchFor)} and waits in WhatsApp Approvals with a 🔁 Daily plan badge.`
+            : `The first batch, for ${fmtDate(d.firstBatchFor)}, is made 2 days before.`),
+      });
+      setRepeat(false);
+      after();
+    } catch (e) {
+      say(`The plan was not saved: ${toApiError(e).message}`);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function schedule() {
     const err = check();
@@ -547,7 +632,20 @@ export function WaCreatePane({
                 onChange={e => setWhen(w => ({ ...w, time: e.target.value }))}
               />
             </Field>
+            {!rules?.off.includes('create') && (
+              <Field label="Daily plan" group>
+                <Check
+                  checked={repeat}
+                  onChange={on => (setRepeat(on), setStatus(null))}
+                  title="Instead of one campaign, make a plan: every day the next contacts of each list go for approval by themselves"
+                >
+                  🔁 Repeat daily
+                </Check>
+              </Field>
+            )}
           </div>
+          {repeat && <WaRepeatFields value={rep} from={when.date} onChange={setRep} />}
+          {!rules?.off.includes('create') && <WaMyPlans />}
           <Field label="WhatsApp Message" hint="(templates approved by WhatsApp)" required group>
             <div className="flex flex-wrap items-center gap-2">
               <select
@@ -589,13 +687,17 @@ export function WaCreatePane({
                 <Button
                   className={cn(GO_BTN, 'h-9')}
                   disabled={busy}
-                  title="Schedule the chosen message for the selected SPOCs at the Campaign Date & Time; it goes for 2-level approval first"
-                  onClick={schedule}
+                  title={
+                    repeat
+                      ? 'Save the plan: every day the next contacts go for 2-level approval, 2 days ahead'
+                      : 'Schedule the chosen message for the selected SPOCs at the Campaign Date & Time; it goes for 2-level approval first'
+                  }
+                  onClick={repeat ? savePlan : schedule}
                 >
-                  📅 Schedule
+                  {repeat ? '🔁 Save daily plan' : '📅 Schedule'}
                 </Button>
               )}
-              {!rules?.off.includes('send') && (
+              {!repeat && !rules?.off.includes('send') && (
                 <Button
                   className="ml-2 h-9 bg-teal-700 text-xs text-white hover:bg-teal-800"
                   disabled={busy}

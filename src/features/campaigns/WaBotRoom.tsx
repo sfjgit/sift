@@ -5,6 +5,7 @@
 // version of 11 Dec 2026; GET /wa-campaigns/botroom): "what your WhatsApp team did for you". Today's counters, one card
 // per robot (its state, a number and a line, all from the person's own WhatsApp work), and a click on a robot shows
 // what it did for you in the last 7 days — and it speaks its line, as in CASPA (🔇 turns the voice off).
+// "Replies to answer" opens those replies (RepliesInbox), "Campaigns waiting approval" opens WhatsApp Approvals.
 // Refreshes every 30 s while open (CASPA). Robots whose work is not in sift yet say so ("Not connected").
 
 'use client';
@@ -12,6 +13,16 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  FULLSCREEN_DIALOG,
+} from '@/components/ui/dialog';
+import { useAuth } from '@/features/auth/AuthProvider';
+import { RepliesInbox } from '@/features/replies/RepliesInbox';
 import { toApiError } from '@/lib/api/client';
 import { waCampaignsApi } from '@/lib/api/endpoints';
 import { fmtDateTime } from '@/lib/format';
@@ -58,7 +69,9 @@ function say(text: string, i: number) {
   speechSynthesis.speak(u);
 }
 
-export function WaBotRoomPane() {
+export function WaBotRoomPane({ onWaiting }: { onWaiting?: () => void }) {
+  const { user } = useAuth();
+  const [replies, setReplies] = useState(false);
   const [sel, setSel] = useState<string | null>(null);
   const [voice, setVoice] = useState(true);
   const q = useQuery({
@@ -108,23 +121,37 @@ export function WaBotRoomPane() {
                 [c.sentToday, 'You sent today', ''],
                 [c.deliveredToday, 'Delivered', ''],
                 [c.readToday, 'Read', ''],
-                [c.repliedToday, 'Replied', 'text-emerald-700'],
+                [c.repliedToday, 'Replied', 'text-emerald-700 dark:text-emerald-400'],
                 [c.failedToday, 'Failed', c.failedToday ? 'text-destructive' : ''],
+                [
+                  c.repliesToAnswer,
+                  'Replies to answer',
+                  c.repliesToAnswer ? 'text-amber-600' : '',
+                  () => setReplies(true),
+                ],
                 [
                   c.campWaiting,
                   'Campaigns waiting approval',
                   c.campWaiting ? 'text-amber-600' : '',
+                  onWaiting,
                 ],
-              ] as [number, string, string][]
-            ).map(([n, l, cls]) => (
-              <span
-                key={l}
-                className="rounded-lg border bg-background px-3 py-1.5 text-muted-foreground"
-              >
-                <b className={`mr-1 text-[15px] text-foreground ${cls}`}>{n}</b>
-                {l}
-              </span>
-            ))}
+              ] as [number, string, string, (() => void)?][]
+            ).map(([n, l, cls, open]) => {
+              const Tag = open ? 'button' : 'span';
+              return (
+                <Tag
+                  key={l}
+                  {...(open && { type: 'button' as const, onClick: open, title: 'Open the list' })}
+                  className={cn(
+                    'rounded-lg border bg-background px-3 py-1.5 text-muted-foreground',
+                    open && 'hover:border-foreground/40 hover:underline'
+                  )}
+                >
+                  <b className={`mr-1 text-[15px] text-foreground ${cls}`}>{n}</b>
+                  {l}
+                </Tag>
+              );
+            })}
           </div>
         )}
       </div>
@@ -200,6 +227,23 @@ export function WaBotRoomPane() {
             ))}
           </ul>
         </div>
+      )}
+      {replies && (
+        <Dialog open onOpenChange={o => !o && setReplies(false)}>
+          <DialogContent className={cn(FULLSCREEN_DIALOG, 'gap-3 p-4')}>
+            <DialogHeader>
+              <DialogTitle>💬 Replies to answer</DialogTitle>
+              <DialogDescription>
+                WhatsApp replies of the last 7 days on your SPOCs or your campaigns that can still
+                be answered (24 hours after their last message)
+              </DialogDescription>
+            </DialogHeader>
+            <RepliesInbox
+              titled={false}
+              start={{ status: 'answerable', channel: 'WHATSAPP', days: 7, userId: user?.id }}
+            />
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   );

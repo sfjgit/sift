@@ -58,7 +58,7 @@ export const welcomeTour = defineTour({
       id: 'pills',
       target: 'ws-pills',
       title: 'Your work, one click away',
-      body: 'Call priority, Pre-MQL, MQL and SQL show live counts — click one to list just those SPOCs. Click it again to clear.',
+      body: 'Campaigns, WhatsApp, approvals and reports open over the dashboard. Call Priority, Pre MQL, MQL and SQL show live counts — click one to open that list.',
       placement: 'bottom',
       optional: true,
     },
