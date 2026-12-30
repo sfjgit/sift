@@ -647,13 +647,16 @@ export const deliveryTrackingApi = {
   remove: (id: string) => api.delete<void>(`/delivery-tracking/${id}`),
 };
 
+type CallListParams = { day?: string; userId?: string; owner?: 'me' | 'team' | 'all'; f?: string };
 export const callPriorityApi = {
   /** CASPA 📞 Call Priority: SPOCs mailed on the previous working day (or ?day=) */
-  list: (params?: { day?: string; userId?: string }) =>
+  list: (params?: CallListParams) =>
     api.get<import('@/types/callPriority').CallPriority>('/call-priority', params),
+  /** the number on the dashboard's button = the rows that list opens with */
+  count: (params?: CallListParams) => api.get<{ count: number }>('/call-priority/count', params),
   /** after the call: status, remarks, follow-up, SPOC sales status */
   log: (spocId: string, body: import('@/types/callPriority').LogCallInput) =>
-    api.post<import('@/types/callPriority').CallEvent>(`/spocs/${spocId}/calls`, body),
+    api.post<import('@/types/callPriority').CallEvent | null>(`/spocs/${spocId}/calls`, body),
   history: (spocId: string) =>
     api.get<import('@/types/callPriority').CallEvent[]>(`/spocs/${spocId}/calls`),
   /** 🎯 Pre MQL / MQL / SQL — derived from replies, meetings, deals */

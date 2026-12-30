@@ -118,7 +118,7 @@ import {
 } from '@/features/programmes/Programmes';
 import { AssignedReportDialog } from '@/features/reports/AssignedReport';
 import { useDebouncedCallback } from 'use-debounce';
-import { coverageApi, spocActivityApi, spocsApi } from '@/lib/api/endpoints';
+import { callPriorityApi, coverageApi, spocActivityApi, spocsApi } from '@/lib/api/endpoints';
 import { useUrlState } from '@/lib/nav/url-state';
 import { useUi } from '@/stores/ui';
 import { fmtNumber } from '@/lib/format';
@@ -1044,14 +1044,26 @@ export function CommandView() {
   // the Leads board + Call priority open from the funnel buttons; carry the dashboard's owner and
   // its whole filter slice (panel filters + BU + SL + segment) so the board shows the same count
   // the button did — "every filter moves every number", in the pop-up too
-  const leadsHref = (tab: string) => {
+  const sliceF = useMemo(() => {
     const sp = new URLSearchParams(filterQs);
     if (buId) sp.set('businessUnitId', buId);
     if (slId) sp.set('serviceLineId', slId);
     if (seg) sp.set('segment', seg);
-    const f = sp.toString();
-    return `/leads?tab=${tab}&owner=${owner}${f ? `&f=${encodeURIComponent(f)}` : ''}`;
-  };
+    return sp.toString();
+  }, [filterQs, buId, slId, seg]);
+  const sliceQs = `owner=${owner}${sliceF ? `&f=${encodeURIComponent(sliceF)}` : ''}`;
+  const leadsHref = (tab: string) => `/leads?tab=${tab}&${sliceQs}`;
+  // the number on 📞 Call priority = the rows its list opens with (not the hand-set "call today" flag)
+  const callCount = useQuery({
+    queryKey: ['call-priority', 'count', owner, sliceF],
+    queryFn: () =>
+      callPriorityApi.count({
+        owner: owner as 'me' | 'team' | 'all',
+        ...(sliceF && { f: sliceF }),
+      }),
+    enabled: canSpocs && controls,
+    placeholderData: keepPreviousData,
+  });
   const segCounts = useQuery({
     queryKey: ['spocs', 'segments', segParams],
     queryFn: () => spocsApi.segments(segParams),
@@ -1655,10 +1667,10 @@ export function CommandView() {
             <Pill
               label={owner === 'me' ? 'My call priority' : 'Call priority'}
               icon={Phone}
-              count={d?.funnel.callPriority}
-              loading={summary.isLoading}
+              count={callCount.data?.count}
+              loading={callCount.isLoading}
               active={mark === 'call'}
-              onClick={() => router.push('/call-priority', { scroll: false })}
+              onClick={() => router.push(`/call-priority?${sliceQs}`, { scroll: false })}
               colour="rose"
             />
             <Pill

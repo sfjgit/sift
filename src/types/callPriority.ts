@@ -49,6 +49,8 @@ export interface CallPriorityRow {
   calledToday: boolean;
   calls: number;
   lastRemarks: string | null;
+  /** the last 10 comments and call remarks, newest first */
+  comments: { text: string; at: string; by: string | null }[];
   salesStatus: { id: string; label: string } | null;
   leadStage: LeadStage;
 }
@@ -81,7 +83,8 @@ export interface CallEvent {
 }
 
 export interface LogCallInput {
-  status: CallStatus;
+  /** left out = only the comment, sales status or follow-up is saved; no call is logged */
+  status?: CallStatus;
   remarks?: string;
   followUpAt?: string;
   salesStatusId?: string | null;
@@ -135,8 +138,15 @@ export interface LeadRow {
   email: string | null;
   phone: string | null;
   client: NamedRef;
+  businessUnit: NamedRef;
+  serviceLine: NamedRef;
   owner: NamedRef | null;
   assignedSales: NamedRef[];
+  /** CASPA "Created By": who made the campaign they replied to, or added them by hand */
+  createdBy: NamedRef | null;
+  /** the newest of reply, comeback, call, meeting, proposal */
+  activity: { what: string; at: string | null } | null;
+  comment: { text: string; at: string; by: string | null } | null;
   stage: 'PRE_MQL' | 'MQL' | 'SQL';
   manual: { stage: LeadStage; at: string | null; by: NamedRef | null } | null;
   emailReplies: number;
@@ -218,6 +228,8 @@ export interface PreMqlEntry {
     designation: string | null;
     email: string | null;
     phone: string | null;
+    businessUnit: NamedRef;
+    serviceLine: NamedRef;
   };
   client: NamedRef;
 }

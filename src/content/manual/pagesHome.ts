@@ -730,88 +730,74 @@ export const HOME_PAGES: ManualPage[] = [
     title: 'Call priority',
     group: 'Home',
     perm: 'spocs.read',
-    what: 'Your call list for today: SPOCs a campaign mailed on the previous working day, that you own, whose client has an Assigned Sales and who have a 10-digit mobile.',
-    when: 'Associates and CSR / sales callers every morning — call each SPOC, then update the row. On Monday it shows Friday’s campaigns.',
+    what: 'Your call list for today: SPOCs a campaign mailed on the previous working day, that you own, whose client has an Assigned Sales and who have a 10-digit mobile. Each row has the update to save after the call.',
+    when: 'CSR / sales callers every morning — call each SPOC, then update the row. On Monday it shows Friday’s campaigns.',
     howTo: [
       {
         task: 'Work today’s call list',
         steps: [
           'Open Call priority — it opens on the previous working day.',
           'Click “Not called” to see who is left.',
-          'Tap the mobile number to call (on a phone it dials).',
-          'Click the ▸ arrow at the start of the row.',
-          'Pick the Call status, optionally the SPOC sales status and remarks, then Save.',
+          'Click the mobile number to call, or 💬 to open WhatsApp.',
+          'In the same row, under “After the call: update”, pick the call status, change the SPOC status if needed and type a comment.',
+          'Click 💾 Save. Any one of the fields is enough.',
         ],
       },
       {
         task: 'Set a follow-up call',
         steps: [
-          'Open the row with ▸.',
           'Choose a status such as “Connected - Ask to Call Later”.',
-          'Pick the follow-up date and time (required for “call again” statuses).',
+          'Fill in the next follow-up date (required for “call again” statuses). Without a time it is set to 10:00.',
           'Save — a call task is created for that time.',
         ],
       },
       {
         task: 'Look at an older campaign day',
         steps: [
-          'In the “Campaign day” strip, click the count under a date (last 10 working days).',
-          'Or pick a date in the date box.',
+          'Pick a day under “Campaign day” (last 10 working days, with how many were mailed).',
+          'Or pick any date under “Or any day”.',
           'Click Reset to go back to the previous working day.',
         ],
       },
     ],
     controls: [
       {
-        label: 'Person picker (Me / Everyone)',
-        does: 'Shows another person’s call list, or “My whole team”; clear it to go back to your own.',
+        label: 'Campaign day / Or any day',
+        does: 'Shows the SPOCs mailed on that day.',
+      },
+      {
+        label: 'SPOC By',
+        does: 'Shows another person’s call list, or “My whole team”; clear it to go back.',
         perm: 'clients.assign',
       },
       {
-        label: 'Campaign day (date box)',
-        does: 'Shows the SPOCs mailed on the date you pick.',
-      },
-      {
-        label: 'Reset',
-        does: 'Goes back to the previous working day, your own list, All, and an empty search.',
-      },
-      {
-        label: 'Campaign day strip (counts under each date)',
-        does: 'Shows how many SPOCs each of the last 10 working days put on the list; click a count to open that day.',
-      },
-      {
-        label: 'To call / Called / Connected / Meeting fixed / No 10-digit mobile',
-        does: 'Totals for the day; “No 10-digit mobile” are SPOCs mailed but left off the list because they have no usable mobile.',
-      },
-      {
-        label: 'All / Not called / Called / Connected',
-        does: 'Filter the rows: Called = a call logged on or after the campaign day; Connected = a connected, meeting-fixed or proposal-requested call.',
-      },
-      {
-        label: 'Search SPOC, client, campaign…',
+        label: 'Search',
         does: 'Narrows the rows by name, client, e-mail, mobile, designation or campaign.',
       },
       {
-        label: 'Export',
-        does: 'Downloads the rows on screen as CSV.',
+        label: 'All / Not called / Called / Connected / Meeting fixed',
+        does: 'Show only those rows. Called = a call logged on or after the campaign day.',
+      },
+      { label: 'Reset', does: 'Goes back to the previous working day and clears every filter.' },
+      { label: 'Export', does: 'Downloads the rows on screen as CSV.' },
+      {
+        label: 'Status now',
+        does: 'The last call status and the SPOC status; “calls logged” opens the call history.',
       },
       {
-        label: '▸ (start of row) — Update after the call',
-        does: 'Opens the call form (Call status *, SPOC sales status, Remarks, Follow-up date and time, Save) and the last 10 calls for that SPOC.',
+        label: 'After the call: update',
+        does: 'Call status, SPOC status, comment and next follow-up, saved with 💾 Save.',
+        perm: 'spocs.update',
       },
       {
         label: 'Client / SPOC / Campaign names',
-        does: 'Open that client, SPOC or campaign.',
-      },
-      {
-        label: 'Mobile number',
-        does: 'Starts a phone call (on a phone or a computer with a calling app).',
+        does: 'Open the client history, everything that happened with the SPOC, or the campaign.',
       },
     ],
     tips: [
-      'Save right after each call — the counts at the top and the 🔔 waiting number update from it.',
+      'Save right after each call — the numbers here and the 🔔 waiting number update from it.',
       'If a SPOC you expected is missing, check that the client has an Assigned Sales and the SPOC has a 10-digit mobile.',
-      'A follow-up date turns into a call task, so you will be reminded.',
+      'On the dashboard, the number on the Call priority button is the number of rows it opens.',
     ],
   },
 
@@ -821,16 +807,16 @@ export const HOME_PAGES: ManualPage[] = [
     title: 'Leads',
     group: 'Home',
     perm: 'spocs.read',
-    what: 'Every SPOC who replied to a campaign (e-mail or WhatsApp) or was marked by hand, sorted into Pre MQL → MQL → SQL from their replies, meetings and deals.',
+    what: 'Every SPOC who came back: replied by e-mail or WhatsApp, was added by hand, or has a stage set by hand. The journey is Pre MQL → MQL (meeting booked) → SQL (deal closed).',
     when: 'Sales people and managers daily, to follow up replies, log calls and see which leads have a meeting or a deal.',
     howTo: [
       {
         task: 'Follow up a lead who replied',
         steps: [
-          'Click the number under “🎯 Pre MQL” in the funnel table.',
-          'Read the “Last reply” column, or open the row with ▸ to read the whole reply.',
-          'Call them, then fill the call form in the open row and Save.',
-          'Click “Journey” under the SPOC name to see everything that happened with them.',
+          'Click the “🎯 Pre MQL” card.',
+          'Read the “Last reply” column, or click “📞 Call” to read the whole reply.',
+          'Call them, then fill in the call form that opened and Save.',
+          'Click “Journey ›” to see everything that happened with them.',
         ],
       },
       {
@@ -849,14 +835,14 @@ export const HOME_PAGES: ManualPage[] = [
           'Click “+ Add MQL”.',
           'Look up the SPOC by e-mail and pick them.',
           'Set the date the lead was received, who works it, and attach the PDF (up to 10 MB).',
-          'Save — the SPOC moves to MQL and the record shows under “📄 MQL + PDF”.',
+          'Save — the SPOC moves to MQL and the record shows under “🎯 B2G PreMQL”.',
         ],
       },
       {
         task: 'Give a lead an Assigned Sales person',
         steps: [
-          'Click the number under “No assigned sales”.',
-          'In a row, click “Assign sales” under the Assigned sales column.',
+          'Click “No Assigned Sales”.',
+          'In a row, click “Assign sales” under the Assigned Sales column.',
           'Pick the person and save.',
         ],
         perm: 'clients.assign',
@@ -864,13 +850,13 @@ export const HOME_PAGES: ManualPage[] = [
     ],
     controls: [
       {
-        label: 'Person picker (Me / Every SPOC By)',
-        does: 'Shows another person’s leads, or “My whole team”; clear it to see your own again.',
-        perm: 'clients.assign',
+        label:
+          'Cards (All leads, Pre MQL, Email replies, Pre Call Received, WhatsApp replies, LinkedIn, MQL, SQL)',
+        does: 'Click a card to list only those leads. The numbers follow the search, dates, business unit and service line.',
       },
       {
-        label: 'Last contact (from / to dates)',
-        does: 'Shows only leads last contacted between the two dates.',
+        label: 'Leads / No Assigned Sales / 📞 Added / 🎯 B2G PreMQL',
+        does: 'All leads, leads whose client has no Assigned Sales, leads added by hand, and MQL records with their PDF.',
       },
       {
         label: '+ Add Pre MQL',
@@ -882,48 +868,50 @@ export const HOME_PAGES: ManualPage[] = [
         does: 'Records an MQL with its PDF, the date it came in and who works it; the SPOC moves to MQL.',
       },
       {
-        label: 'Reset',
-        does: 'Clears the person, dates, search and goes back to All leads.',
+        label: 'Search client, SPOC, email, sales…',
+        does: 'Narrows the list by client, SPOC, e-mail, mobile, people, campaign or comment.',
       },
       {
-        label:
-          'Funnel table numbers (All leads, Pre MQL, MQL, SQL, Email replies, WhatsApp replies, Added, MQL + PDF, Stage by hand, Not called, No assigned sales, No SPOC By)',
-        does: 'Click a number to show only those leads below; hover a heading to read what it means.',
+        label: 'Every stage',
+        does: 'The same choices as the cards, plus Proposal given, Not called yet and Stage set by hand.',
+      },
+      { label: '📅 from – to', does: 'Only leads last contacted between the two dates.' },
+      {
+        label: 'Every business unit / Every service line',
+        does: 'Shown when your leads are in more than one.',
       },
       {
-        label: 'Search SPOC, client, owner…',
-        does: 'Narrows the list by SPOC, client, e-mail, mobile, designation or owner.',
+        label: 'SPOC By',
+        does: 'Shows another person’s leads, or “My whole team”; clear it to go back.',
+        perm: 'clients.assign',
       },
+      { label: 'Reset', does: 'Clears every filter and goes back to all leads.' },
       {
         label: 'Export',
-        does: 'Downloads the leads shown as CSV (not available on the Added and MQL + PDF tabs).',
+        does: 'Downloads the leads shown as CSV (not on the Added and B2G PreMQL tabs).',
       },
       {
-        label: '▸ (start of row) — Log a call',
-        does: 'Shows their last reply and any “added by hand” notes, the call form (status, sales status, remarks, follow-up) and the call history.',
+        label: 'Client / SPOC names, Journey ›',
+        does: 'Open the client history, or everything that happened with the SPOC.',
       },
       {
-        label: 'Journey (under the SPOC name)',
-        does: 'Opens the SPOC’s full lead journey — mails, replies, calls, meetings.',
+        label: '📞 Call',
+        does: 'Shows their last reply and any “added by hand” notes, the call form and the call history.',
       },
       {
-        label: 'Assign sales / Change (Assigned sales column)',
+        label: 'Assign sales / Change (Assigned Sales column)',
         does: 'Adds or changes the Assigned Sales people of that client.',
         perm: 'clients.assign',
       },
       {
-        label: '📞 Added tab: edit / delete',
+        label: '📞 Added tab: Edit / Remove',
         does: 'Edit or remove a Pre MQL entry that was added by hand.',
         perm: 'clients.assign',
-      },
-      {
-        label: '📄 MQL + PDF tab: Mine / All I can see',
-        does: 'Switch between MQL records assigned to you and all you may see; open the PDF from a row.',
       },
     ],
     tips: [
       'Stages are worked out for you: a reply makes Pre MQL, a booked meeting makes MQL, a closed deal or signed MOU makes SQL.',
-      'Check “Not called” and “No assigned sales” every day — those leads are going cold.',
+      'Check “Not called yet” and “No Assigned Sales” every day — those leads are going cold.',
     ],
   },
 
