@@ -5,7 +5,8 @@
 // mail set written for one SPOC (First Contact + follow-ups), kept so nobody writes — and pays for — the same SPOC
 // twice. Yours; every one for admins. Under the workspace filters (or none), a saved-between date range, a client
 // filter and search. 📄 opens the mails. Tick rows to delete them; templates already used in a campaign are greyed
-// out and can't be ticked. Admins: ⬇ Backup (all, as JSON) and 🗑 Delete old (copied to a backup table first).
+// out and can't be ticked. You delete your own; super admins anyone's, and only they get ⬇ Backup (all, as JSON)
+// and 🗑 Delete old (copied to a backup table first).
 
 'use client';
 
@@ -218,7 +219,12 @@ export function SavedTemplatesDialog({
       const r = await api.post<{ deleted: number }>('/campaigns/saved-templates/delete', {
         ids: [...sel],
       });
-      toast.success(`${fmtNumber(r.deleted)} deleted`);
+      const kept = sel.size - r.deleted;
+      if (r.deleted) toast.success(`${fmtNumber(r.deleted)} deleted`);
+      if (kept > 0)
+        toast.error(
+          `${fmtNumber(kept)} not deleted: you can delete the ones you created; only a super admin can delete other people's.`
+        );
       setSel(new Set());
       await refresh();
     });

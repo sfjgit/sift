@@ -497,7 +497,7 @@ export const HOME_PAGES: ManualPage[] = [
       },
       {
         label: '🗂 Saved Templates',
-        does: 'Shows the personalised mails already written per SPOC — view, delete, back up, or use them to create a campaign.',
+        does: 'Shows the personalised mails already written per SPOC — view, delete your own, or use them to create a campaign. Only super admins can back up all templates or delete other people’s.',
       },
       {
         label: '🧭 Assigned Report',
