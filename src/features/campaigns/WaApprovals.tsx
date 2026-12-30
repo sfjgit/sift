@@ -13,6 +13,7 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePermissions } from '@/features/auth/usePermissions';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { CONTROL, Field, PICK_BTN, SectionHead, SegSwitch } from '@/components/caspa/kit';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -21,11 +22,13 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  FULLSCREEN_DIALOG,
 } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { toApiError } from '@/lib/api/client';
 import { waCampaignsApi } from '@/lib/api/endpoints';
 import { fmtDateTime, fmtNumber } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import type { WaApproval } from '@/types/whatsapp';
 
 type View = 'mine' | 'created' | 'all';
@@ -37,6 +40,7 @@ const VIEWS: [View, string][] = [
 
 const ST_CLS: Record<string, string> = {
   approved: 'bg-emerald-100 text-emerald-800',
+  sent: 'bg-emerald-100 text-emerald-800',
   rejected: 'bg-red-100 text-red-800',
   pending: 'bg-amber-100 text-amber-800',
   waiting: 'bg-slate-100 text-slate-700',
@@ -121,38 +125,37 @@ export function WaApprovalsPane() {
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex rounded border">
-          {VIEWS.map(([v, l]) => (
-            <button
-              key={v}
-              type="button"
-              className={`px-2 py-1 ${view === v ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'}`}
-              onClick={() => setView(v)}
-            >
-              {l}
-              {v === 'mine' && !!count.data?.mine && ` (${count.data.mine})`}
-            </button>
-          ))}
-        </div>
-        <select
-          className="h-7 rounded border bg-background px-2"
-          value={status}
-          onChange={e => setStatus(e.target.value)}
-        >
-          <option value="any">Any status</option>
-          <option value="pending">Pending</option>
-          <option value="approved">Approved</option>
-          <option value="rejected">Rejected</option>
-        </select>
-        <Button size="sm" variant="ghost" onClick={() => void list.refetch()}>
+      <SectionHead>
+        WhatsApp approvals{' '}
+        <small className="text-[11px] font-normal tracking-normal normal-case">
+          scheduled WhatsApp campaigns: Level 1 → Level 2 → sent automatically at the scheduled time
+        </small>
+      </SectionHead>
+      <div className="flex flex-wrap items-end gap-3">
+        <SegSwitch
+          value={view}
+          onChange={v => setView(v as View)}
+          options={VIEWS.map(([v, l]) => [
+            v,
+            v === 'mine' && count.data?.mine ? `${l} (${count.data.mine})` : l,
+          ])}
+        />
+        <Field label="Status">
+          <select className={CONTROL} value={status} onChange={e => setStatus(e.target.value)}>
+            <option value="pending">Pending</option>
+            <option value="approved">Approved</option>
+            <option value="rejected">Rejected</option>
+            <option value="any">Any</option>
+          </select>
+        </Field>
+        <Button size="sm" className={PICK_BTN} onClick={() => void list.refetch()}>
           ↻ Refresh
         </Button>
-        <span className="text-muted-foreground">
-          {fmtNumber(rows.length)} WhatsApp campaign(s) · pending_approval1 → pending_approval2 →
-          approved / rejected
-        </span>
       </div>
+      <p>
+        {fmtNumber(rows.length)} WhatsApp campaign(s) · pending_approval1 → pending_approval2 →
+        approved / rejected
+      </p>
       {msg && <p className={msg.ok ? 'text-emerald-700' : 'text-destructive'}>{msg.text}</p>}
       {list.isError && <p className="text-destructive">{toApiError(list.error).message}</p>}
       <div className="crm-box crm-scroll max-h-[60vh]">
@@ -408,7 +411,7 @@ export function WaMyCampaignsDialog({ onClose }: { onClose: () => void }) {
   const rows = list.data ?? [];
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
-      <DialogContent className="max-w-6xl">
+      <DialogContent className={cn(FULLSCREEN_DIALOG, 'gap-3 overflow-y-auto p-4 *:shrink-0')}>
         <DialogHeader>
           <DialogTitle>📜 My WhatsApp campaigns</DialogTitle>
           <DialogDescription>

@@ -10,10 +10,12 @@
 
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { CONTROL, GO_BTN } from '@/components/caspa/kit';
 import { Button } from '@/components/ui/button';
 import { toApiError } from '@/lib/api/client';
 import { waCampaignsApi, whatsappApi } from '@/lib/api/endpoints';
 import { fmtDate, fmtNumber } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import { WaPhone } from './WaCreate';
 
 export function WaTemplatesPane({
@@ -44,14 +46,14 @@ export function WaTemplatesPane({
       <div className="flex flex-wrap items-center gap-2">
         <input
           type="search"
-          className="h-7 w-64 rounded border bg-background px-2"
+          className={cn(CONTROL, 'w-64')}
           placeholder="Search message name or text…"
           aria-label="Search messages"
           value={q}
           onChange={e => setQ(e.target.value)}
         />
         <select
-          className="h-7 rounded border bg-background px-2"
+          className={cn(CONTROL, 'w-auto')}
           aria-label="Category"
           value={cat}
           onChange={e => setCat(e.target.value)}
@@ -94,7 +96,7 @@ export function WaTemplatesPane({
           {list.map(m => {
             const u = usage.data?.[m.id];
             return (
-              <div key={m.id} className="flex flex-col gap-2 rounded border p-2">
+              <div key={m.id} className="flex flex-col gap-2 rounded-lg border p-3">
                 <div>
                   <b>{m.name}</b>
                   <div className="text-[10px] text-muted-foreground">
@@ -115,7 +117,7 @@ export function WaTemplatesPane({
                 <WaPhone m={m} />
                 {m.summary && <p className="text-[11px] text-muted-foreground">{m.summary}</p>}
                 <div className="mt-auto flex gap-1">
-                  <Button size="sm" className="flex-1" onClick={() => onUse(m.id)}>
+                  <Button size="sm" className={cn(GO_BTN, 'flex-1')} onClick={() => onUse(m.id)}>
                     ✓ Use for campaign
                   </Button>
                   {u && onReport && (

@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { toApiError } from '@/lib/api/client';
 import { waCampaignsApi } from '@/lib/api/endpoints';
 import { fmtDateTime } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import type { WaBotState } from '@/types/whatsapp';
 
 // CASPA BOTROOM_TEAM: key, name, where it works, icon (Coach — the company's learning — is admin-only in CASPA)
@@ -78,24 +79,54 @@ export function WaBotRoomPane() {
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <b>🤖 Bot Room — what your WhatsApp team did for you</b>
-        <span className="text-muted-foreground">
-          Only your own work: your messages, your replies, your campaigns. Click a robot to hear
-          from it.
-        </span>
-        <Button
-          size="sm"
-          variant="ghost"
-          className="ml-auto"
-          title={voice ? 'Turn the robots’ voice off' : 'Turn the robots’ voice on'}
-          onClick={() => {
-            setVoice(v => !v);
-            say('', 0);
-          }}
-        >
-          {voice ? '🔊' : '🔇'}
-        </Button>
+      <div className="rounded-xl border bg-linear-to-r from-emerald-500/10 via-sky-500/10 to-rose-500/10 p-4">
+        <div className="flex items-start gap-2">
+          <div>
+            <b className="text-base">🤖 Bot Room — what your WhatsApp team did for you</b>
+            <p className="mt-0.5 text-muted-foreground">
+              Only your own work: your messages, your replies, your campaigns. Click any robot to
+              hear from them.
+            </p>
+          </div>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="ml-auto"
+            title={voice ? 'Turn the robots’ voice off' : 'Turn the robots’ voice on'}
+            onClick={() => {
+              setVoice(v => !v);
+              say('', 0);
+            }}
+          >
+            {voice ? '🔊' : '🔇'}
+          </Button>
+        </div>
+        {c && (
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            {(
+              [
+                [c.sentToday, 'You sent today', ''],
+                [c.deliveredToday, 'Delivered', ''],
+                [c.readToday, 'Read', ''],
+                [c.repliedToday, 'Replied', 'text-emerald-700'],
+                [c.failedToday, 'Failed', c.failedToday ? 'text-destructive' : ''],
+                [
+                  c.campWaiting,
+                  'Campaigns waiting approval',
+                  c.campWaiting ? 'text-amber-600' : '',
+                ],
+              ] as [number, string, string][]
+            ).map(([n, l, cls]) => (
+              <span
+                key={l}
+                className="rounded-lg border bg-background px-3 py-1.5 text-muted-foreground"
+              >
+                <b className={`mr-1 text-[15px] text-foreground ${cls}`}>{n}</b>
+                {l}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
       {q.isError && !d && (
         <p className="text-destructive">
@@ -103,35 +134,9 @@ export function WaBotRoomPane() {
           {toApiError(q.error).message})
         </p>
       )}
-      {c && (
-        <div className="flex flex-wrap gap-2">
-          {(
-            [
-              [c.sentToday, 'You sent today', ''],
-              [c.deliveredToday, 'Delivered', ''],
-              [c.readToday, 'Read', ''],
-              [c.repliedToday, 'Replied', 'text-emerald-700'],
-              [c.failedToday, 'Failed', c.failedToday ? 'text-destructive' : ''],
-              [
-                c.campWaiting,
-                'Campaigns waiting for approval',
-                c.campWaiting ? 'text-amber-600' : '',
-              ],
-            ] as [number, string, string][]
-          ).map(([n, l, cls]) => (
-            <span
-              key={l}
-              className="rounded-lg border bg-background px-3 py-1.5 text-muted-foreground"
-            >
-              <b className={`mr-1 text-[15px] text-foreground ${cls}`}>{n}</b>
-              {l}
-            </span>
-          ))}
-        </div>
-      )}
       {q.isLoading && <p className="text-muted-foreground">Loading…</p>}
       {d && (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-2">
+        <div className="flex flex-wrap justify-between gap-y-2">
           {TEAM.map(([k, name, place, icon], i) => {
             const b = d.bots[k];
             if (!b) return null;
@@ -140,31 +145,28 @@ export function WaBotRoomPane() {
               <button
                 key={k}
                 type="button"
+                aria-pressed={sel === k}
+                title={`${place} · ${label} · ${b.metric}`}
                 onClick={() => pick(k, i)}
-                className={`rounded-xl border p-2 text-left transition hover:bg-muted/40 ${
-                  sel === k ? 'border-primary ring-1 ring-primary' : ''
-                } ${b.state === 'off' ? 'opacity-60' : ''}`}
+                className={cn(
+                  'flex min-w-24 flex-1 flex-col items-center gap-1 rounded-xl border border-transparent p-2 hover:bg-muted',
+                  sel === k && 'border-border bg-muted',
+                  b.state === 'off' && 'opacity-60'
+                )}
               >
-                <div className="flex items-center gap-2">
-                  <span className="text-2xl">{icon}</span>
-                  <div className="min-w-0">
-                    <div className="font-semibold">{name}</div>
-                    <div className="text-[10px] text-muted-foreground">{place}</div>
-                  </div>
-                  <span className="ml-auto flex items-center gap-1 text-[10px] text-muted-foreground">
-                    <span className={`inline-block size-2 rounded-full ${dot}`} />
-                    {label}
-                  </span>
-                </div>
-                <div className="mt-1 text-[12px]">{b.metric}</div>
-                {b.last && <div className="text-[11px] text-muted-foreground">{b.last}</div>}
+                <span className="text-4xl" aria-hidden>
+                  {icon}
+                </span>
+                <span className="font-semibold">{name}</span>
+                <span className={cn('size-2.5 rounded-full', dot)} />
+                <span className="text-[10px] text-muted-foreground">{label}</span>
               </button>
             );
           })}
         </div>
       )}
       {d && !sel && (
-        <p className="text-muted-foreground">
+        <p className="py-2 text-center text-[13px] text-muted-foreground">
           👆 Click a robot to see what it did for you in the last 7 days.
         </p>
       )}
@@ -172,6 +174,9 @@ export function WaBotRoomPane() {
         <div className="rounded-xl border p-3">
           <div className="mb-1 rounded-lg bg-muted/50 px-3 py-2">
             <b>{selName}:</b> “{d.bots[sel]?.say}”
+            <div className="mt-0.5 text-muted-foreground">
+              {[d.bots[sel]?.metric, d.bots[sel]?.last].filter(Boolean).join(' · ')}
+            </div>
           </div>
           <h4 className="mb-1 font-semibold">What {selName} did for you — last 7 days</h4>
           {!feed.length && (

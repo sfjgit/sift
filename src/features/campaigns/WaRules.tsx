@@ -12,6 +12,7 @@
 
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { SectionHead } from '@/components/caspa/kit';
 import { Button } from '@/components/ui/button';
 import { MultiCombobox } from '@/components/pickers/MultiCombobox';
 import { toApiError } from '@/lib/api/client';
@@ -75,7 +76,7 @@ export function WaRulesPane() {
         refuses what is off; the screens hide it.
       </p>
       <section>
-        <h4 className="mb-1 font-semibold">WhatsApp parts</h4>
+        <SectionHead>WhatsApp parts</SectionHead>
         <div className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-1">
           {d.parts.map(p => (
             <label key={p} className="flex items-center gap-2">
@@ -94,7 +95,7 @@ export function WaRulesPane() {
       </section>
       <section className="grid gap-3 md:grid-cols-2">
         <div>
-          <h4 className="mb-1 font-semibold">Full access</h4>
+          <SectionHead>Full access</SectionHead>
           <p className="mb-1 text-[11px] text-muted-foreground">
             The rules never apply to these people.
           </p>
@@ -106,7 +107,7 @@ export function WaRulesPane() {
           />
         </div>
         <div>
-          <h4 className="mb-1 font-semibold">No WhatsApp</h4>
+          <SectionHead>No WhatsApp</SectionHead>
           <p className="mb-1 text-[11px] text-muted-foreground">
             These people see and send no WhatsApp at all.
           </p>
@@ -119,7 +120,7 @@ export function WaRulesPane() {
         </div>
       </section>
       <section>
-        <h4 className="mb-1 font-semibold">▶ Send Now limits</h4>
+        <SectionHead>▶ Send Now limits</SectionHead>
         <div className="flex flex-wrap items-end gap-4">
           <label className="flex flex-col gap-1">
             <span className="text-[11px] text-muted-foreground">

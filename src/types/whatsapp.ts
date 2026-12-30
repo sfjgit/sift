@@ -133,6 +133,8 @@ export interface WaemRow {
   id: string;
   campaignId: string;
   campaignNo: string | null;
+  /** as the WhatsApp Report names it (its Campaign filter) */
+  name: string;
   email: { id: string; name: string } | null;
   category: string;
   message: string;
