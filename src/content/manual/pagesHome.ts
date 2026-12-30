@@ -412,8 +412,8 @@ export const HOME_PAGES: ManualPage[] = [
         does: 'Filter to clients with or without that programme data or report on file.',
       },
       {
-        label: '🎯 Coverage list',
-        does: 'Opens the list of CSR clients with and without Skilling or Placement data (super admins and people with assign rights can download it).',
+        label: '🎯 Programs',
+        does: 'Opens the clients of this view with and without Skilling Programs or Placement Execution (also in Reports).',
       },
       {
         label: '📊 SPOC Summary',
@@ -675,6 +675,45 @@ export const HOME_PAGES: ManualPage[] = [
     tips: [
       'The numbers are live — they change as the data changes, so check them just before the meeting.',
     ],
+  },
+
+  // ───────────────────────────── /programs ─────────────────────────────
+  {
+    route: '/programs',
+    title: 'Programs',
+    group: 'Home',
+    perm: 'clients.read',
+    what: 'Every client with or without Skilling Programs or Placement Execution on record, with each program and its year, budget and beneficiaries.',
+    when: 'Before a pitch, to see what a client already runs, or to find clients whose programs are not recorded yet.',
+    howTo: [
+      {
+        task: 'See a client’s programs',
+        steps: [
+          'Pick Skilling Programs or Placement Execution, and “Having data”.',
+          'Search the client by name or ID.',
+          'Click the number to open all of its programs.',
+        ],
+      },
+      {
+        task: 'Find clients with no programs recorded',
+        steps: ['Click “Not having data”.', 'Search or scroll; “Load more” shows the next 100.'],
+      },
+    ],
+    controls: [
+      {
+        label: 'Having data / Not having data',
+        does: 'Splits the clients; the two numbers add up to Total Clients on the Dashboard.',
+      },
+      {
+        label: 'Dashboard filters on · Clear',
+        does: 'Opened from the Dashboard, the list keeps its filters; Clear drops them.',
+      },
+      {
+        label: '📥 Download',
+        does: 'The whole list as CSV, one row per program (super admins and people with assign rights).',
+      },
+    ],
+    tips: [],
   },
 
   // ───────────────────────────── /category-report ─────────────────────────────

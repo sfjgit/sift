@@ -19,7 +19,8 @@ export interface ProgrammeClient {
   state: string | null;
   spocs: number;
   entryCount: number;
-  preview: string[];
+  /** the first few, cut to what a list row shows; all of them: GET /clients/:id/programmes */
+  entries: ProgrammeEntry[];
 }
 
 export interface ProgrammeClients {

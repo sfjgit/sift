@@ -116,11 +116,7 @@ import {
   ClientWhatsappDialog,
 } from '@/features/clients/popups/ClientPopups';
 import { ClientHistoryDialog, SpocJourneyDialog } from '@/features/journey/Journey';
-import {
-  ClientProgrammesDialog,
-  CsrSpentDialog,
-  ProgrammeClientsDialog,
-} from '@/features/programmes/Programmes';
+import { ClientProgrammesDialog, CsrSpentDialog } from '@/features/programmes/Programmes';
 import { useDebouncedCallback } from 'use-debounce';
 import { callPriorityApi, coverageApi, spocActivityApi, spocsApi } from '@/lib/api/endpoints';
 import { useUrlState } from '@/lib/nav/url-state';
@@ -929,7 +925,6 @@ export function CommandView() {
     };
   }, [spocList, spocExtras.data]);
   const [exporting, setExporting] = useState(false);
-  const [coverage, setCoverage] = useState(false);
   const [csrList, setCsrList] = useState(false);
   const [mailStatusOpen, setMailStatusOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -1010,6 +1005,7 @@ export function CommandView() {
   const reportLink = (path: string) =>
     reportHref(path, hrefWith({ owner, page: 1 }), grid.state.filters);
   const categoryReportHref = reportLink('/category-report');
+  const programsHref = reportLink('/programs');
 
   const [spocSummaryOpen, setSpocSummaryOpen] = useState(false);
   const summary = useQuery({
@@ -1398,6 +1394,11 @@ export function CommandView() {
             <Compass /> Assigned report
           </DropdownMenuItem>
         )}
+        <DropdownMenuItem asChild>
+          <Link href={programsHref} scroll={false}>
+            <Target /> Programs
+          </Link>
+        </DropdownMenuItem>
         {can('client_financials.read') && (
           <DropdownMenuItem onSelect={() => setCsrList(true)}>
             <IndianRupee /> CSR spent list
@@ -1964,13 +1965,14 @@ export function CommandView() {
                         title={c.title}
                       />
                     ))}
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      onClick={() => setCoverage(true)}
-                      title="CASPA Programs coverage: every CSR-list client with / without Skilling or Placement, with download"
-                    >
-                      <Target className="text-violet-600" /> Coverage list
+                    <Button variant="ghost" size="xs" asChild>
+                      <Link
+                        href={programsHref}
+                        scroll={false}
+                        title="Clients with / without Skilling Programs and Placement Execution"
+                      >
+                        <Target className="text-violet-600" /> Programs
+                      </Link>
                     </Button>
                     <Button
                       variant="ghost"
@@ -2371,12 +2373,6 @@ export function CommandView() {
           name={progFor.name}
           initial={progFor.kind}
           onClose={() => setProgFor(null)}
-        />
-      )}
-      {coverage && (
-        <ProgrammeClientsDialog
-          canDownload={isSuperAdmin || can('clients.assign')}
-          onClose={() => setCoverage(false)}
         />
       )}
       {historyOpen && <CampaignHistoryDialog onClose={() => setHistoryOpen(false)} />}

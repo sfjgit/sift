@@ -215,9 +215,9 @@ export const clientsApi = {
   programmes: (id: string) =>
     api.get<import('@/types/programmes').ClientProgrammes>(`/clients/${id}/programmes`),
   /** CASPA program_clients: CSR-list clients with / without a programme */
-  programmeClients: (params: { key: string; state: string; q?: string }) =>
+  programmeClients: (params: ListParams) =>
     api.get<import('@/types/programmes').ProgrammeClients>('/clients/programmes', params),
-  exportProgrammeClients: async (params: { key: string; state: string; q?: string }) => {
+  exportProgrammeClients: async (params: ListParams) => {
     const res = await blobRequest(() =>
       http.get('/clients/programmes', {
         params: { ...params, export: '1' },

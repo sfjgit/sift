@@ -121,6 +121,13 @@ export const NAV_SECTIONS: NavSection[] = [
         keywords: ['category report', 'coverage report', 'matrix', 'by category', 'caspa'],
       },
       {
+        label: 'Programs',
+        href: '/programs',
+        icon: Target,
+        perm: 'clients.read',
+        keywords: ['programs', 'programmes', 'skilling', 'placement', 'coverage list', 'caspa'],
+      },
+      {
         label: 'Assigned Report',
         href: '/assigned-report',
         icon: Compass,

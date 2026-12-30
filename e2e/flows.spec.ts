@@ -179,6 +179,38 @@ test('sales report: a number and a card open exactly those records', async ({ pa
   await expectNoCrash(page);
 });
 
+test('programs: the dashboard chip, the tab and the list agree', async ({ page }) => {
+  await page.addLocatorHandler(
+    page.getByRole('button', { name: 'Later', exact: true }),
+    b => b.click({ timeout: 3000 }).catch(() => undefined),
+    { noWaitAfter: true }
+  );
+  await page.goto('/programs', { waitUntil: 'domcontentloaded' });
+  const tab = page.getByRole('button', { name: /^Not having data/ });
+  await expect(tab).toContainText(/\d/, { timeout: 60_000 });
+  const n = (await tab.innerText()).replace(/\D/g, '');
+  await tab.click();
+  await expect(page).toHaveURL(/group=skilling-no/);
+  await expect(
+    page.getByText(new RegExp(`^${Number(n).toLocaleString('en-IN')} clients$`))
+  ).toBeVisible({
+    timeout: 30_000,
+  });
+
+  await page.getByRole('button', { name: /^Having data/ }).click();
+  const badge = page.locator('table.crm-sheet tbody tr button', { hasText: '›' }).first();
+  await expect(badge).toBeVisible({ timeout: 30_000 });
+  const programs = (await badge.innerText()).replace(/\D/g, '');
+  await badge.click();
+  await expect(
+    page
+      .getByRole('dialog')
+      .last()
+      .getByText(new RegExp(`^${programs} skilling programs?`))
+  ).toBeVisible({ timeout: 30_000 });
+  await expectNoCrash(page);
+});
+
 test('meetings page shows the calendar and the new-meeting button', async ({ page }) => {
   await page.goto('/meetings', { waitUntil: 'domcontentloaded' });
   await page.waitForLoadState('networkidle').catch(() => undefined);

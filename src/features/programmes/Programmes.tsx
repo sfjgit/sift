@@ -1,10 +1,9 @@
 // File: Programmes.tsx
 // Path: src/features/programmes/Programmes.tsx
 //
-// CASPA view_spoc_csr_dashboard.php, three pop-ups:
+// CASPA view_spoc_csr_dashboard.php, two pop-ups:
 //  - programsModalOverlay (client_programs): one client's Skilling Programs + Placement Execution
-//  - program_clients: every CSR-list client with / without Skilling or Placement, tab counts,
-//    search, 📥 download one row per programme (admins)
+//    (the list of every client with / without them is ProgramsBoard)
 //  - csrListOverlay: the clients behind the CSR Spent total — Client, Assigned Sales, CSR Spent,
 //    FY; sortable, searchable, 📥 download
 
@@ -13,7 +12,6 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { toast } from 'sonner';
 import { Download } from 'lucide-react';
 import {
   Dialog,
@@ -23,9 +21,9 @@ import {
   DialogTitle,
   FULLSCREEN_DIALOG,
 } from '@/components/ui/dialog';
+import { Count, StripTab } from '@/components/caspa/kit';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Segmented } from '@/components/ui/segmented';
 import { Spinner } from '@/components/common/states';
 import { clientsApi, spocsApi } from '@/lib/api/endpoints';
 import { fmtInr, fmtNumber } from '@/lib/format';
@@ -54,11 +52,11 @@ function EntriesTable({ entries, kind }: { entries: ProgrammeEntry[]; kind: Prog
   if (!entries.length)
     return (
       <p className="py-6 text-center text-sm text-muted-foreground">
-        No {LABEL[kind].toLowerCase()} on record.
+        No {LABEL[kind]} data for this client
       </p>
     );
   return (
-    <div className="crm-box crm-scroll max-h-[60vh]">
+    <div className="crm-box crm-scroll max-h-[calc(100vh-190px)]">
       <table className="crm-sheet">
         <thead className="sticky top-0 z-10">
           <tr>
@@ -85,6 +83,21 @@ function EntriesTable({ entries, kind }: { entries: ProgrammeEntry[]; kind: Prog
                       {fmtInr(Number(v))}
                     </td>
                   );
+                if (k === 'sdg' && v)
+                  return (
+                    <td key={k} className="max-w-72">
+                      <span className="flex flex-wrap gap-1">
+                        {v.split(/,\s*(?=SDG)/i).map(t => (
+                          <span
+                            key={t}
+                            className="rounded-full bg-teal-600/10 px-2 py-px text-[11px] text-teal-800 dark:text-teal-300"
+                          >
+                            {t.trim()}
+                          </span>
+                        ))}
+                      </span>
+                    </td>
+                  );
                 if (/^https?:\/\//.test(v))
                   return (
                     <td key={k} className="max-w-56 truncate">
@@ -99,7 +112,14 @@ function EntriesTable({ entries, kind }: { entries: ProgrammeEntry[]; kind: Prog
                     </td>
                   );
                 return (
-                  <td key={k} className={cn('max-w-72', k === 'beneficiaries' && 'text-right')}>
+                  <td
+                    key={k}
+                    className={cn(
+                      'max-w-72',
+                      k === 'beneficiaries' && 'text-right',
+                      k === 'fy' && 'whitespace-nowrap'
+                    )}
+                  >
                     {v || '—'}
                   </td>
                 );
@@ -112,7 +132,17 @@ function EntriesTable({ entries, kind }: { entries: ProgrammeEntry[]; kind: Prog
   );
 }
 
-/** both tabs of one client — inline on the client page, or inside the pop-up */
+const PROGRAM_TABS: [ProgrammeKey, string][] = [
+  ['skilling', LABEL.skilling],
+  ['placement', LABEL.placement],
+];
+const useProgrammes = (clientId: string) =>
+  useQuery({
+    queryKey: ['client-programmes', clientId],
+    queryFn: () => clientsApi.programmes(clientId),
+  });
+
+/** both tabs of one client: inline on the client page, or inside the pop-up */
 export function ClientProgrammesPanel({
   clientId,
   initial = 'skilling',
@@ -120,10 +150,7 @@ export function ClientProgrammesPanel({
   clientId: string;
   initial?: ProgrammeKey;
 }) {
-  const q = useQuery({
-    queryKey: ['client-programmes', clientId],
-    queryFn: () => clientsApi.programmes(clientId),
-  });
+  const q = useProgrammes(clientId);
   const [tab, setTab] = useState<ProgrammeKey>(initial);
   if (q.isLoading)
     return (
@@ -132,19 +159,26 @@ export function ClientProgrammesPanel({
       </div>
     );
   if (q.isError)
-    return <p className="py-4 text-sm text-destructive">Could not load the programmes.</p>;
+    return (
+      <p className="py-4 text-sm text-destructive">
+        Could not load programs.{' '}
+        <button type="button" className="underline" onClick={() => void q.refetch()}>
+          Try again
+        </button>
+      </p>
+    );
   const d = q.data!;
   return (
-    <div className="space-y-2">
-      <Segmented
-        value={tab}
-        onChange={setTab}
-        options={[
-          { value: 'skilling', label: `🎓 Skilling Programs (${d.skilling.length})` },
-          { value: 'placement', label: `💼 Placement Execution (${d.placement.length})` },
-        ]}
-      />
-      <EntriesTable entries={tab === 'skilling' ? d.skilling : d.placement} kind={tab} />
+    <div className="space-y-3">
+      <div className="flex flex-wrap border-b">
+        {PROGRAM_TABS.map(([k, label]) => (
+          <StripTab key={k} on={tab === k} onClick={() => setTab(k)}>
+            {label}
+            <Count n={d[k].length} />
+          </StripTab>
+        ))}
+      </div>
+      <EntriesTable entries={d[tab]} kind={tab} />
     </div>
   );
 }
@@ -160,184 +194,21 @@ export function ClientProgrammesDialog({
   initial?: ProgrammeKey;
   onClose: () => void;
 }) {
+  const d = useProgrammes(clientId).data;
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
       <DialogContent className={FULLSCREEN_DIALOG}>
         <DialogHeader className="shrink-0 border-b px-5 py-3 pr-12">
-          <DialogTitle>Programmes — {name}</DialogTitle>
+          <DialogTitle>{name}</DialogTitle>
           <DialogDescription>
-            Skilling programmes and placement executions on record for this client.
+            {d
+              ? `${fmtNumber(d.skilling.length)} skilling program${d.skilling.length === 1 ? '' : 's'} · ${fmtNumber(d.placement.length)} placement role${d.placement.length === 1 ? '' : 's'}`
+              : 'Loading…'}
           </DialogDescription>
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-y-auto p-5">
           <ClientProgrammesPanel clientId={clientId} {...(initial && { initial })} />
         </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/** CASPA program_clients: who has / lacks Skilling or Placement */
-export function ProgrammeClientsDialog({
-  initialKey = 'skilling',
-  canDownload,
-  onClose,
-}: {
-  initialKey?: ProgrammeKey;
-  canDownload: boolean;
-  onClose: () => void;
-}) {
-  const [key, setKey] = useState<ProgrammeKey>(initialKey);
-  const [state, setState] = useState<'has' | 'no' | 'all'>('has');
-  const [search, setSearch] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState<{ id: string; name: string } | null>(null);
-  const q = useQuery({
-    queryKey: ['programme-clients', key, state],
-    queryFn: () => clientsApi.programmeClients({ key, state }),
-  });
-  const s = search.trim().toLowerCase();
-  const rows = (q.data?.clients ?? []).filter(
-    r => !s || r.name.toLowerCase().includes(s) || String(r.caspaId ?? '').includes(s)
-  );
-  const c = q.data?.counts;
-  return (
-    <Dialog open onOpenChange={o => !o && onClose()}>
-      <DialogContent className="sm:max-w-6xl">
-        <DialogHeader>
-          <DialogTitle>🎯 Programmes coverage</DialogTitle>
-          <DialogDescription>
-            Every client on the CSR list, with or without {LABEL[key].toLowerCase()}.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="flex flex-wrap items-center gap-2">
-          <Segmented
-            value={key}
-            onChange={setKey}
-            options={[
-              { value: 'skilling', label: '🎓 Skilling' },
-              { value: 'placement', label: '💼 Placement' },
-            ]}
-          />
-          <Segmented
-            value={state}
-            onChange={setState}
-            options={[
-              { value: 'has', label: `Having (${c ? fmtNumber(c.has) : '…'})` },
-              { value: 'no', label: `Not having (${c ? fmtNumber(c.no) : '…'})` },
-              { value: 'all', label: `All (${c ? fmtNumber(c.all) : '…'})` },
-            ]}
-          />
-          <Input
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            placeholder="Search client or CASPA id…"
-            className="w-60"
-          />
-          <span className="text-[13px] text-muted-foreground">
-            {fmtNumber(rows.length)} clients
-          </span>
-          {canDownload && (
-            <Button
-              size="sm"
-              variant="outline"
-              className="ml-auto"
-              disabled={busy || !rows.length}
-              title="One row per programme / role"
-              onClick={async () => {
-                setBusy(true);
-                try {
-                  await clientsApi.exportProgrammeClients({
-                    key,
-                    state,
-                    ...(s && { q: search.trim() }),
-                  });
-                } catch (e) {
-                  toast.error(e instanceof Error ? e.message : 'Download failed');
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            >
-              <Download /> {busy ? 'Preparing…' : 'Download'}
-            </Button>
-          )}
-        </div>
-        <div className="crm-box crm-scroll max-h-[62vh]">
-          <table className="crm-sheet">
-            <thead className="sticky top-0 z-10">
-              <tr>
-                <th className="w-10">#</th>
-                <th>CASPA id</th>
-                <th>Client</th>
-                <th>Industry</th>
-                <th>Category</th>
-                <th>State</th>
-                <th className="text-right">SPOCs</th>
-                <th className="text-right">{key === 'skilling' ? 'Programs' : 'Roles'}</th>
-                <th>{key === 'skilling' ? 'Programs' : 'Roles'} (first 3)</th>
-              </tr>
-            </thead>
-            <tbody>
-              {q.isLoading && (
-                <tr>
-                  <td colSpan={9} className="py-6 text-center text-muted-foreground">
-                    Loading…
-                  </td>
-                </tr>
-              )}
-              {!q.isLoading && !rows.length && (
-                <tr>
-                  <td colSpan={9} className="py-6 text-center text-muted-foreground">
-                    No clients.
-                  </td>
-                </tr>
-              )}
-              {rows.map((r, i) => (
-                <tr key={r.id}>
-                  <td className="text-muted-foreground tabular-nums">{i + 1}</td>
-                  <td className="tabular-nums">{r.caspaId ?? '—'}</td>
-                  <td className="max-w-64 truncate" title={r.name}>
-                    <Link href={`/clients/${r.id}`} className="font-medium hover:underline">
-                      {r.name}
-                    </Link>
-                  </td>
-                  <td className="max-w-40 truncate">{r.industry ?? '—'}</td>
-                  <td className="whitespace-nowrap">{r.category ?? '—'}</td>
-                  <td className="whitespace-nowrap">{r.state ?? '—'}</td>
-                  <td className="text-right tabular-nums">{fmtNumber(r.spocs)}</td>
-                  <td className="text-right tabular-nums">
-                    {r.entryCount ? (
-                      <button
-                        type="button"
-                        className="font-medium text-primary hover:underline"
-                        onClick={() => setOpen({ id: r.id, name: r.name })}
-                      >
-                        {fmtNumber(r.entryCount)}
-                      </button>
-                    ) : (
-                      <span className="text-muted-foreground">0</span>
-                    )}
-                  </td>
-                  <td
-                    className="max-w-96 truncate text-[13px] text-muted-foreground"
-                    title={r.preview.join(' · ')}
-                  >
-                    {r.preview.filter(Boolean).join(' · ') || '—'}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {open && (
-          <ClientProgrammesDialog
-            clientId={open.id}
-            name={open.name}
-            initial={key}
-            onClose={() => setOpen(null)}
-          />
-        )}
       </DialogContent>
     </Dialog>
   );

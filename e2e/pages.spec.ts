@@ -17,6 +17,7 @@ const ROUTES = [
   '/presentation',
   '/dashboard',
   '/category-report',
+  '/programs',
   '/assigned-report',
   '/clients',
   '/spocs',
