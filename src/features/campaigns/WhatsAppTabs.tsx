@@ -90,6 +90,7 @@ export function WhatsAppPane({
   const [hist, setHist] = useState(false);
   const [cover, setCover] = useState<WaCover | null>(null);
   const [rep, setRep] = useState<{ f: Partial<WaRepFilters>; campaign?: string }>({ f: {} });
+  const [myWaiting, setMyWaiting] = useState(false); // from the Bot Room's "Campaigns waiting approval"
   const count = useWaApprCount();
   const { can } = usePermissions();
   const rules = useWaRulesMine().data;
@@ -122,6 +123,7 @@ export function WhatsAppPane({
   const open = (t: WaTab) => {
     setTab(t);
     setCover(null);
+    setMyWaiting(false);
     if (t === 'report') setRep({ f: {} });
     if (t === 'create') setPreset({ stage: 'fresh' });
   };
@@ -214,8 +216,24 @@ export function WhatsAppPane({
           }}
         />
       )}
-      {shown === 'botroom' && <WaBotRoomPane />}
-      {shown === 'approvals' && <WaApprovalsPane />}
+      {shown === 'botroom' && (
+        <WaBotRoomPane
+          onWaiting={
+            rules?.off.includes('approvals')
+              ? undefined
+              : () => {
+                  setTab('approvals');
+                  setMyWaiting(true);
+                }
+          }
+        />
+      )}
+      {shown === 'approvals' && (
+        <WaApprovalsPane
+          key={String(myWaiting)}
+          initial={myWaiting ? { view: 'created', status: 'pending' } : undefined}
+        />
+      )}
       {shown === 'rules' && <WaRulesPane />}
       {hist && <WaMyCampaignsDialog onClose={() => setHist(false)} />}
     </div>

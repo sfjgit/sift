@@ -460,6 +460,25 @@ export const SALES_PAGES: ManualPage[] = [
           'Click “Create & Assign Campaign”; it goes for approval.',
         ],
       },
+      {
+        task: 'Send a WhatsApp message to a few contacts every day (daily plan)',
+        perm: 'spocs.update',
+        steps: [
+          'Open 💬 WhatsApp › WA Create Campaign and choose the Contact Stage, the first day, the time and the message.',
+          'Tick “🔁 Repeat daily” and say how many contacts a day, in each list (business unit + service line).',
+          'Leave “All contacts of the filters” ticked, or un-tick it to use only the SPOCs you ticked.',
+          'Click “🔁 Save daily plan” and check the numbers in the question. Each day’s batch is made 2 days ahead and waits in WhatsApp Approvals.',
+          'Follow it under “🔁 My daily plans”: pause, resume, stop, or change the number per day.',
+        ],
+      },
+      {
+        task: 'Approve WhatsApp campaigns',
+        steps: [
+          'Open 💬 WhatsApp › WhatsApp Approvals › Waiting for me. “WhatsApp only” and “Email → WhatsApp” show one kind.',
+          'Click “👁 View message” to see what will be sent, and un-tick contacts who should not get it.',
+          'Click Approve or Reject and write a comment. To decide several at once, tick them on the left and use “Approve selected”.',
+        ],
+      },
     ],
     controls: [
       {
@@ -473,6 +492,7 @@ export const SALES_PAGES: ManualPage[] = [
     tips: [
       'Statuses: Draft (not scheduled), Scheduled, Running, Paused, Done, Cancelled.',
       'The CRM only queues the campaign for sending; the sending automation (n8n) picks it up at its time. Results appear once the provider reports them.',
+      'In the 🤖 Bot Room, click “Replies to answer” to read and answer the WhatsApp replies that can still be answered.',
       '“Sequence” is how many stages (Fresh + follow-ups) the campaign has.',
     ],
   },

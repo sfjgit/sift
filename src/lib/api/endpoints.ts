@@ -624,9 +624,10 @@ export const waCampaignsApi = {
   create: (body: { spocIds: string[]; programmeId: string; scheduledAt: string }) =>
     api.post<import('@/types/whatsapp').WaCampCreated>('/wa-campaigns', body),
   count: () => api.get<{ mine: number }>('/wa-campaigns/count'),
-  list: (params: { view: 'mine' | 'created' | 'all'; status: string }) =>
+  list: (params: { view: 'mine' | 'created' | 'all'; status: string; kind?: string }) =>
     api.get<import('@/types/whatsapp').WaApproval[]>('/wa-campaigns', params),
-  approve: (id: string, body: { spocIds?: string[]; note: string }) =>
+  /** exceptIds = the un-ticked contacts (rejected); everybody else is approved */
+  approve: (id: string, body: { exceptIds?: string[]; note: string }) =>
     api.post<import('@/types/whatsapp').WaDecision>(`/wa-campaigns/${id}/approve`, body),
   reject: (id: string, note: string) =>
     api.post<import('@/types/whatsapp').WaDecision>(`/wa-campaigns/${id}/reject`, { note }),
@@ -634,6 +635,17 @@ export const waCampaignsApi = {
   waem: () => api.get<import('@/types/whatsapp').Waem>('/wa-campaigns/waem'),
   /** G10 — the personal Bot Room */
   botroom: () => api.get<import('@/types/whatsapp').WaBotRoom>('/wa-campaigns/botroom'),
+  /** 🔁 daily plans; `list` = the query of the contact list on screen */
+  plans: () => api.get<import('@/types/whatsapp').WaPlan[]>('/wa-campaigns/plans'),
+  plan: (id: string, params: { show: import('@/types/whatsapp').WaPlanShow; line?: string }) =>
+    api.get<import('@/types/whatsapp').WaPlanDetail>(`/wa-campaigns/plans/${id}`, params),
+  createPlan: (list: Record<string, unknown>, body: import('@/types/whatsapp').WaPlanInput) =>
+    api.post<import('@/types/whatsapp').WaPlanSaved>('/wa-campaigns/plans', body, {
+      params: list,
+      timeout: 180_000, // tens of thousands of contacts
+    }),
+  setPlan: (id: string, body: { status?: 'active' | 'paused' | 'stopped'; perDay?: number }) =>
+    api.patch<{ status: string; note: string | null }>(`/wa-campaigns/plans/${id}`, body),
   /** G12 — the WhatsApp rules: mine (what is off for me), all (admins), save */
   rulesMine: () => api.get<import('@/types/whatsapp').WaRulesMine>('/wa-campaigns/rules/mine'),
   rules: () => api.get<import('@/types/whatsapp').WaRulesAll>('/wa-campaigns/rules'),

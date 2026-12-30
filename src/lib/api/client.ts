@@ -150,8 +150,8 @@ export const api = {
       meta: data.meta ?? { total: data.data.length, page: 1, limit: data.data.length, pages: 1 },
     };
   },
-  async post<T>(url: string, body?: unknown): Promise<T> {
-    const { data } = await http.post<ApiEnvelope<T>>(url, body);
+  async post<T>(url: string, body?: unknown, config?: AxiosRequestConfig): Promise<T> {
+    const { data } = await http.post<ApiEnvelope<T>>(url, body, config);
     return data.data;
   },
   async put<T>(url: string, body?: unknown): Promise<T> {
