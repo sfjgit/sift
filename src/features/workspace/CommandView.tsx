@@ -91,7 +91,7 @@ import { Panel } from '@/components/common/Panel';
 import { DataTable, useTableState } from '@/components/data-table';
 import { fetchAllPages } from '@/lib/api/resource';
 import { SPOC_GRID_ORDER, spocGridColumns } from './spocGrid';
-import { SUMMARY_ORDER, summaryGridColumns } from './clientSummaryGrid';
+import { SUMMARY_ORDER, summaryGridColumns, type SummaryPopup } from './clientSummaryGrid';
 import { EmptyState } from '@/components/common/states';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -110,6 +110,11 @@ import {
 import { usePermissions } from '@/features/auth/usePermissions';
 import { useMasters, spocHooks } from '@/hooks/queries';
 import { WhatsAppContactDialog } from '@/features/whatsapp/WhatsAppContactDialog';
+import {
+  ClientCampaignsDialog,
+  ClientSpocsDialog,
+  ClientWhatsappDialog,
+} from '@/features/clients/popups/ClientPopups';
 import { ClientHistoryDialog, SpocJourneyDialog } from '@/features/journey/Journey';
 import {
   ClientProgrammesDialog,
@@ -1263,6 +1268,11 @@ export function CommandView() {
     name: string;
     kind: 'skilling' | 'placement';
   } | null>(null);
+  // the SPOC, campaign and WhatsApp counts open their own lists
+  const [summaryPop, setSummaryPop] = useState<{
+    client: ClientSummaryRow;
+    what: SummaryPopup;
+  } | null>(null);
   const summaryRows = clientList.data?.rows;
   const summaryAvailable = clientList.data?.available;
   const summaryColumns = useMemo(
@@ -1274,6 +1284,7 @@ export function CommandView() {
         ),
         maxSpocs: (summaryRows ?? []).reduce((m, r) => Math.max(m, r.spocs), 0),
         onProgrammes: (r, kind) => setProgFor({ id: r.id, name: r.name, kind }),
+        onOpen: (client, what) => setSummaryPop({ client, what }),
         groups: viewGroups,
         actions: r => (
           <RowActionsButton items={menuItems(clientMenuRef.current, r)} label={r.name} />
@@ -2323,6 +2334,20 @@ export function CommandView() {
         />
       )}
 
+      {summaryPop?.what === 'campaigns' ? (
+        <ClientCampaignsDialog client={summaryPop.client} onClose={() => setSummaryPop(null)} />
+      ) : summaryPop?.what === 'whatsapp' ? (
+        <ClientWhatsappDialog client={summaryPop.client} onClose={() => setSummaryPop(null)} />
+      ) : (
+        summaryPop && (
+          <ClientSpocsDialog
+            client={summaryPop.client}
+            params={drillParams}
+            initial={summaryPop.what}
+            onClose={() => setSummaryPop(null)}
+          />
+        )
+      )}
       {progFor && (
         <ClientProgrammesDialog
           clientId={progFor.id}

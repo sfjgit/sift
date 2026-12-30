@@ -395,6 +395,18 @@ export const spocsApi = {
   /** CASPA "Summary": the filtered SPOC slice grouped by client */
   clientSummary: (params: Record<string, string | number | boolean | undefined>) =>
     api.get<import('@/types/clientSummary').ClientSummary>('/spocs/client-summary', params),
+  /** the pop-ups behind a client's counts: its SPOCs inside the dashboard's filters, its campaigns, its WhatsApp */
+  clientSummarySpocs: (clientId: string, params: ListParams) =>
+    api.get<import('@/types/clientReach').ClientSpocRow[]>('/spocs/client-summary/spocs', {
+      ...params,
+      clientId,
+    }),
+  clientCampaignReport: (clientId: string) =>
+    api.get<import('@/types/clientReach').ClientCampaignReport>(
+      `/clients/${clientId}/campaign-report`
+    ),
+  clientWhatsapp: (clientId: string) =>
+    api.get<import('@/types/clientReach').ClientWhatsappRow[]>(`/clients/${clientId}/whatsapp`),
   /** CASPA csrListOverlay: clients behind these SPOCs with their CSR Spent (picked FY, else latest) */
   csrSpent: (params: Record<string, string | number | boolean | undefined>) =>
     api.get<import('@/types/programmes').CsrSpentList>('/spocs/csr-spent', params),

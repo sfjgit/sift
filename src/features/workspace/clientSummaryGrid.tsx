@@ -9,6 +9,7 @@
 
 import Link from 'next/link';
 import type { DataColumn, GroupTone } from '@/components/data-table';
+import type { ClientSpocMode } from '@/features/clients/popups/ClientPopups';
 import { fmtNumber } from '@/lib/format';
 import type { ClientSummaryRow, ClientSummarySort } from '@/types/clientSummary';
 import { crore } from './columns';
@@ -142,11 +143,15 @@ const plain = (r: ClientSummaryRow, k: ClientSummarySort): string | number | nul
   }
 };
 
+/** what a count of this table opens (features/clients/popups) */
+export type SummaryPopup = ClientSpocMode | 'campaigns' | 'whatsapp';
+
 export function summaryGridColumns({
   available,
   showCapital,
   maxSpocs,
   onProgrammes,
+  onOpen,
   actions,
   groups,
 }: {
@@ -155,6 +160,8 @@ export function summaryGridColumns({
   /** the biggest SPOC count on the page — the little bar beside each count */
   maxSpocs: number;
   onProgrammes: (r: ClientSummaryRow, kind: 'skilling' | 'placement') => void;
+  /** a SPOC, campaign or WhatsApp count was clicked */
+  onOpen: (r: ClientSummaryRow, what: SummaryPopup) => void;
   actions: (r: ClientSummaryRow) => React.ReactNode;
   /** the business unit + service line view's groups (relevance): other columns fold away */
   groups?: readonly string[];
@@ -168,6 +175,20 @@ export function summaryGridColumns({
         : true;
   const max = maxSpocs || 1;
 
+  const count = (r: ClientSummaryRow, n: number, what: SummaryPopup, title: string) =>
+    n ? (
+      <button
+        type="button"
+        data-no-row-click
+        title={`${title} - click to view`}
+        className="font-medium text-primary hover:underline"
+        onClick={() => onOpen(r, what)}
+      >
+        {fmtNumber(n)}
+      </button>
+    ) : (
+      zero
+    );
   const cell = (r: ClientSummaryRow, k: ClientSummarySort) => {
     switch (k) {
       case 'clientId':
@@ -204,17 +225,24 @@ export function summaryGridColumns({
               style={{ width: `${Math.max(4, (r.spocs / max) * 48)}px` }}
               aria-hidden
             />
-            {fmtNumber(r.spocs)}
+            {count(r, r.spocs, 'all', `View all ${r.spocs} SPOCs`)}
           </span>
         );
       case 'withBoth':
-        return <span className="font-medium">{fmtNumber(r.withBoth)}</span>;
+        return count(r, r.withBoth, 'both', `${r.withBoth} of ${r.spocs} SPOCs have both`);
       case 'withEmail':
+        return count(r, r.withEmail, 'email', `${r.withEmail} of ${r.spocs} SPOCs have an email`);
       case 'withMobile':
-        return fmtNumber(r[k]);
+        return count(
+          r,
+          r.withMobile,
+          'mobile',
+          `${r.withMobile} of ${r.spocs} SPOCs have a mobile`
+        );
       case 'campaigns':
+        return count(r, r.campaigns, 'campaigns', 'Campaigns run on this client');
       case 'whatsapp':
-        return r[k] ? fmtNumber(r[k]) : zero;
+        return count(r, r.whatsapp, 'whatsapp', 'WhatsApp messages sent to this client');
       default: {
         const v = plain(r, k);
         return v == null || v === '' ? dash : <span className="text-muted-foreground">{v}</span>;

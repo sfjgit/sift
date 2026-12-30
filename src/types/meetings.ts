@@ -397,19 +397,7 @@ export interface CoverageReportClients {
 }
 export interface CoverageReportSpocs {
   total: number;
-  rows: {
-    id: string;
-    name: string;
-    designation: string | null;
-    email: string | null;
-    phone: string | null;
-    linkedin: string | null;
-    state: string | null;
-    distanceKm: number | null;
-    bu: string;
-    sl: string;
-    client: { id: string; name: string; category: string | null };
-  }[];
+  rows: import('./clientReach').SpocRow[];
 }
 
 // ── assignments (who works which client, who owns which SPOC) ────────────────

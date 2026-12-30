@@ -574,6 +574,18 @@ export const HOME_PAGES: ManualPage[] = [
         perm: 'clients.update',
       },
       {
+        label: 'Clients view: SPOC Count / With Email / With Mobile / Email & Mobile',
+        does: 'Opens that client’s SPOCs full screen, on the matching tab: All SPOCs, With email, With mobile, Email & mobile. They follow the filters of the dashboard, so the list holds exactly the number you clicked. Search inside it; Comments, Tasks and Email History open their own lists.',
+      },
+      {
+        label: 'Clients view: Campaigns number',
+        does: 'Opens every e-mail campaign on that client: SPOCs, mails, main mail and follow-ups 1 to 5, status, sender, first and last sent (planned mails show as Pending). Below it the client’s SPOCs; a SPOC’s number shows only that person’s campaigns.',
+      },
+      {
+        label: 'Clients view: WhatsApp number',
+        does: 'Opens every WhatsApp message sent to that client’s SPOCs, with template, campaign, sent, delivered and read.',
+      },
+      {
         label: 'Clients view: Skilling / Placement numbers',
         does: 'Open the programme records of that client.',
       },

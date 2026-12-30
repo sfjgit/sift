@@ -90,6 +90,34 @@ test('assigned report: the Total opens exactly those SPOCs', async ({ page }) =>
   await expectNoCrash(page);
 });
 
+test('client summary: SPOC and campaign counts open exactly those records', async ({ page }) => {
+  await page.addLocatorHandler(
+    page.getByRole('button', { name: 'Later', exact: true }),
+    b => b.click({ timeout: 3000 }).catch(() => undefined),
+    { noWaitAfter: true }
+  );
+  await page.goto('/dashboard?view=clients', { waitUntil: 'domcontentloaded' });
+  const dlg = page.getByRole('dialog').last();
+
+  const spocs = page.getByTitle(/^View all [\d,]+ SPOCs/).first();
+  await expect(spocs).toBeVisible({ timeout: 60_000 });
+  const n = await spocs.innerText();
+  await spocs.click();
+  await expect(dlg.getByRole('button', { name: `All SPOCs (${n})` })).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.keyboard.press('Escape');
+
+  const camps = page.getByTitle(/^Campaigns run on this client/).first();
+  const c = await camps.innerText();
+  await camps.click();
+  await expect(dlg.getByText(new RegExp(`^${c} campaigns? run on this client`))).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(dlg.locator('table').first().locator('tbody tr')).toHaveCount(Number(c));
+  await expectNoCrash(page);
+});
+
 test('meetings page shows the calendar and the new-meeting button', async ({ page }) => {
   await page.goto('/meetings', { waitUntil: 'domcontentloaded' });
   await page.waitForLoadState('networkidle').catch(() => undefined);
