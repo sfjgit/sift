@@ -11,11 +11,14 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Download } from 'lucide-react';
+import { CONTROL, Field } from '@/components/caspa/kit';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { FULLSCREEN_DIALOG } from '@/components/ui/dialog';
+import { usePermissions } from '@/features/auth/usePermissions';
 import { api } from '@/lib/api/client';
-import { fmtNumber } from '@/lib/format';
-import { CampaignDetailDialog } from './CampaignDetail';
+import { fmtDate, fmtNumber } from '@/lib/format';
+import { cn } from '@/lib/utils';
+import { CampaignDetailDialog, type SentFilter } from './CampaignDetail';
 import { PaneShell } from './PaneShell';
 
 interface HistoryRow {
@@ -35,7 +38,7 @@ interface HistoryRow {
   pending: number;
 }
 
-const COLS: { key: keyof HistoryRow; label: string; num?: boolean }[] = [
+const COLS: { key: keyof HistoryRow; label: string }[] = [
   { key: 'name', label: 'Campaign' },
   { key: 'date', label: 'Date' },
   { key: 'time', label: 'Time' },
@@ -43,10 +46,10 @@ const COLS: { key: keyof HistoryRow; label: string; num?: boolean }[] = [
   { key: 'template', label: 'Template' },
   { key: 'type', label: 'Type' },
   { key: 'createdBy', label: 'Created By' },
-  { key: 'clients', label: 'Clients', num: true },
-  { key: 'spocs', label: 'SPOCs', num: true },
-  { key: 'sent', label: 'Mails Sent', num: true },
-  { key: 'pending', label: 'Pending', num: true },
+  { key: 'clients', label: 'Clients' },
+  { key: 'spocs', label: 'SPOCs' },
+  { key: 'sent', label: 'Mails Sent' },
+  { key: 'pending', label: 'Pending' },
 ];
 
 const csvCell = (v: unknown) => {
@@ -65,7 +68,12 @@ export function CampaignHistoryDialog({
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [find, setFind] = useState('');
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<{
+    id: string;
+    tab: 'overview' | 'recipients';
+    sent: SentFilter;
+  } | null>(null);
+  const { can } = usePermissions();
   const [limit, setLimit] = useState(100);
   const q = useQuery({
     queryKey: ['campaigns', 'history', from, to],
@@ -98,48 +106,56 @@ export function CampaignHistoryDialog({
     URL.revokeObjectURL(a.href);
   };
 
+  const meta = `${fmtNumber(rows.length)} campaign${rows.length === 1 ? '' : 's'} · ${fmtNumber(total('spocs'))} SPOCs · ${fmtNumber(total('clients'))} clients${can('outreach.read') ? '' : ' · created by you'}`;
+  /** a number of a row: the campaign's SPOCs behind it */
+  const cell = (r: HistoryRow, n: number, sent: SentFilter, title?: string) => (
+    <button
+      type="button"
+      title={title ?? `The SPOCs of ${r.name}`}
+      onClick={() => setOpen({ id: r.id, tab: 'recipients', sent })}
+      className="rounded-full bg-muted px-2.5 py-0.5 font-semibold text-amber-700 tabular hover:bg-amber-500/20 dark:text-amber-400"
+    >
+      {fmtNumber(n)}
+    </button>
+  );
+
   return (
     <PaneShell
       inline={inline}
+      bare
       onClose={onClose}
-      className="sm:max-w-6xl"
+      className={cn(FULLSCREEN_DIALOG, 'gap-3 overflow-y-auto p-4 *:shrink-0')}
       title={<>📜 Campaign History</>}
-      description={
-        <>
-          Email campaigns, newest first, counted over the SPOCs you can see. Click a campaign for
-          its clients and SPOCs with their mail status.
-        </>
-      }
+      description={q.data ? meta : 'Every email campaign, newest first'}
     >
-      <div className="flex flex-wrap items-end gap-2">
-        <label className="flex flex-col gap-0.5 text-[11px] text-muted-foreground">
-          From
-          <Input
+      <div className="flex flex-wrap items-end gap-2.5">
+        <Field label="From">
+          <input
             type="date"
-            className="h-8 w-36"
+            className={CONTROL}
             value={from}
+            max={to || undefined}
             onChange={e => setFrom(e.target.value)}
           />
-        </label>
-        <label className="flex flex-col gap-0.5 text-[11px] text-muted-foreground">
-          To
-          <Input
+        </Field>
+        <Field label="To">
+          <input
             type="date"
-            className="h-8 w-36"
+            className={CONTROL}
             value={to}
+            min={from || undefined}
             onChange={e => setTo(e.target.value)}
           />
-        </label>
-        <Input
-          value={find}
-          onChange={e => setFind(e.target.value)}
-          placeholder="Campaign, category, template, creator…"
-          className="h-8 w-64"
-        />
-        <span className="text-xs text-muted-foreground">
-          {fmtNumber(rows.length)} campaigns · {fmtNumber(total('spocs'))} SPOCs ·{' '}
-          {fmtNumber(total('sent'))} mailed · {fmtNumber(total('pending'))} pending
-        </span>
+        </Field>
+        <Field label="Find" className="w-72">
+          <input
+            type="search"
+            className={CONTROL}
+            value={find}
+            onChange={e => setFind(e.target.value)}
+            placeholder="Campaign, category, template, creator…"
+          />
+        </Field>
         <Button
           size="sm"
           variant="outline"
@@ -150,15 +166,14 @@ export function CampaignHistoryDialog({
           <Download /> CSV
         </Button>
       </div>
-      <div className="crm-box crm-scroll max-h-[60vh]">
+      {inline && q.data && <p className="text-xs">{meta}</p>}
+      <div className="crm-box crm-scroll">
         <table className="crm-sheet">
           <thead className="sticky top-0 z-10">
             <tr>
               <th className="w-8">#</th>
               {COLS.map(c => (
-                <th key={c.key} className={c.num ? 'text-right' : undefined}>
-                  {c.label}
-                </th>
+                <th key={c.key}>{c.label}</th>
               ))}
             </tr>
           </thead>
@@ -176,13 +191,13 @@ export function CampaignHistoryDialog({
                 <td className="max-w-72 truncate" title={r.name}>
                   <button
                     type="button"
-                    className="text-primary hover:underline"
-                    onClick={() => setOpen(r.id)}
+                    className="font-semibold text-amber-700 hover:underline dark:text-amber-400"
+                    onClick={() => setOpen({ id: r.id, tab: 'overview', sent: 'all' })}
                   >
                     {r.name}
                   </button>
                 </td>
-                <td className="whitespace-nowrap">{r.date ?? '—'}</td>
+                <td className="whitespace-nowrap">{fmtDate(r.date)}</td>
                 <td className="whitespace-nowrap">{r.time?.slice(0, 5) ?? '—'}</td>
                 <td>{r.category ?? '—'}</td>
                 <td className="max-w-48 truncate" title={r.template ?? ''}>
@@ -190,15 +205,10 @@ export function CampaignHistoryDialog({
                 </td>
                 <td>{r.type ?? '—'}</td>
                 <td className="whitespace-nowrap">{r.createdBy}</td>
-                <td className="text-right tabular">{fmtNumber(r.clients)}</td>
-                <td className="text-right tabular">{fmtNumber(r.spocs)}</td>
-                <td
-                  className="text-right tabular"
-                  title={`${fmtNumber(r.mails)} mails in all stages`}
-                >
-                  {fmtNumber(r.sent)}
-                </td>
-                <td className="text-right tabular">{fmtNumber(r.pending)}</td>
+                <td>{cell(r, r.clients, 'all')}</td>
+                <td>{cell(r, r.spocs, 'all')}</td>
+                <td>{cell(r, r.sent, 'sent', `${fmtNumber(r.mails)} mails in all stages`)}</td>
+                <td>{cell(r, r.pending, 'pending')}</td>
               </tr>
             ))}
           </tbody>
@@ -209,7 +219,15 @@ export function CampaignHistoryDialog({
           Show more ({fmtNumber(rows.length - limit)} left)
         </Button>
       )}
-      {open && <CampaignDetailDialog campaignId={open} onClose={() => setOpen(null)} />}
+      {open && (
+        <CampaignDetailDialog
+          campaignId={open.id}
+          initialTab={open.tab}
+          initialSent={open.sent}
+          mine
+          onClose={() => setOpen(null)}
+        />
+      )}
     </PaneShell>
   );
 }

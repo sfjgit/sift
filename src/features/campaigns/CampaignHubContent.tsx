@@ -302,9 +302,25 @@ export function CampaignHubContent({
           />
         )}
         {pane === 'queue' && <PtplQueuePane />}
-        {pane === 'auto' && <AutoCampaignPane params={hubParams} />}
+        {pane === 'auto' && (
+          <AutoCampaignPane
+            params={hubParams}
+            onUse={spocIds => {
+              setPreset({ spocIds, category: 'CSR' });
+              setTab('create');
+            }}
+          />
+        )}
         {pane === 'sender' && <SenderReportDialog inline params={hubParams} onClose={close} />}
-        {pane === 'postcamp' && <PostCampaignPane />}
+        {pane === 'postcamp' && (
+          <PostCampaignPane
+            params={hubParams}
+            onStage={s => {
+              setStage(s);
+              setTab('status');
+            }}
+          />
+        )}
         {pane === 'history' && <CampaignHistoryDialog inline onClose={close} />}
 
         {chan === 'wa' && (

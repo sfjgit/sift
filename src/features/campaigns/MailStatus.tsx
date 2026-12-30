@@ -11,17 +11,20 @@
 
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueries, useQuery } from '@tanstack/react-query';
 import { Count, PickPill, StripTab } from '@/components/caspa/kit';
 import { Button } from '@/components/ui/button';
 import { FULLSCREEN_DIALOG } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api/client';
-import { fmtNumber } from '@/lib/format';
+import { fmtDateTime, fmtNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Spoc } from '@/types/crm';
 import { crore } from '@/features/workspace/columns';
+import { CampaignLink } from './CampaignDetail';
+import { MessageLogDialog } from './MessageLog';
 import { PaneShell } from './PaneShell';
+import { MailContentButton } from './TemplatePreview';
 
 /** CASPA's money columns (authorised capital, IT expenses) hold a raw rupee figure as text;
  *  format those as ₹…Cr/L like CASPA, but leave band labels (">400 Cr <500 Cr") untouched. */
@@ -191,6 +194,28 @@ const STAGE_HEADS = [
   'Email',
   'Mobile',
 ];
+// CASPA adds these once the SPOCs of the stage were contacted
+const CONTACTED_HEADS = [
+  'Stage',
+  'Mails Sent',
+  'Last Campaign',
+  'Template',
+  'Sender Domain',
+  'Sender Email',
+  'Sent By',
+  'Last Sent',
+  'Status',
+];
+interface LastMail {
+  stage: number;
+  mails: number;
+  campaign: { id: string; name: string };
+  template: string | null;
+  sender: string | null;
+  sentBy: string;
+  sentAt: string;
+  status: string;
+}
 
 function StageSpocs({ params, stage }: { params: object; stage: string }) {
   const q = useInfiniteQuery({
@@ -202,7 +227,26 @@ function StageSpocs({ params, stage }: { params: object; stage: string }) {
       all.length * 100 < last.meta.total ? all.length + 1 : undefined,
   });
   const [find, setFind] = useState('');
+  /** a "Mails Sent" number was clicked: that SPOC's email history */
+  const [log, setLog] = useState<{ id: string; name: string } | null>(null);
+  const contacted = stage !== 'fresh';
+  const heads = contacted ? [...STAGE_HEADS, ...CONTACTED_HEADS] : STAGE_HEADS;
   const loaded = useMemo(() => q.data?.pages.flatMap(p => p.data) ?? [], [q.data]);
+  // the mail columns follow the rows, one call per loaded page, so the list itself never waits
+  const last = useQueries({
+    queries: (contacted ? (q.data?.pages ?? []) : [])
+      .map(p => p.data.map(r => r.id))
+      .filter(ids => ids.length)
+      .map(ids => ({
+        queryKey: ['spocs', 'mail-status', 'last', ids],
+        queryFn: () => api.post<Record<string, LastMail>>('/spocs/mail-status/last', { ids }),
+      })),
+    combine: rs => ({
+      by: Object.assign({}, ...rs.map(r => r.data ?? {})) as Record<string, LastMail>,
+      loading: rs.some(r => r.isLoading),
+      failed: rs.some(r => r.isError),
+    }),
+  });
   const rows = useMemo(() => {
     const n = find.trim().toLowerCase();
     if (!n) return loaded;
@@ -231,7 +275,7 @@ function StageSpocs({ params, stage }: { params: object; stage: string }) {
           <table className="crm-sheet">
             <thead>
               <tr>
-                {STAGE_HEADS.map(h => (
+                {heads.map(h => (
                   <th key={h}>{h}</th>
                 ))}
               </tr>
@@ -240,7 +284,7 @@ function StageSpocs({ params, stage }: { params: object; stage: string }) {
               {(q.isLoading || q.isError || !rows.length) && (
                 <tr>
                   <td
-                    colSpan={STAGE_HEADS.length}
+                    colSpan={heads.length}
                     className={cn(
                       'py-6 text-center',
                       q.isError ? 'text-destructive' : 'text-muted-foreground'
@@ -262,7 +306,7 @@ function StageSpocs({ params, stage }: { params: object; stage: string }) {
                   <td className="min-w-48">
                     <Link
                       href={`/clients/${r.client.id}`}
-                      className="font-semibold text-primary hover:underline"
+                      className="font-semibold text-blue-700 hover:underline dark:text-blue-400"
                     >
                       {r.client.name}
                     </Link>
@@ -288,6 +332,16 @@ function StageSpocs({ params, stage }: { params: object; stage: string }) {
                   <td>{[r.city, r.state].filter(Boolean).join(', ') || '—'}</td>
                   <td>{r.email ?? '—'}</td>
                   <td className="whitespace-nowrap">{r.phone ?? '—'}</td>
+                  {contacted && (
+                    <LastMailCells
+                      spocId={r.id}
+                      m={last.by[r.id]}
+                      empty={last.loading ? '…' : last.failed ? 'not loaded' : '—'}
+                      onMails={() =>
+                        setLog({ id: r.id, name: `${r.firstName} ${r.lastName ?? ''}`.trim() })
+                      }
+                    />
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -307,7 +361,58 @@ function StageSpocs({ params, stage }: { params: object; stage: string }) {
             : `Load ${fmtNumber(Math.min(100, total - loaded.length))} more`}
         </Button>
       )}
+      {log && <MessageLogDialog spocId={log.id} spocName={log.name} onClose={() => setLog(null)} />}
     </section>
+  );
+}
+
+function LastMailCells({
+  spocId,
+  m,
+  empty,
+  onMails,
+}: {
+  spocId: string;
+  m: LastMail | undefined;
+  /** what a cell says while there is no answer for this SPOC */
+  empty: string;
+  onMails: () => void;
+}) {
+  if (!m)
+    return CONTACTED_HEADS.map(h => (
+      <td key={h} className="text-muted-foreground">
+        {empty}
+      </td>
+    ));
+  return (
+    <>
+      <td className="whitespace-nowrap">{mailStageLabel(`s${m.stage}`)}</td>
+      <td>
+        <button
+          type="button"
+          title="View email history"
+          onClick={onMails}
+          className="rounded-full bg-blue-500/10 px-2 py-0.5 font-semibold text-blue-700 hover:bg-blue-500/20 dark:text-blue-400"
+        >
+          {fmtNumber(m.mails)} ›
+        </button>
+      </td>
+      <td className="max-w-56 truncate">
+        <CampaignLink
+          id={m.campaign.id}
+          name={m.campaign.name}
+          className="text-blue-700 hover:underline dark:text-blue-400"
+        />
+      </td>
+      <td className="whitespace-nowrap">
+        {m.template ?? '—'} <MailContentButton campaignId={m.campaign.id} spocId={spocId} />
+      </td>
+      <td>{m.sender?.split('@')[1] ?? '—'}</td>
+      <td>{m.sender ?? '—'}</td>
+      <td className="whitespace-nowrap">{m.sentBy || '—'}</td>
+      <td className="whitespace-nowrap">{fmtDateTime(m.sentAt)}</td>
+      <td>{m.status.charAt(0) + m.status.slice(1).toLowerCase()}</td>
+    </>
   );
 }
 
@@ -369,7 +474,10 @@ export function CoverageClients({ params, which }: { params: object; which: Whic
                 <td className="text-muted-foreground">{i + 1}</td>
                 <td className="tabular text-muted-foreground">{r.caspaId ?? '—'}</td>
                 <td>
-                  <Link href={`/clients/${r.id}`} className="text-primary hover:underline">
+                  <Link
+                    href={`/clients/${r.id}`}
+                    className="text-blue-700 hover:underline dark:text-blue-400"
+                  >
                     {r.name}
                   </Link>
                 </td>

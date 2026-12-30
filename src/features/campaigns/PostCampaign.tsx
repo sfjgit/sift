@@ -9,16 +9,25 @@
 //                         follow-ups, daily activity
 //   Pre vs post           which audience responds — per business type / state / CSR category / designation
 //   Campaigns · Clients · Clients & SPOCs   the rows behind the numbers (a number opens the clients / SPOCs behind it)
-// Dates default to the last 30 days (CASPA). Not in sift: bot clicks / actual opens and the financial bands.
+// Dates default to the last 30 days (CASPA); All time drops them. Follows the workspace's business unit, as CASPA
+// analyses one customer type. A number opens the clients / SPOCs behind it, a stage's number its SPOCs in Mail
+// Status, a SPOC's number that person's messages. Not in sift: bot clicks / actual opens and the financial bands.
 
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
+import { CONTROL, Field, PickPill } from '@/components/caspa/kit';
 import { Button } from '@/components/ui/button';
+import { usePermissions } from '@/features/auth/usePermissions';
+import { useMasters } from '@/hooks/queries';
 import { api, toApiError } from '@/lib/api/client';
 import { fmtNumber } from '@/lib/format';
+import { cn } from '@/lib/utils';
+import { CALL_STATUS_LABEL, type CallStatus } from '@/types/callPriority';
+import { CampaignLink } from './CampaignDetail';
+import { MessageLogDialog } from './MessageLog';
 
 type Tot = {
   target: number;
@@ -72,6 +81,7 @@ interface PP {
     spocsTargeted: number;
     campaigns: number;
     sent: number;
+    del: number;
     open: number;
     click: number;
     rep: number;
@@ -144,15 +154,18 @@ const SEGS: [keyof PP['segments'], string][] = [
   ['category', 'CSR category'],
   ['designation', 'Designation'],
 ];
-type Outcome = 'sent' | 'open' | 'click' | 'rep' | 'meet';
+type Outcome = 'sent' | 'del' | 'open' | 'click' | 'rep' | 'meet';
 type CliFilter = { m?: Outcome; dim?: 'type' | 'state' | 'category'; val?: string };
 type SpocFilter = {
   wa?: 'sent' | 'del' | 'read' | 'rep' | 'fail' | 'none';
   des?: string;
   prog?: string;
+  client?: { id: string; name: string };
 };
+type CampFilter = 'unsub' | 'bounce' | '';
 const OUT_LABEL: Record<Outcome, string> = {
   sent: 'mailed',
+  del: 'delivered',
   open: 'opened',
   click: 'clicked',
   rep: 'replied',
@@ -169,6 +182,8 @@ const WA_LABEL: Record<NonNullable<SpocFilter['wa']>, string> = {
 
 const ps = (a: number, b: number) => (b ? `${((a * 100) / b).toFixed(1)}%` : '—');
 const day = (d: Date) => d.toISOString().slice(0, 10);
+const callLabel = (v: string) => CALL_STATUS_LABEL[v as CallStatus] ?? (v || '-');
+const csvCell = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
 const Bar = ({ v, max }: { v: number; max: number }) => (
   <span
     className="inline-block h-2 rounded bg-primary/60 align-middle"
@@ -194,43 +209,142 @@ function Tbl({ heads, children }: { heads: string[]; children: React.ReactNode }
 }
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="min-w-0 rounded-lg border p-2">
+    <div data-card className="min-w-0 rounded-lg border p-2">
       <h4 className="mb-1 font-semibold">{title}</h4>
       {children}
     </div>
   );
 }
 /** a number that opens the rows behind it */
-function N({ n, on }: { n: number; on?: () => void }) {
-  if (!n || !on) return <>{fmtNumber(n)}</>;
+function N({ n, on, text }: { n: number; on?: () => void; text?: string }) {
+  if (!n || !on) return <>{text ?? fmtNumber(n)}</>;
   return (
-    <button type="button" className="text-primary hover:underline" onClick={on}>
-      {fmtNumber(n)}
+    <button type="button" className="text-blue-700 hover:underline dark:text-blue-400" onClick={on}>
+      {text ?? fmtNumber(n)}
     </button>
   );
 }
 
-export function PostCampaignPane() {
-  const [from, setFrom] = useState(() => day(new Date(Date.now() - 30 * 864e5)));
-  const [to, setTo] = useState(() => day(new Date()));
+export function PostCampaignPane({
+  params: hub,
+  onStage,
+}: {
+  /** the workspace's list params — the business unit is what the analysis follows */
+  params: Record<string, unknown>;
+  /** a mail stage's number: show its SPOCs in Mail Status */
+  onStage: (stage: string) => void;
+}) {
+  const last30 = () => ({ from: day(new Date(Date.now() - 30 * 864e5)), to: day(new Date()) });
+  /** what is in the two boxes; Apply makes it the range. Empty = all time. */
+  const [draft, setDraft] = useState(last30);
+  const [range, setRange] = useState(last30);
   const [camp, setCamp] = useState('');
   const [tab, setTab] = useState<PTab>('after');
   const [seg, setSeg] = useState<keyof PP['segments']>('type');
   const [cf, setCf] = useState<CliFilter>({});
   const [sf, setSf] = useState<SpocFilter>({});
+  const [ccm, setCcm] = useState<CampFilter>('');
   const [q, setQ] = useState('');
   const [limit, setLimit] = useState(300);
-  const params = useMemo(() => ({ from, to, ...(camp && { campaign: camp }) }), [from, to, camp]);
+  const [full, setFull] = useState(false);
+  const [log, setLog] = useState<{ id: string; name: string; tab: 'EMAIL' | 'WHATSAPP' } | null>(
+    null
+  );
+  const { can } = usePermissions();
+  const box = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+
+  const bu = Array.isArray(hub.businessUnitId)
+    ? hub.businessUnitId.join(',')
+    : String(hub.businessUnitId ?? '');
+  const bus = useMasters('business-units').data ?? [];
+  const buName = bus
+    .filter(b => bu.split(',').includes(b.id))
+    .map(b => b.name)
+    .join(', ');
+  const badRange = !!draft.from && !!draft.to && draft.from > draft.to;
+  const apply = (d: { from: string; to: string }) => {
+    setDraft(d);
+    setRange(d);
+    setCamp('');
+    setCf({});
+    setLimit(300);
+  };
+  const params = useMemo(
+    () => ({
+      from: range.from || '2000-01-01',
+      to: range.to || '2100-01-01',
+      ...(camp && { campaign: camp }),
+      ...(bu && { businessUnitId: bu }),
+    }),
+    [range, camp, bu]
+  );
+
+  // Esc leaves the full screen — before the pop-up around it hears the key and closes itself
+  useEffect(() => {
+    if (!full) return;
+    const h = (e: KeyboardEvent) => {
+      const inner = document.activeElement?.closest('[role=dialog]');
+      if (e.key !== 'Escape' || (inner && !inner.contains(box.current))) return;
+      e.stopPropagation();
+      setFull(false);
+    };
+    window.addEventListener('keydown', h, true);
+    return () => window.removeEventListener('keydown', h, true);
+  }, [full]);
+
   const r = useQuery({
     queryKey: ['campaigns', 'post-analysis', params],
     queryFn: () => api.get<PP>('/campaigns/post-analysis', params),
-    enabled: !!from && !!to && from <= to,
   });
   const D = r.data && !r.data.empty ? r.data : null;
   const toClients = (f: CliFilter) => (setCf(f), setQ(''), setLimit(300), setTab('clients'));
   const toSpocs = (f: SpocFilter) => (setSf(f), setQ(''), setLimit(300), setTab('details'));
+  /** one campaign's number: the analysis for that campaign alone, its clients */
+  const toCampaign = (id: string, m?: Outcome) => (setCamp(id), toClients({ m }));
+  /** one day's number: the analysis for that day alone, its clients */
+  const toDay = (d: string, m?: Outcome) => (apply({ from: d, to: d }), toClients({ m }));
+  const campName = r.data?.campaignList.find(c => c.id === camp)?.name;
 
-  const clientRows = useMemo(() => {
+  const download = () => {
+    if (!D) return;
+    let out: unknown[][] = [];
+    // the lists page on screen; the file has every row the filters leave
+    const list = (heads: string[], rows: unknown[][]) => [heads, ...rows];
+    if (tab === 'details')
+      out = list(
+        // prettier-ignore
+        ['Client', 'CSR Spent Category', 'CSR Spent (Latest FY)', 'State', 'SPOC', 'Designation', 'Email', 'Mobile', 'Location', 'Call status', 'Mails', 'Campaigns', 'Last campaign', 'Campaign names', 'WhatsApp sent', 'WA delivered', 'WA read', 'WA failed', 'WA replies', 'Last WhatsApp', 'WhatsApp campaigns'],
+        // prettier-ignore
+        spocRows.map(x => [x.client, x.category, x.csrSpent, x.state, x.name, x.designation, x.email, x.mobile, x.location, callLabel(x.callStatus), x.mails, x.campaigns, x.last, x.campaignNames, x.waSent, x.waDel, x.waRead, x.waFail, x.waRep, x.waLast?.slice(0, 10), x.waProgs])
+      );
+    else if (tab === 'clients')
+      out = list(
+        // prettier-ignore
+        ['Client', 'Type', 'State', 'CSR Spent Category', 'CSR Spent (Latest FY)', 'SPOCs targeted', 'Campaigns', 'Sent', 'Delivered', 'Opened', 'Clicked', 'Replied', 'Meetings', 'Last sent', 'WA SPOCs', 'WA sent', 'WA replies'],
+        // prettier-ignore
+        clientRows.map(x => [x.name, x.type, x.state, x.category, x.csrSpent, x.spocsTargeted, x.campaigns, x.sent, x.del, x.open, x.click, x.rep, x.meet, x.last, x.waSpocs, x.waSent, x.waRep])
+      );
+    else
+      // Before / After / Pre vs post / Campaigns: every table on the tab, one after another
+      bodyRef.current?.querySelectorAll('table').forEach(t => {
+        const title = t.closest('[data-card]')?.querySelector('h4')?.textContent;
+        if (out.length) out.push([]);
+        if (title) out.push([title]);
+        t.querySelectorAll('tr').forEach(tr =>
+          out.push([...tr.cells].map(c => c.textContent?.trim()))
+        );
+      });
+    const text = '\ufeff' + out.map(l => l.map(csvCell).join(',')).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+    const name = TABS.find(([k]) => k === tab)![1].replace(/[^A-Za-z0-9]+/g, '_');
+    a.download = `Post_campaign_${name}_${range.from || 'all'}_${range.to || 'time'}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
+  const clientRows = (() => {
     if (!D) return [];
     const ql = q.trim().toLowerCase();
     return D.clients.filter(
@@ -239,8 +353,8 @@ export function PostCampaignPane() {
         (!cf.dim || c[cf.dim] === cf.val) &&
         (!ql || `${c.name} ${c.state} ${c.category} ${c.type}`.toLowerCase().includes(ql))
     );
-  }, [D, cf, q]);
-  const spocRows = useMemo(() => {
+  })();
+  const spocRows = (() => {
     if (!D) return [];
     const ql = q.trim().toLowerCase();
     const w = sf.wa;
@@ -258,12 +372,15 @@ export function PostCampaignPane() {
                     : w === 'rep'
                       ? s.waRep
                       : s.waFail) > 0)) &&
+        (!sf.client || s.clientId === sf.client.id) &&
         (!sf.des || (s.designation.trim() || 'Not given') === sf.des) &&
         (!sf.prog || s.waProgs.split(', ').includes(sf.prog)) &&
         (!ql ||
           `${s.client} ${s.name} ${s.email} ${s.designation} ${s.state}`.toLowerCase().includes(ql))
     );
-  }, [D, sf, q]);
+  })();
+  const camps = (D?.campaigns ?? []).filter(c => !ccm || c[ccm] > 0);
+  const mxRep = Math.max(0.0001, ...(D?.segments[seg] ?? []).map(x => (x.del ? x.rep / x.del : 0)));
   const count: Record<PTab, number | undefined> = D
     ? {
         before: D.pre.clients,
@@ -276,66 +393,114 @@ export function PostCampaignPane() {
     : ({} as Record<PTab, undefined>);
 
   return (
-    <div className="space-y-2 text-xs">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-semibold">📈 Post Campaign</span>
-        <label className="flex items-center gap-1">
-          From
+    <div
+      ref={box}
+      className={cn('space-y-2.5 text-xs', full && 'fixed inset-0 z-50 overflow-auto bg-card p-4')}
+    >
+      <div className="flex flex-wrap items-end gap-2.5">
+        <Field label="From">
           <input
             type="date"
-            className="h-7 rounded border bg-background px-2"
-            value={from}
-            max={to}
-            onChange={e => (setFrom(e.target.value), setCamp(''))}
+            className={CONTROL}
+            value={draft.from}
+            onChange={e => setDraft(d => ({ ...d, from: e.target.value }))}
           />
-        </label>
-        <label className="flex items-center gap-1">
-          to
+        </Field>
+        <Field label="To">
           <input
             type="date"
-            className="h-7 rounded border bg-background px-2"
-            value={to}
-            min={from}
-            onChange={e => (setTo(e.target.value), setCamp(''))}
+            className={CONTROL}
+            value={draft.to}
+            onChange={e => setDraft(d => ({ ...d, to: e.target.value }))}
           />
-        </label>
-        <select
-          className="h-7 max-w-80 rounded border bg-background px-2"
-          value={camp}
-          onChange={e => setCamp(e.target.value)}
+        </Field>
+        <Field label="Campaign" className="w-80">
+          <select
+            className={CONTROL}
+            value={camp}
+            title="One campaign, or all campaigns in the dates"
+            onChange={e => (setCamp(e.target.value), setCf({}))}
+          >
+            <option value="">All campaigns in these dates</option>
+            {(r.data?.campaignList ?? []).map(c => (
+              <option key={c.id} value={c.id}>
+                {c.name} · {c.date}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Button
+          size="sm"
+          className="h-9 bg-blue-700 px-4 text-white hover:bg-blue-800"
+          disabled={badRange}
+          title={badRange ? 'From is after To' : undefined}
+          onClick={() => apply(draft)}
         >
-          <option value="">All campaigns in these dates</option>
-          {(r.data?.campaignList ?? []).map(c => (
-            <option key={c.id} value={c.id}>
-              {c.name} · {c.date}
-            </option>
-          ))}
-        </select>
-        <Button size="sm" variant="ghost" onClick={() => void r.refetch()}>
-          ↻ Refresh
+          Apply
         </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-9"
+          title="All campaigns, all dates"
+          onClick={() => apply({ from: '', to: '' })}
+        >
+          All time
+        </Button>
+        {buName && (
+          <span
+            title="The workspace's business unit"
+            className="mb-1.5 rounded-full bg-violet-500/15 px-2.5 py-1 font-semibold text-violet-700 dark:text-violet-300"
+          >
+            {buName}
+          </span>
+        )}
+        <span className="ml-auto flex gap-2">
+          {can('spocs.export') && (
+            <Button
+              size="sm"
+              className="h-9 bg-emerald-600 text-white hover:bg-emerald-700"
+              disabled={!D}
+              title="Download what this tab shows (all rows) for Excel"
+              onClick={download}
+            >
+              📥 Excel
+            </Button>
+          )}
+          <Button size="sm" variant="outline" className="h-9" onClick={() => void r.refetch()}>
+            ↻ Reload
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-9"
+            title="Show the analysis full screen (Esc to leave)"
+            onClick={() => setFull(v => !v)}
+          >
+            ⛶ {full ? 'Leave full screen' : 'Full screen'}
+          </Button>
+        </span>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {TABS.map(([k, l]) => (
+          <PickPill
+            key={k}
+            on={tab === k}
+            onClick={() => (setTab(k), setCcm(''))}
+            count={{ n: r.data?.empty ? 0 : count[k], failed: r.isError }}
+          >
+            {l}
+          </PickPill>
+        ))}
         {r.isFetching && (
           <span className="text-muted-foreground">Working out the campaign analysis…</span>
         )}
       </div>
-      <div className="flex flex-wrap gap-1">
-        {TABS.map(([k, l]) => (
-          <Button
-            key={k}
-            size="sm"
-            variant={tab === k ? 'secondary' : 'ghost'}
-            onClick={() => setTab(k)}
-          >
-            {l}
-            <span className="ml-1 rounded-full bg-muted px-1.5 text-[10px]">
-              {count[k] === undefined ? '…' : fmtNumber(count[k]!)}
-            </span>
-          </Button>
-        ))}
-      </div>
       {r.isError && <p className="text-destructive">{toApiError(r.error).message}</p>}
       {r.data?.empty && (
-        <p className="py-6 text-center text-muted-foreground">No e-mail campaign in these dates.</p>
+        <p className="py-6 text-center text-muted-foreground">
+          No campaign activity for these dates and this business unit.
+        </p>
       )}
       {D?.truncated && (
         <p className="text-amber-700">
@@ -343,421 +508,533 @@ export function PostCampaignPane() {
         </p>
       )}
 
-      {D && tab === 'before' && (
-        <div className="space-y-2">
-          <p className="text-muted-foreground">
-            Who was targeted — unique clients and SPOCs in the campaign lists · click a number for
-            the clients behind it
-          </p>
-          <Tbl heads={['Before the campaign', 'Count', 'Note']}>
-            <tr>
-              <td>Campaigns</td>
-              <td>
-                <N n={D.pre.campaigns} on={() => setTab('camps')} />
-              </td>
-              <td />
-            </tr>
-            <tr>
-              <td>Recipients targeted</td>
-              <td>{fmtNumber(D.pre.recipients)}</td>
-              <td>one per campaign × SPOC × mail (main + follow-ups)</td>
-            </tr>
-            <tr>
-              <td>Unique SPOCs</td>
-              <td>
-                <N n={D.pre.spocs} on={() => toSpocs({})} />
-              </td>
-              <td>
-                {D.pre.clients ? `${(D.pre.spocs / D.pre.clients).toFixed(1)} per client` : ''}
-              </td>
-            </tr>
-            <tr>
-              <td>Unique clients</td>
-              <td>
-                <N n={D.pre.clients} on={() => toClients({})} />
-              </td>
-              <td />
-            </tr>
-          </Tbl>
-          <div className="grid gap-2 md:grid-cols-2">
-            {(
-              [
-                ['Clients by business unit', D.pre.byType, 'type'],
-                ['Clients by state (top 12)', D.pre.byState, 'state'],
-                ['Clients by CSR category (top 12)', D.pre.byCategory, 'category'],
-                ['SPOCs by designation (top 12)', D.pre.byDesignation, 'designation'],
-              ] as [string, LV[], 'type' | 'state' | 'category' | 'designation'][]
-            ).map(([title, list, dim]) => {
-              const mx = Math.max(1, ...list.map(x => x.value));
-              return (
-                <Card key={title} title={title}>
-                  <Tbl heads={['', 'Count', '']}>
-                    {list.map(x => (
-                      <tr key={x.label}>
-                        <td>{x.label}</td>
-                        <td>
-                          <N
-                            n={x.value}
-                            on={
-                              x.label === 'Others'
-                                ? undefined
-                                : dim === 'designation'
-                                  ? () => toSpocs({ des: x.label })
-                                  : () => toClients({ dim, val: x.label })
-                            }
-                          />
-                        </td>
-                        <td>
-                          <Bar v={x.value} max={mx} />
-                        </td>
-                      </tr>
-                    ))}
-                  </Tbl>
-                </Card>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {D && tab === 'after' && <AfterView D={D} toClients={toClients} toSpocs={toSpocs} />}
-
-      {D && tab === 'prepost' && (
-        <div className="space-y-2">
-          <div className="flex flex-wrap gap-1">
-            {SEGS.map(([k, l]) => (
-              <Button
-                key={k}
-                size="sm"
-                variant={seg === k ? 'secondary' : 'ghost'}
-                onClick={() => setSeg(k)}
-              >
-                {l}
-              </Button>
-            ))}
-          </div>
-          <p className="text-muted-foreground">
-            Which audience responds — rates are against delivered mails in each segment · click a
-            number for the clients / SPOCs
-          </p>
-          <Tbl
-            heads={[
-              'Segment',
-              'Recipients',
-              'Sent',
-              'Delivered',
-              'Open %',
-              'Click %',
-              'Replies',
-              'Reply %',
-              'Unsub',
-              'Meetings',
-            ]}
-          >
-            {D.segments[seg].map(x => {
-              const go =
-                seg === 'designation'
-                  ? () => toSpocs({ des: x.label })
-                  : (m?: Outcome) => toClients({ dim: seg, val: x.label, ...(m && { m }) });
-              return (
-                <tr key={x.label}>
-                  <td>
-                    <b>{x.label}</b>
-                  </td>
-                  <td>
-                    <N n={x.target} on={() => go()} />
-                  </td>
-                  <td>{fmtNumber(x.sent)}</td>
-                  <td>{fmtNumber(x.del)}</td>
-                  <td>{ps(x.open, x.del)}</td>
-                  <td>{ps(x.click, x.del)}</td>
-                  <td>
-                    <N n={x.rep} on={() => go('rep')} />
-                  </td>
-                  <td>{ps(x.rep, x.del)}</td>
-                  <td>{fmtNumber(x.unsub)}</td>
-                  <td>{fmtNumber(x.meet)}</td>
-                </tr>
-              );
-            })}
-          </Tbl>
-        </div>
-      )}
-
-      {D && tab === 'camps' && (
-        <Tbl
-          heads={[
-            'Campaign',
-            'Date',
-            'Category',
-            'Status',
-            'Created by',
-            'Recipients',
-            'Sent',
-            'Delivered',
-            'Open %',
-            'Click %',
-            'Replies',
-            'Reply %',
-            'Unsub',
-            'Bounced',
-            'Meetings',
-          ]}
-        >
-          {D.campaigns.map(c => (
-            <tr key={c.id}>
-              <td>
-                <Link className="hover:underline" href={`/campaigns/${c.id}`}>
-                  {c.name}
-                </Link>
-              </td>
-              <td className="whitespace-nowrap">{c.date}</td>
-              <td>{c.category || '-'}</td>
-              <td>{c.status}</td>
-              <td>{c.createdBy}</td>
-              <td>{fmtNumber(c.target)}</td>
-              <td>{fmtNumber(c.sent)}</td>
-              <td>{fmtNumber(c.del)}</td>
-              <td>{ps(c.open, c.del)}</td>
-              <td>{ps(c.click, c.del)}</td>
-              <td>{fmtNumber(c.rep)}</td>
-              <td>{ps(c.rep, c.del)}</td>
-              <td>{fmtNumber(c.unsub)}</td>
-              <td>{fmtNumber(c.bounce)}</td>
-              <td>{fmtNumber(c.meet)}</td>
-            </tr>
-          ))}
-          {(() => {
-            const T = D.campaigns.reduce(
-              (a, c) => {
-                (Object.keys(a) as (keyof Tot)[]).forEach(k => (a[k] += c[k]));
-                return a;
-              },
-              {
-                target: 0,
-                sent: 0,
-                del: 0,
-                open: 0,
-                click: 0,
-                rep: 0,
-                unsub: 0,
-                bounce: 0,
-                meet: 0,
-              } as Tot
-            );
-            return (
-              <tr className="bg-muted font-semibold">
-                <td>Total ({fmtNumber(D.campaigns.length)} campaigns)</td>
-                <td colSpan={4} />
-                <td>{fmtNumber(T.target)}</td>
-                <td>{fmtNumber(T.sent)}</td>
-                <td>{fmtNumber(T.del)}</td>
-                <td>{ps(T.open, T.del)}</td>
-                <td>{ps(T.click, T.del)}</td>
-                <td>{fmtNumber(T.rep)}</td>
-                <td>{ps(T.rep, T.del)}</td>
-                <td>{fmtNumber(T.unsub)}</td>
-                <td>{fmtNumber(T.bounce)}</td>
-                <td>{fmtNumber(T.meet)}</td>
-              </tr>
-            );
-          })()}
-        </Tbl>
-      )}
-
-      {D && tab === 'clients' && (
-        <div className="space-y-1">
-          {(cf.m || cf.dim) && (
-            <p>
-              Showing clients {cf.m && <b>{OUT_LABEL[cf.m]}</b>}
-              {cf.dim && (
-                <>
-                  {' '}
-                  · <b>{cf.val}</b>
-                </>
-              )}{' '}
-              ·{' '}
-              <button
-                type="button"
-                className="text-primary hover:underline"
-                onClick={() => setCf({})}
-              >
-                show all
-              </button>
+      <div ref={bodyRef}>
+        {D && tab === 'before' && (
+          <div className="space-y-2">
+            <p className="text-muted-foreground">
+              Who was targeted — unique clients and SPOCs in the campaign lists · click a number for
+              the clients behind it
             </p>
-          )}
-          <div className="flex items-center gap-2">
-            <input
-              type="search"
-              className="h-7 w-64 rounded border bg-background px-2"
-              placeholder="Search client, state, category…"
-              value={q}
-              onChange={e => (setQ(e.target.value), setLimit(300))}
-            />
-            <span className="text-muted-foreground">{fmtNumber(clientRows.length)} client(s)</span>
-          </div>
-          <Tbl
-            heads={[
-              'Client',
-              'Type',
-              'State',
-              'CSR category',
-              'CSR spent (latest FY)',
-              'SPOCs targeted',
-              'Campaigns',
-              'Sent',
-              'Opened',
-              'Clicked',
-              'Replied',
-              'Meetings',
-              'Last sent',
-              'WA SPOCs',
-              'WA sent',
-              'WA replies',
-            ]}
-          >
-            {clientRows.slice(0, limit).map(c => (
-              <tr key={c.id}>
+            <Tbl heads={['Before the campaign', 'Count', 'Note']}>
+              <tr>
+                <td>Campaigns</td>
                 <td>
-                  <Link className="hover:underline" href={`/clients/${c.id}`}>
-                    {c.name}
-                  </Link>
+                  <N n={D.pre.campaigns} on={() => setTab('camps')} />
                 </td>
-                <td>{c.type}</td>
-                <td>{c.state}</td>
-                <td>{c.category}</td>
-                <td>{c.csrSpent ? <b>{c.csrSpent}</b> : '—'}</td>
-                <td>{fmtNumber(c.spocsTargeted)}</td>
-                <td>{fmtNumber(c.campaigns)}</td>
-                <td>{fmtNumber(c.sent)}</td>
-                <td>{fmtNumber(c.open)}</td>
-                <td>{fmtNumber(c.click)}</td>
-                <td>{fmtNumber(c.rep)}</td>
-                <td>{fmtNumber(c.meet)}</td>
-                <td className="whitespace-nowrap">{c.last ?? '—'}</td>
-                <td>{fmtNumber(c.waSpocs)}</td>
-                <td>{fmtNumber(c.waSent)}</td>
-                <td>{fmtNumber(c.waRep)}</td>
+                <td />
               </tr>
-            ))}
-          </Tbl>
-          {clientRows.length > limit && (
-            <Button size="sm" variant="ghost" onClick={() => setLimit(l => l + 300)}>
-              Show {Math.min(300, clientRows.length - limit)} more
-            </Button>
-          )}
-        </div>
-      )}
+              <tr>
+                <td>Recipients targeted</td>
+                <td>
+                  <N n={D.pre.recipients} on={() => toClients({})} />
+                </td>
+                <td>one per campaign × SPOC × mail (main + follow-ups)</td>
+              </tr>
+              <tr>
+                <td>Unique SPOCs</td>
+                <td>
+                  <N n={D.pre.spocs} on={() => toSpocs({})} />
+                </td>
+                <td>
+                  {D.pre.clients ? `${(D.pre.spocs / D.pre.clients).toFixed(1)} per client` : ''}
+                </td>
+              </tr>
+              <tr>
+                <td>Unique clients</td>
+                <td>
+                  <N n={D.pre.clients} on={() => toClients({})} />
+                </td>
+                <td />
+              </tr>
+            </Tbl>
+            <div className="grid gap-2 md:grid-cols-2">
+              {(
+                [
+                  ['Clients by business unit', D.pre.byType, 'type'],
+                  ['Clients by state (top 12)', D.pre.byState, 'state'],
+                  ['Clients by CSR category (top 12)', D.pre.byCategory, 'category'],
+                  ['SPOCs by designation (top 12)', D.pre.byDesignation, 'designation'],
+                ] as [string, LV[], 'type' | 'state' | 'category' | 'designation'][]
+              ).map(([title, list, dim]) => {
+                const mx = Math.max(1, ...list.map(x => x.value));
+                return (
+                  <Card key={title} title={title}>
+                    <Tbl heads={['', 'Count', '']}>
+                      {list.map(x => (
+                        <tr key={x.label}>
+                          <td>{x.label}</td>
+                          <td>
+                            <N
+                              n={x.value}
+                              on={
+                                x.label === 'Others'
+                                  ? undefined
+                                  : dim === 'designation'
+                                    ? () => toSpocs({ des: x.label })
+                                    : () => toClients({ dim, val: x.label })
+                              }
+                            />
+                          </td>
+                          <td>
+                            <Bar v={x.value} max={mx} />
+                          </td>
+                        </tr>
+                      ))}
+                    </Tbl>
+                  </Card>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
-      {D && tab === 'details' && (
-        <div className="space-y-1">
-          {(sf.wa || sf.des || sf.prog) && (
-            <p>
-              Showing SPOCs {sf.wa && <b>{WA_LABEL[sf.wa]}</b>}
-              {sf.prog && (
+        {D && tab === 'after' && (
+          <AfterView
+            D={D}
+            toClients={toClients}
+            toSpocs={toSpocs}
+            toDay={toDay}
+            onStage={onStage}
+            toCamps={m => (setTab('camps'), setCcm(m))}
+          />
+        )}
+
+        {D && tab === 'prepost' && (
+          <div className="space-y-2">
+            <div className="flex flex-wrap gap-1">
+              {SEGS.map(([k, l]) => (
+                <PickPill key={k} on={seg === k} onClick={() => setSeg(k)}>
+                  {l}
+                </PickPill>
+              ))}
+            </div>
+            <p className="text-muted-foreground">
+              Which audience responds — rates are against delivered mails in each segment · click a
+              number for the clients / SPOCs
+            </p>
+            <Tbl
+              heads={[
+                'Segment',
+                'Recipients',
+                'Sent',
+                'Delivered',
+                'Open %',
+                'Click %',
+                'Replies',
+                'Reply %',
+                'Unsub',
+                'Meetings',
+              ]}
+            >
+              {D.segments[seg].map(x => {
+                const go =
+                  seg === 'designation'
+                    ? () => toSpocs({ des: x.label })
+                    : (m?: Outcome) => toClients({ dim: seg, val: x.label, ...(m && { m }) });
+                return (
+                  <tr key={x.label}>
+                    <td>
+                      <b>{x.label}</b>
+                    </td>
+                    <td>
+                      <N n={x.target} on={() => go()} />
+                    </td>
+                    <td>
+                      <N n={x.sent} on={() => go('sent')} />
+                    </td>
+                    <td>
+                      <N n={x.del} on={() => go('del')} />
+                    </td>
+                    <td>
+                      <N n={x.open} on={() => go('open')} text={ps(x.open, x.del)} />
+                    </td>
+                    <td>
+                      <N n={x.click} on={() => go('click')} text={ps(x.click, x.del)} />
+                    </td>
+                    <td>
+                      <N n={x.rep} on={() => go('rep')} />
+                    </td>
+                    <td className="whitespace-nowrap">
+                      {ps(x.rep, x.del)} <Bar v={x.del ? x.rep / x.del : 0} max={mxRep} />
+                    </td>
+                    <td>{fmtNumber(x.unsub)}</td>
+                    <td>
+                      <N n={x.meet} on={() => go('meet')} />
+                    </td>
+                  </tr>
+                );
+              })}
+            </Tbl>
+          </div>
+        )}
+
+        {D && tab === 'camps' && (
+          <div className="space-y-2">
+            <p className="text-muted-foreground">
+              {ccm ? (
                 <>
-                  {' '}
-                  · WhatsApp <b>{sf.prog}</b>
+                  Showing campaigns with{' '}
+                  <b>{ccm === 'unsub' ? 'unsubscribes' : 'bounced / failed mails'}</b> ·{' '}
+                  <button
+                    type="button"
+                    className="text-blue-700 hover:underline dark:text-blue-400"
+                    onClick={() => setCcm('')}
+                  >
+                    show all campaigns
+                  </button>
+                </>
+              ) : (
+                <>
+                  {fmtNumber(camps.length)} campaign(s) · click a number for that campaign&apos;s
+                  clients
                 </>
               )}
-              {sf.des && (
-                <>
-                  {' '}
-                  · designation <b>{sf.des}</b>
-                </>
-              )}{' '}
-              ·{' '}
-              <button
-                type="button"
-                className="text-primary hover:underline"
-                onClick={() => setSf({})}
-              >
-                show all
-              </button>
             </p>
-          )}
-          <div className="flex items-center gap-2">
-            <input
-              type="search"
-              className="h-7 w-64 rounded border bg-background px-2"
-              placeholder="Search client, SPOC, email, designation…"
-              value={q}
-              onChange={e => (setQ(e.target.value), setLimit(300))}
-            />
-            <span className="text-muted-foreground">
-              {fmtNumber(spocRows.length)} SPOC(s) of{' '}
-              {fmtNumber(new Set(spocRows.map(s => s.clientId)).size)} client(s) · mails / campaigns
-              = in the dates above
-            </span>
+            <Tbl
+              heads={[
+                'Campaign',
+                'Date',
+                'Category',
+                'Status',
+                'Created by',
+                'Recipients',
+                'Sent',
+                'Delivered',
+                'Open %',
+                'Click %',
+                'Replies',
+                'Reply %',
+                'Unsub',
+                'Bounced',
+                'Meetings',
+              ]}
+            >
+              {camps.map(c => (
+                <tr key={c.id}>
+                  <td>
+                    <CampaignLink
+                      id={c.id}
+                      name={c.name}
+                      className="text-left font-semibold text-blue-700 hover:underline dark:text-blue-400"
+                    />
+                  </td>
+                  <td className="whitespace-nowrap">
+                    <button
+                      type="button"
+                      className="text-blue-700 hover:underline dark:text-blue-400"
+                      title="Everything sent that day"
+                      onClick={() => toDay(c.date)}
+                    >
+                      {c.date}
+                    </button>
+                  </td>
+                  <td>{c.category || '-'}</td>
+                  <td>{c.status.charAt(0) + c.status.slice(1).toLowerCase()}</td>
+                  <td>{c.createdBy}</td>
+                  <td>
+                    <N n={c.target} on={() => toCampaign(c.id)} />
+                  </td>
+                  <td>
+                    <N n={c.sent} on={() => toCampaign(c.id, 'sent')} />
+                  </td>
+                  <td>
+                    <N n={c.del} on={() => toCampaign(c.id, 'del')} />
+                  </td>
+                  <td>
+                    <N n={c.open} on={() => toCampaign(c.id, 'open')} text={ps(c.open, c.del)} />
+                  </td>
+                  <td>
+                    <N n={c.click} on={() => toCampaign(c.id, 'click')} text={ps(c.click, c.del)} />
+                  </td>
+                  <td>
+                    <N n={c.rep} on={() => toCampaign(c.id, 'rep')} />
+                  </td>
+                  <td>{ps(c.rep, c.del)}</td>
+                  <td>{fmtNumber(c.unsub)}</td>
+                  <td>{fmtNumber(c.bounce)}</td>
+                  <td>
+                    <N n={c.meet} on={() => toCampaign(c.id, 'meet')} />
+                  </td>
+                </tr>
+              ))}
+              {(() => {
+                const T = camps.reduce(
+                  (a, c) => {
+                    (Object.keys(a) as (keyof Tot)[]).forEach(k => (a[k] += c[k]));
+                    return a;
+                  },
+                  {
+                    target: 0,
+                    sent: 0,
+                    del: 0,
+                    open: 0,
+                    click: 0,
+                    rep: 0,
+                    unsub: 0,
+                    bounce: 0,
+                    meet: 0,
+                  } as Tot
+                );
+                return (
+                  <tr className="bg-muted font-semibold">
+                    <td>Total ({fmtNumber(camps.length)} campaigns)</td>
+                    <td colSpan={4} />
+                    <td>{fmtNumber(T.target)}</td>
+                    <td>{fmtNumber(T.sent)}</td>
+                    <td>{fmtNumber(T.del)}</td>
+                    <td>{ps(T.open, T.del)}</td>
+                    <td>{ps(T.click, T.del)}</td>
+                    <td>{fmtNumber(T.rep)}</td>
+                    <td>{ps(T.rep, T.del)}</td>
+                    <td>{fmtNumber(T.unsub)}</td>
+                    <td>{fmtNumber(T.bounce)}</td>
+                    <td>{fmtNumber(T.meet)}</td>
+                  </tr>
+                );
+              })()}
+            </Tbl>
           </div>
-          <Tbl
-            heads={[
-              'Client',
-              'CSR category',
-              'CSR spent',
-              'State',
-              'SPOC',
-              'Designation',
-              'Email',
-              'Mobile',
-              'Location',
-              'Call status',
-              'Mails',
-              'Campaigns',
-              'Last mail',
-              'Campaign names',
-              'WA sent',
-              'WA delivered',
-              'WA read',
-              'WA replies',
-              'Last WhatsApp',
-              'WhatsApp messages',
-            ]}
-          >
-            {spocRows.slice(0, limit).map(s => (
-              <tr key={s.id}>
-                <td>
-                  <Link className="hover:underline" href={`/clients/${s.clientId}`}>
-                    {s.client}
-                  </Link>
-                </td>
-                <td>{s.category}</td>
-                <td>{s.csrSpent || '—'}</td>
-                <td>{s.state || '-'}</td>
-                <td>
-                  <Link className="hover:underline" href={`/spocs/${s.id}`}>
-                    {s.name || '-'}
-                  </Link>
-                </td>
-                <td>{s.designation || '-'}</td>
-                <td>{s.email || '-'}</td>
-                <td>{s.mobile || '-'}</td>
-                <td>{s.location || '-'}</td>
-                <td>{s.callStatus || '-'}</td>
-                <td>{fmtNumber(s.mails)}</td>
-                <td>{fmtNumber(s.campaigns)}</td>
-                <td className="whitespace-nowrap">{s.last ?? '-'}</td>
-                <td className="min-w-40">{s.campaignNames}</td>
-                <td>
-                  {fmtNumber(s.waSent)}
-                  {s.waFail > 0 && (
-                    <div className="text-[10px] text-destructive">{s.waFail} failed</div>
-                  )}
-                </td>
-                <td>{fmtNumber(s.waDel)}</td>
-                <td>{fmtNumber(s.waRead)}</td>
-                <td>{fmtNumber(s.waRep)}</td>
-                <td className="whitespace-nowrap">{s.waLast ? s.waLast.slice(0, 10) : '-'}</td>
-                <td className="min-w-40">{s.waProgs || '-'}</td>
-              </tr>
-            ))}
-          </Tbl>
-          {spocRows.length > limit && (
-            <Button size="sm" variant="ghost" onClick={() => setLimit(l => l + 300)}>
-              Show {Math.min(300, spocRows.length - limit)} more
-            </Button>
-          )}
-        </div>
+        )}
+
+        {D && tab === 'clients' && (
+          <div className="space-y-1">
+            {(cf.m || cf.dim || camp) && (
+              <p>
+                Showing clients {cf.m && <b>{OUT_LABEL[cf.m]}</b>}
+                {camp && (
+                  <>
+                    {' '}
+                    · campaign <b>{campName ?? '…'}</b>
+                  </>
+                )}
+                {cf.dim && (
+                  <>
+                    {' '}
+                    · <b>{cf.val}</b>
+                  </>
+                )}{' '}
+                ·{' '}
+                <button
+                  type="button"
+                  className="text-blue-700 hover:underline dark:text-blue-400"
+                  onClick={() => (setCf({}), setCamp(''))}
+                >
+                  show all clients
+                </button>
+              </p>
+            )}
+            <div className="flex items-center gap-2">
+              <input
+                type="search"
+                className={cn(CONTROL, 'w-80')}
+                placeholder="Search client, state, category…"
+                value={q}
+                onChange={e => (setQ(e.target.value), setLimit(300))}
+              />
+              <span className="text-muted-foreground">
+                {fmtNumber(clientRows.length)} client(s)
+              </span>
+            </div>
+            <Tbl
+              heads={[
+                'Client',
+                'Type',
+                'State',
+                'CSR category',
+                'CSR spent (latest FY)',
+                'SPOCs targeted',
+                'Campaigns',
+                'Sent',
+                'Delivered',
+                'Opened',
+                'Clicked',
+                'Replied',
+                'Meetings',
+                'Last sent',
+                'WA SPOCs',
+                'WA sent',
+                'WA replies',
+              ]}
+            >
+              {clientRows.slice(0, limit).map(c => (
+                <tr key={c.id}>
+                  <td>
+                    <Link
+                      className="font-semibold text-blue-700 hover:underline dark:text-blue-400"
+                      href={`/clients/${c.id}`}
+                    >
+                      {c.name}
+                    </Link>
+                  </td>
+                  <td>{c.type}</td>
+                  <td>{c.state}</td>
+                  <td>{c.category}</td>
+                  <td>{c.csrSpent ? <b>{c.csrSpent}</b> : '—'}</td>
+                  {(
+                    ['spocsTargeted', 'campaigns', 'sent', 'del', 'open', 'click', 'rep'] as const
+                  ).map(k => (
+                    <td key={k}>
+                      <N n={c[k]} on={() => toSpocs({ client: { id: c.id, name: c.name } })} />
+                    </td>
+                  ))}
+                  <td>{fmtNumber(c.meet)}</td>
+                  <td className="whitespace-nowrap">{c.last ?? '—'}</td>
+                  <td>{fmtNumber(c.waSpocs)}</td>
+                  <td>{fmtNumber(c.waSent)}</td>
+                  <td>{fmtNumber(c.waRep)}</td>
+                </tr>
+              ))}
+            </Tbl>
+            {clientRows.length > limit && (
+              <Button size="sm" variant="ghost" onClick={() => setLimit(l => l + 300)}>
+                Show {Math.min(300, clientRows.length - limit)} more
+              </Button>
+            )}
+          </div>
+        )}
+
+        {D && tab === 'details' && (
+          <div className="space-y-1">
+            {(sf.wa || sf.des || sf.prog || sf.client) && (
+              <p>
+                Showing SPOCs {sf.wa && <b>{WA_LABEL[sf.wa]}</b>}
+                {sf.client && (
+                  <>
+                    {' '}
+                    of <b>{sf.client.name}</b>
+                  </>
+                )}
+                {sf.prog && (
+                  <>
+                    {' '}
+                    · WhatsApp <b>{sf.prog}</b>
+                  </>
+                )}
+                {sf.des && (
+                  <>
+                    {' '}
+                    · designation <b>{sf.des}</b>
+                  </>
+                )}{' '}
+                ·{' '}
+                <button
+                  type="button"
+                  className="text-blue-700 hover:underline dark:text-blue-400"
+                  onClick={() => setSf({})}
+                >
+                  show all SPOCs
+                </button>
+              </p>
+            )}
+            <div className="flex items-center gap-2">
+              <input
+                type="search"
+                className={cn(CONTROL, 'w-80')}
+                placeholder="Search client, SPOC, email, designation…"
+                value={q}
+                onChange={e => (setQ(e.target.value), setLimit(300))}
+              />
+              <span className="text-muted-foreground">
+                {fmtNumber(spocRows.length)} SPOC(s) of{' '}
+                {fmtNumber(new Set(spocRows.map(s => s.clientId)).size)} client(s) · mails /
+                campaigns = in the dates above
+              </span>
+            </div>
+            <Tbl
+              heads={[
+                'Client',
+                'CSR category',
+                'CSR spent',
+                'State',
+                'SPOC',
+                'Designation',
+                'Email',
+                'Mobile',
+                'Location',
+                'Call status',
+                'Mails',
+                'Campaigns',
+                'Last mail',
+                'Campaign names',
+                'WA sent',
+                'WA delivered',
+                'WA read',
+                'WA replies',
+                'Last WhatsApp',
+                'WhatsApp messages',
+              ]}
+            >
+              {spocRows.slice(0, limit).map(s => (
+                <tr key={s.id}>
+                  <td>
+                    <Link
+                      className="font-semibold text-blue-700 hover:underline dark:text-blue-400"
+                      href={`/clients/${s.clientId}`}
+                    >
+                      {s.client}
+                    </Link>
+                  </td>
+                  <td>{s.category}</td>
+                  <td>{s.csrSpent || '—'}</td>
+                  <td>{s.state || '-'}</td>
+                  <td>
+                    <Link
+                      className="font-semibold text-blue-700 hover:underline dark:text-blue-400"
+                      href={`/spocs/${s.id}`}
+                    >
+                      {s.name || '-'}
+                    </Link>
+                  </td>
+                  <td>{s.designation || '-'}</td>
+                  <td>{s.email || '-'}</td>
+                  <td>{s.mobile || '-'}</td>
+                  <td>{s.location || '-'}</td>
+                  <td>{callLabel(s.callStatus)}</td>
+                  <td>
+                    <N n={s.mails} on={() => setLog({ id: s.id, name: s.name, tab: 'EMAIL' })} />
+                  </td>
+                  <td>
+                    <N
+                      n={s.campaigns}
+                      on={() => setLog({ id: s.id, name: s.name, tab: 'EMAIL' })}
+                    />
+                  </td>
+                  <td className="whitespace-nowrap">{s.last ?? '-'}</td>
+                  <td className="min-w-40">{s.campaignNames}</td>
+                  <td>
+                    <N
+                      n={s.waSent}
+                      on={() => setLog({ id: s.id, name: s.name, tab: 'WHATSAPP' })}
+                    />
+                    {s.waFail > 0 && (
+                      <div className="text-[10px] text-destructive">{s.waFail} failed</div>
+                    )}
+                  </td>
+                  {([s.waDel, s.waRead, s.waRep] as const).map((n, i) => (
+                    <td key={i}>
+                      <N n={n} on={() => setLog({ id: s.id, name: s.name, tab: 'WHATSAPP' })} />
+                    </td>
+                  ))}
+                  <td className="whitespace-nowrap">{s.waLast ? s.waLast.slice(0, 10) : '-'}</td>
+                  <td className="min-w-40">{s.waProgs || '-'}</td>
+                </tr>
+              ))}
+            </Tbl>
+            {spocRows.length > limit && (
+              <Button size="sm" variant="ghost" onClick={() => setLimit(l => l + 300)}>
+                Show {Math.min(300, spocRows.length - limit)} more
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+      {log && (
+        <MessageLogDialog
+          spocId={log.id}
+          spocName={log.name}
+          initialTab={log.tab}
+          onClose={() => setLog(null)}
+        />
       )}
     </div>
   );
@@ -767,26 +1044,32 @@ function AfterView({
   D,
   toClients,
   toSpocs,
+  toDay,
+  onStage,
+  toCamps,
 }: {
   D: PP;
   toClients: (f: CliFilter) => void;
   toSpocs: (f: SpocFilter) => void;
+  toDay: (day: string, m?: Outcome) => void;
+  onStage: (stage: string) => void;
+  toCamps: (m: CampFilter) => void;
 }) {
   const t = D.post.totals;
   const w = D.wa.totals;
-  const mixL = [
-    'Replied',
-    'Clicked',
-    'Opened only',
-    'Delivered, not opened',
-    'Sent, not delivered',
-    'Not sent yet',
+  const mixL: [string, Outcome | undefined][] = [
+    ['Replied', 'rep'],
+    ['Clicked', 'click'],
+    ['Opened only', 'open'],
+    ['Delivered, not opened', 'del'],
+    ['Sent, not delivered', 'sent'],
+    ['Not sent yet', undefined],
   ];
   const mxD = Math.max(1, ...D.post.daily.map(d => d.sent));
   const funnel: [string, number, Outcome | undefined][] = [
     ['Targeted', t.target, undefined],
     ['Sent', t.sent, 'sent'],
-    ['Delivered', t.del, undefined],
+    ['Delivered', t.del, 'del'],
     ['Opened', t.open, 'open'],
     ['Clicked', t.click, 'click'],
     ['Replied', t.rep, 'rep'],
@@ -809,7 +1092,9 @@ function AfterView({
         </tr>
         <tr>
           <td>Delivered</td>
-          <td>{fmtNumber(t.del)}</td>
+          <td>
+            <N n={t.del} on={() => toClients({ m: 'del' })} />
+          </td>
           <td>{ps(t.del, t.sent)} of sent</td>
           <td />
         </tr>
@@ -839,15 +1124,19 @@ function AfterView({
         </tr>
         <tr>
           <td>Unsubscribed</td>
-          <td>{fmtNumber(t.unsub)}</td>
+          <td>
+            <N n={t.unsub} on={() => toCamps('unsub')} />
+          </td>
           <td />
-          <td>by campaign (Campaigns tab)</td>
+          <td>by campaign</td>
         </tr>
         <tr>
           <td>Bounced / failed</td>
-          <td>{fmtNumber(t.bounce)}</td>
+          <td>
+            <N n={t.bounce} on={() => toCamps('bounce')} />
+          </td>
           <td />
-          <td>by campaign (Campaigns tab)</td>
+          <td>by campaign</td>
         </tr>
         <tr>
           <td>Meetings after the campaign</td>
@@ -877,7 +1166,9 @@ function AfterView({
             </tr>
             <tr>
               <td>Messages sent</td>
-              <td>{fmtNumber(w.sent)}</td>
+              <td>
+                <N n={w.sent} on={() => toSpocs({ wa: 'sent' })} />
+              </td>
               <td>
                 <N n={w.fail} on={() => toSpocs({ wa: 'fail' })} /> failed
               </td>
@@ -905,14 +1196,16 @@ function AfterView({
             </tr>
           </Tbl>
         </Card>
-        <Card title="💬 WhatsApp messages">
-          <Tbl heads={['Message', 'First / last send', 'SPOCs', 'Sent', 'Failed', 'Replies']}>
+        <Card title="💬 WhatsApp campaigns">
+          <Tbl
+            heads={['WhatsApp campaign', 'First / last send', 'SPOCs', 'Sent', 'Failed', 'Replies']}
+          >
             {D.wa.programmes.map(g => (
               <tr key={g.name}>
                 <td>
                   <button
                     type="button"
-                    className="text-left text-primary hover:underline"
+                    className="text-left text-blue-700 hover:underline dark:text-blue-400"
                     onClick={() => toSpocs({ prog: g.name })}
                   >
                     {g.name}
@@ -938,7 +1231,7 @@ function AfterView({
               <tr key={l}>
                 <td>{l}</td>
                 <td>
-                  <N n={n} on={m ? () => toClients({ m }) : undefined} />
+                  <N n={n} on={() => toClients({ m })} />
                 </td>
                 <td>{ps(n, t.target)}</td>
                 <td>
@@ -950,10 +1243,12 @@ function AfterView({
         </Card>
         <Card title="Outcome mix — best result per recipient">
           <Tbl heads={['Outcome', 'Recipients', '%', '']}>
-            {mixL.map((l, i) => (
+            {mixL.map(([l, m], i) => (
               <tr key={l}>
                 <td>{l}</td>
-                <td>{fmtNumber(D.post.mix[i] ?? 0)}</td>
+                <td>
+                  <N n={D.post.mix[i] ?? 0} on={() => toClients({ m })} />
+                </td>
                 <td>{ps(D.post.mix[i] ?? 0, t.target)}</td>
                 <td>
                   <Bar v={D.post.mix[i] ?? 0} max={t.target} />
@@ -964,13 +1259,14 @@ function AfterView({
         </Card>
         <Card title="Main mail vs follow-ups">
           <Tbl heads={['Stage', 'Sent', 'Delivered', 'Opened', 'Clicked', 'Open %', 'Click %']}>
-            {D.post.stages.map(s => (
+            {D.post.stages.map((s, i) => (
               <tr key={s.stage}>
                 <td>{s.stage}</td>
-                <td>{fmtNumber(s.sent)}</td>
-                <td>{fmtNumber(s.del)}</td>
-                <td>{fmtNumber(s.open)}</td>
-                <td>{fmtNumber(s.click)}</td>
+                {([s.sent, s.del, s.open, s.click] as const).map((n, j) => (
+                  <td key={j} title="Open the SPOCs in Mail Status">
+                    <N n={n} on={() => onStage(`s${i}`)} />
+                  </td>
+                ))}
                 <td>{ps(s.open, s.del)}</td>
                 <td>{ps(s.click, s.del)}</td>
               </tr>
@@ -982,11 +1278,15 @@ function AfterView({
             {[...D.post.daily].reverse().map(d => (
               <tr key={d.date}>
                 <td className="whitespace-nowrap">{d.date}</td>
-                <td>{fmtNumber(d.sent)}</td>
+                <td title="Open the campaigns dated this day and their clients">
+                  <N n={d.sent} on={() => toDay(d.date, 'sent')} />
+                </td>
                 <td>
                   <Bar v={d.sent} max={mxD} />
                 </td>
-                <td>{fmtNumber(d.replies)}</td>
+                <td title="Open the campaigns dated this day and their clients">
+                  <N n={d.replies} on={() => toDay(d.date, 'rep')} />
+                </td>
               </tr>
             ))}
           </Tbl>

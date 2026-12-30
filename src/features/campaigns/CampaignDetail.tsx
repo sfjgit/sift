@@ -17,17 +17,26 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  FULLSCREEN_DIALOG,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { PickPill } from '@/components/caspa/kit';
 import { Pill } from '@/components/common/badges';
 import { Segmented } from '@/components/ui/segmented';
 import { Spinner } from '@/components/common/states';
 import { spocsApi } from '@/lib/api/endpoints';
 import { fmtDateTime, fmtNumber } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import type { CampaignDetail, CampaignResults } from '@/types/campaignDetail';
 import { MailContentButton, MailFrame } from './TemplatePreview';
 
 type Tab = 'overview' | 'message' | 'links' | 'recipients';
+export type SentFilter = 'all' | 'sent' | 'pending';
+const SENT_LABEL: Record<SentFilter, string> = {
+  all: 'All',
+  sent: 'Mails sent',
+  pending: 'Pending',
+};
 const RESULT_COLS: [keyof CampaignResults, string][] = [
   ['rows', 'Messages'],
   ['pending', 'Pending'],
@@ -113,30 +122,42 @@ function Results({ d }: { d: CampaignDetail }) {
 
 export function CampaignDetailDialog({
   campaignId,
+  initialTab = 'overview',
+  initialSent = 'all',
+  mine = false,
   onClose,
 }: {
   campaignId: string;
+  initialTab?: Tab;
+  /** the SPOCs tab starts on: everyone, those mailed, or those still waiting */
+  initialSent?: SentFilter;
+  /** only the SPOCs in your scope, as Campaign History counts them */
+  mine?: boolean;
   onClose: () => void;
 }) {
   const q = useQuery({
-    queryKey: ['campaign-detail', campaignId],
-    queryFn: () => spocsApi.campaignDetail(campaignId),
+    queryKey: ['campaign-detail', campaignId, mine],
+    queryFn: () => spocsApi.campaignDetail(campaignId, mine),
   });
-  const [tab, setTab] = useState<Tab>('overview');
+  const [tab, setTab] = useState<Tab>(initialTab);
+  const [sent, setSent] = useState<SentFilter>(initialSent);
   const [stage, setStage] = useState(0);
   const [search, setSearch] = useState('');
   const d = q.data;
   const s = search.trim().toLowerCase();
+  // pending = a SPOC nothing was sent to yet, at any stage (as Campaign History counts it)
+  const mailed = new Set((d?.recipients ?? []).filter(r => r.sentAt).map(r => r.spoc.id));
   const recips = (d?.recipients ?? []).filter(
     r =>
-      !s ||
-      [r.spoc.name, r.client.name, r.email, r.phone, r.spoc.designation].some(v =>
-        v?.toLowerCase().includes(s)
-      )
+      (sent === 'all' || (sent === 'sent' ? !!r.sentAt : !mailed.has(r.spoc.id))) &&
+      (!s ||
+        [r.spoc.name, r.client.name, r.email, r.phone, r.spoc.designation].some(v =>
+          v?.toLowerCase().includes(s)
+        ))
   );
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
-      <DialogContent className="sm:max-w-6xl">
+      <DialogContent className={cn(FULLSCREEN_DIALOG, 'gap-3 p-4')}>
         <DialogHeader>
           <DialogTitle>📣 {d?.name ?? 'Campaign'}</DialogTitle>
           <DialogDescription>
@@ -168,7 +189,7 @@ export function CampaignDetailDialog({
                 },
               ]}
             />
-            <div className="max-h-[66vh] space-y-3 overflow-auto">
+            <div className="min-h-0 flex-1 space-y-3 overflow-auto">
               {tab === 'overview' && (
                 <>
                   <div className="grid grid-cols-2 gap-3 rounded border p-3 sm:grid-cols-4">
@@ -311,8 +332,15 @@ export function CampaignDetailDialog({
                       placeholder="Search SPOC, client, email…"
                       className="w-64"
                     />
+                    {(['all', 'sent', 'pending'] as const).map(v => (
+                      <PickPill key={v} on={sent === v} onClick={() => setSent(v)}>
+                        {SENT_LABEL[v]}
+                      </PickPill>
+                    ))}
                     <span className="text-[13px] text-muted-foreground">
-                      {fmtNumber(recips.length)} messages{d.truncated ? ' · first 3,000' : ''}
+                      {fmtNumber(recips.length)} messages ·{' '}
+                      {fmtNumber(new Set(recips.map(r => r.spoc.id)).size)} SPOCs
+                      {d.truncated ? ' · first 3,000' : ''}
                     </span>
                   </div>
                   <div className="crm-box crm-scroll">
