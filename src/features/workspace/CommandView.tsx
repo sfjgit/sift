@@ -151,6 +151,7 @@ import { useAuth } from '@/features/auth/AuthProvider';
 import { reportHref } from './dashboardSlice';
 import { DEFAULT_SORT, WS_DEFAULTS, coverageParams, spocParamsFromState } from './params';
 import { IdListFilter } from './IdListFilter';
+import { ModifiedRow } from './ModifiedRow';
 import { MailStatusDialog, mailStageLabel } from '@/features/campaigns/MailStatus';
 import { CreateAssignDialog, type CreatePreset } from '@/features/campaigns/CreateAssign';
 import { CampaignHubDialog } from '@/features/campaigns/CampaignHub';
@@ -2268,9 +2269,16 @@ export function CommandView() {
         />
       )}
 
+      <ModifiedRow
+        from={u.modFrom}
+        to={u.modTo}
+        onChange={(modFrom, modTo) => setSlice({ modFrom, modTo })}
+      />
+
       {view === 'spocs' ? (
         <DataTable<Spoc>
           id="dashboard-spocs"
+          columnPicker
           table={grid}
           query={spocListMerged}
           columns={gridColumns}
@@ -2302,6 +2310,7 @@ export function CommandView() {
       ) : (
         <DataTable<ClientSummaryRow>
           id="dashboard-clients"
+          columnPicker
           table={cgrid}
           query={summaryQuery}
           columns={summaryColumns}

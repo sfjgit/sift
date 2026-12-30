@@ -116,8 +116,10 @@ export function IdListFilter({
     ) : null;
 
   return (
-    <div className="col-span-2 flex flex-col gap-1">
-      <span className="text-xs font-medium text-muted-foreground">Client / SPOC IDs</span>
+    <div className="flex flex-col gap-1">
+      <span className="text-[11px] font-bold tracking-wide whitespace-nowrap text-muted-foreground uppercase">
+        Client ID / SPOC ID
+      </span>
       <input
         ref={fileRef}
         type="file"
@@ -150,13 +152,13 @@ export function IdListFilter({
         </div>
       ) : (
         <Button
-          size="sm"
           variant="outline"
-          className="justify-start font-normal"
+          className="h-9 justify-start font-normal"
+          title="A file whose first row has a clientid and/or spocid column"
           disabled={busy}
           onClick={() => fileRef.current?.click()}
         >
-          <FileUp /> {busy ? 'Reading…' : 'Upload .xlsx / .csv with clientid and/or spocid'}
+          <FileUp /> {busy ? 'Reading…' : 'Upload Excel / CSV'}
         </Button>
       )}
       <span className="text-[11px] text-muted-foreground">

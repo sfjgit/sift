@@ -228,8 +228,8 @@ export const HOME_PAGES: ManualPage[] = [
         steps: [
           'Click “Everyone” (or Mine / My team) to choose whose records to look at.',
           'Click “Filters”, type “country” in the “Find a filter” box.',
-          'Under “Where the client is”, open Country and tick the country.',
-          'Click Done. The table shows the SPOCs; switch the top-left toggle to “Clients” to see one row per client.',
+          'Under “Client filters”, open Country and tick the country.',
+          'Click Show results. The table shows the SPOCs; switch the top-left toggle to “Clients” to see one row per client.',
         ],
       },
       {
@@ -307,31 +307,28 @@ export const HOME_PAGES: ManualPage[] = [
       },
       {
         label: 'Filters (with a number when some are on)',
-        does: 'Opens the big filter window: about forty filters in groups (who owns it, the client, where the client is, technographics, where the SPOC is, the person, sales & source); each list shows only values still left, with SPOC counts, and applies as you pick.',
+        does: 'Opens the full-screen filter sheet: Client filters, Technographics filters and SPOC filters. Each list shows only values still left, with SPOC counts, and applies as you pick.',
       },
       {
         label: 'Filters → Find a filter',
         does: 'Type a word such as “country”, “designation” or “call status” to show only the matching filters.',
       },
       {
-        label: 'Filters → group buttons on the left',
-        does: 'Jump to that group of filters; the number shows how many filters are on in it.',
-      },
-      {
         label: 'Filters → ★ Priority designations',
         does: 'In the Designation filter, picks the priority designations (marked ★) for the chosen service line in one tick. Developers (Associates) on CSR or no business unit start with it ticked — untick or clear it to see everyone.',
       },
       {
-        label: 'Filters → Modified (Today, Yesterday, This week, This month, Last 30 days, dates)',
-        does: 'Shows SPOCs changed in that period; “Any time” removes it.',
+        label:
+          'Modified: All, Today, Yesterday, This week, This month, Last 30 days, Duration (row above the table)',
+        does: 'Shows SPOCs changed in that period; Duration takes your own dates, All removes it. Filters → Modified Date is the same filter.',
       },
       {
-        label: 'Filters → Client / SPOC IDs (upload)',
+        label: 'Filters → Client ID / SPOC ID (upload)',
         does: 'Upload an .xlsx or .csv with a “clientid” and/or “spocid” column to narrow the whole screen to exactly those clients and SPOCs (kept for a day). Only super admins and developers see it.',
       },
       {
-        label: 'Filters → Clear all / Done',
-        does: 'Clear all removes every filter in the window; Done closes it.',
+        label: 'Filters → Clear filters / Show results',
+        does: 'Clear filters removes every filter in the sheet; Show results closes it.',
       },
       {
         label: 'Views',
@@ -446,7 +443,7 @@ export const HOME_PAGES: ManualPage[] = [
       },
       {
         label: 'Columns',
-        does: 'Tick which columns the SPOC table shows (grouped as SPOC, Contact, Client, Sales, Data quality), or Reset to the standard set; your choice stays in the page link.',
+        does: 'Opens “Choose columns”: tick the columns to show, Show all, or Reset to default. “Arrange columns” opens the bar where you drag them into order or save a template.',
       },
       {
         label: 'Columns → Access',

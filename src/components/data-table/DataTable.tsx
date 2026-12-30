@@ -82,6 +82,7 @@ import { EmptyState, ErrorState } from '@/components/common/states';
 import { tourTarget } from '@/features/tour/tour.constants';
 import { cn } from '@/lib/utils';
 import type { ListParams, Paginated } from '@/types/api';
+import { ColumnsDialog } from './ColumnsDialog';
 import { ColumnBar, ColumnsButton, useColumnBar } from './ColumnsMenu';
 import { MobileCards } from './MobileCards';
 import { useIsPhone } from '@/hooks/useMediaQuery';
@@ -159,6 +160,9 @@ export interface DataTableProps<T> {
   quickToggle?: { ids: string[]; label: string; icon: LucideIcon };
   /** admins arrange which roles may see which columns (every column, before
    *  the user's own role was applied) */
+  /** the Columns buttons open CASPA's "Choose columns" window first (the dashboard); the column bar
+   *  is one click further. Off: they open the bar itself, as on Clients and SPOCs */
+  columnPicker?: boolean;
   columnAccess?: { table: string; columns: DataColumn<T>[] };
   /** which default columns are in play — "Standard" (defaultColumnOrder) and the user's "My default"
    *  are kept per key (Clients: the line-of-business view) */
@@ -284,6 +288,7 @@ export function DataTable<T>({
   titleAddon,
   quickToggle,
   columnAccess,
+  columnPicker = false,
   columnLayout,
   moreFilters,
   actions: pageActions,
@@ -353,6 +358,10 @@ export function DataTable<T>({
   const phone = useIsPhone();
   // column chips under the toolbar: open by default on full-page tables
   const columnBar = useColumnBar(id);
+  const [pickColumns, setPickColumns] = useState(false);
+  const openColumns = columnPicker ? () => setPickColumns(true) : () => columnBar.set(true);
+  // the picker's button always opens the window; without it the button folds the bar in and out
+  const toggleColumns = columnPicker && !columnBar.open ? openColumns : columnBar.toggle;
 
   const barRef = useRef<HTMLDivElement>(null);
   // what can open above the grid (stats banner, column bar) — it never shrinks the table
@@ -832,7 +841,7 @@ export function DataTable<T>({
                 />
               )}
               {savedViews && !embedded && <ViewsMenu module={id} controller={controller} />}
-              {!phone && <ColumnsButton open={columnBar.open} onToggle={columnBar.toggle} />}
+              {!phone && <ColumnsButton open={columnBar.open} onToggle={toggleColumns} />}
             </div>
             {/* page extras (SPOCs' quick switch): right side on wide screens, own scrollable row on phones */}
             {toolbar && (
@@ -909,7 +918,7 @@ export function DataTable<T>({
                   )}
                   <DropdownMenuCheckboxItem
                     checked={columnBar.open}
-                    onCheckedChange={columnBar.toggle}
+                    onCheckedChange={toggleColumns}
                   >
                     <Columns3 /> {phone ? 'Fields on the cards' : 'Columns'}
                   </DropdownMenuCheckboxItem>
@@ -973,6 +982,16 @@ export function DataTable<T>({
         </>
       )}
 
+      {columnPicker && (
+        <ColumnsDialog
+          table={table}
+          controller={controller}
+          open={pickColumns}
+          onOpenChange={setPickColumns}
+          onArrange={() => columnBar.set(true)}
+        />
+      )}
+
       <div className="flex min-w-0 items-start gap-4">
         {filterPanel && panelOpen && filters.length > 0 && (
           // fitted: same height as the table box beside it
@@ -1023,7 +1042,7 @@ export function DataTable<T>({
             <div className="absolute top-1/2 right-0 z-30 flex -translate-y-1/2 max-md:hidden flex-col overflow-hidden rounded-l-md text-[12px] font-medium text-primary-foreground shadow-md">
               <button
                 type="button"
-                onClick={() => columnBar.set(true)}
+                onClick={openColumns}
                 className="flex flex-col items-center gap-1 bg-primary px-1 py-2.5 opacity-85 hover:opacity-100"
                 title="Show more columns, hide or move them"
               >
@@ -1161,7 +1180,7 @@ export function DataTable<T>({
                                 {h.column.id === '__actions' ? (
                                   <button
                                     type="button"
-                                    onClick={columnBar.toggle}
+                                    onClick={toggleColumns}
                                     className="inline-flex items-center gap-0.5 rounded-md bg-primary px-1.5 py-0.5 text-[12px] font-medium text-primary-foreground hover:brightness-110"
                                     title={
                                       columnBar.open

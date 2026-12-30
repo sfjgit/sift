@@ -187,3 +187,68 @@ test('the hub shows the cards, the breakdowns and all the chip groups', async ({
   await settled(page);
   expect(await totalOf(page), 'the list matches the number that was clicked').toBe(expected);
 });
+
+test("Filters, the Modified row and Choose columns work like CASPA's", async ({ page }) => {
+  await page.addLocatorHandler(
+    page.getByRole('button', { name: 'Later', exact: true }),
+    async later => {
+      await later.click({ timeout: 3000, noWaitAfter: true }).catch(() => {});
+    },
+    { noWaitAfter: true }
+  );
+  await openDashboard(page);
+  const all = await totalOf(page);
+
+  // the sheet: three groups; a list's count is the number of rows it leaves
+  await page.getByRole('button', { name: /^Filters/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Filters', exact: true });
+  for (const g of ['Client filters', 'Technographics filters', 'SPOC filters'])
+    await expect(sheet.getByRole('region', { name: g })).toBeVisible();
+  await sheet.getByRole('button', { name: 'Client Category', exact: true }).click();
+  const first = page
+    .locator('[data-slot=popover-content]')
+    .getByRole('button')
+    .filter({ hasText: /\d$/ })
+    .first();
+  await expect(first).toBeVisible({ timeout: 45_000 });
+  const count = (await first.locator('.tabular').innerText()).trim();
+  const answer = listAnswer(page, /clientCategoryId=/);
+  await first.click();
+  await answer;
+  await page.keyboard.press('Escape');
+  await expect(sheet.getByText('1 value selected')).toBeVisible();
+  await sheet.getByRole('button', { name: 'Show results' }).click();
+  await settled(page);
+  expect(await totalOf(page), 'the list matches the count beside the category').toBe(count);
+
+  await page.getByRole('button', { name: /^Filters/ }).click();
+  await sheet.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(sheet.getByText('No filters selected')).toBeVisible();
+  await sheet.getByRole('button', { name: 'Show results' }).click();
+  await settled(page);
+  await expect.poll(() => totalOf(page), { timeout: 45_000 }).toBe(all);
+
+  // Modified: a chip narrows the list and All brings it back
+  const modified = page.getByRole('group', { name: 'Modified', exact: true });
+  const recent = listAnswer(page, /modFrom=/);
+  await modified.getByRole('button', { name: 'Last 30 days' }).click();
+  await recent;
+  await expect(page).toHaveURL(/modFrom=\d{4}-\d\d-\d\d/);
+  await expect(modified.getByRole('button', { name: 'Last 30 days' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+  await modified.getByRole('button', { name: 'All', exact: true }).click();
+  await expect(page).not.toHaveURL(/modFrom=/);
+
+  // Choose columns: untick hides, Reset brings back
+  const heading = page.getByRole('button', { name: 'Sort or filter Designation' });
+  await expect(heading).toBeAttached();
+  await page.getByRole('button', { name: 'Columns', exact: true }).first().click();
+  const cols = page.getByRole('dialog', { name: 'Choose columns' });
+  await cols.getByLabel('Designation', { exact: true }).uncheck();
+  await expect(heading).toHaveCount(0);
+  await cols.getByRole('button', { name: /Reset to default/ }).click();
+  await cols.getByRole('button', { name: 'Done' }).click();
+  await expect(heading).toBeAttached();
+});

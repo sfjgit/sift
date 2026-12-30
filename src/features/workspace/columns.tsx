@@ -139,17 +139,17 @@ export const ALL_COLUMNS: SpocColumn[] = [
     headerFilter: { type: 'values', key: 'seniority', facet: 'seniority' },
   },
   {
-    key: 'roleCategory', label: 'Role category', group: 'SPOC',
+    key: 'roleCategory', label: 'Role Category', group: 'SPOC',
     cell: s => muted(s.roleCategory?.label ?? null),
     headerFilter: { type: 'values', key: 'roleCategoryId', facet: 'roleCategoryId' },
   },
   {
-    key: 'decisionAuthority', label: 'Decision authority', group: 'SPOC',
+    key: 'decisionAuthority', label: 'Decision Authority', group: 'SPOC',
     cell: s => muted(s.decisionAuthority?.label ?? null),
     headerFilter: { type: 'values', key: 'decisionAuthorityId', facet: 'decisionAuthorityId' },
   },
   {
-    key: 'totalExp', label: 'Total exp', group: 'SPOC',
+    key: 'totalExp', label: 'Total Exp', group: 'SPOC',
     cell: s => (s.totalExpYears ? <span className="tabular">{s.totalExpYears}y</span> : dash),
   },
 
@@ -222,7 +222,7 @@ export const ALL_COLUMNS: SpocColumn[] = [
     edit: { fields: ['linkedinUrl'], kind: 'url', width: 'w-[18rem]' },
   },
   {
-    key: 'state', label: 'State', group: 'Contact', sort: 'state',
+    key: 'state', label: 'SPOC State', group: 'Contact', sort: 'state',
     cell: s => muted(s.state),
     edit: { fields: ['state'], width: 'w-[10rem]' },
     headerFilter: { type: 'values', key: 'state', facet: 'state' },
@@ -240,7 +240,7 @@ export const ALL_COLUMNS: SpocColumn[] = [
     headerFilter: { type: 'values', key: 'city', facet: 'city' },
   },
   {
-    key: 'pincode', label: 'Pincode', group: 'Contact',
+    key: 'pincode', label: 'SPOC Pincode', group: 'Contact',
     className: 'tabular', cell: s => muted(s.pincode),
     edit: { fields: ['pincode'], width: 'w-[6rem]' },
     headerFilter: { type: 'text', key: 'pincode', placeholder: 'PIN…' },
@@ -253,7 +253,7 @@ export const ALL_COLUMNS: SpocColumn[] = [
 
   // ── the client behind them ──
   {
-    key: 'client', label: 'Client', group: 'Client', sort: 'clientName',
+    key: 'client', label: 'Client Name', group: 'Client', sort: 'clientName',
     className: 'max-w-[15rem] truncate',
     cell: s => (
       <Link href={`/clients/${s.client.id}`} className="hover:text-primary" data-no-row-click>
@@ -268,13 +268,13 @@ export const ALL_COLUMNS: SpocColumn[] = [
     headerFilter: { type: 'values', key: 'industryId', facet: 'industryId' },
   },
   {
-    key: 'category', label: 'Category', group: 'Client',
+    key: 'category', label: 'CSR Spent Category', group: 'Client',
     className: 'max-w-[10rem] truncate',
     cell: s => muted(s.client.company?.category?.label ?? null),
     headerFilter: { type: 'values', key: 'clientCategoryId', facet: 'clientCategoryId' },
   },
   {
-    key: 'empSize', label: 'Emp size', group: 'Client',
+    key: 'empSize', label: 'Emp Size', group: 'Client',
     cell: s => muted(s.client.company?.employeeSize?.label ?? null),
     headerFilter: { type: 'values', key: 'employeeSizeId', facet: 'employeeSizeId' },
   },
@@ -294,7 +294,7 @@ export const ALL_COLUMNS: SpocColumn[] = [
   },
   {
     // SL14 — CASPA's Annual Revenue (KaaS / TaaS pages, ₹ Cr next to IT Expenses)
-    key: 'revenue', label: 'Annual revenue', group: 'Client',
+    key: 'revenue', label: 'Annual Revenue', group: 'Client',
     className: 'tabular whitespace-nowrap',
     cell: s => {
       const f = s.client.corporateFinancials?.[0];
@@ -302,7 +302,7 @@ export const ALL_COLUMNS: SpocColumn[] = [
     },
   },
   {
-    key: 'csrSpent', label: 'CSR spent', group: 'Client',
+    key: 'csrSpent', label: 'CSR Spent', group: 'Client',
     className: 'tabular whitespace-nowrap',
     cell: s =>
       s.client.csr?.latestSpentRs
@@ -311,18 +311,18 @@ export const ALL_COLUMNS: SpocColumn[] = [
   },
   { key: 'csrFy', label: 'CSR FY', group: 'Client', cell: s => muted(s.client.csr?.latestFy ?? null), headerFilter: { type: 'values', key: 'csrFy', facet: 'csrFy' } },
   // CASPA's other client columns (tbl_csr), as CASPA wrote them
-  { key: 'csrCategory', label: 'CSR category', group: 'Client', className: 'whitespace-nowrap', cell: s => muted(s.client.csr?.caspaCsrCategory ?? null) },
-  { key: 'authorisedCategory', label: 'Authorised category', group: 'Client', className: 'whitespace-nowrap', cell: s => muted(s.client.csr?.authorisedCategory ?? null) },
-  { key: 'itExpenses', label: 'IT expenses', group: 'Client', className: 'whitespace-nowrap', cell: s => muted(s.client.csr?.itExpenses ?? null) },
-  { key: 'csrEligible', label: 'CSR eligible', group: 'Client', cell: s => yesNo(s.client.csr?.csrEligible) },
-  { key: 'clientState', label: 'Client state', group: 'Client', cell: s => muted(s.client.locations?.[0]?.state ?? null) },
-  { key: 'clientPincode', label: 'Client pincode', group: 'Client', className: 'tabular', cell: s => muted(s.client.locations?.[0]?.pincode ?? null) },
+  { key: 'csrCategory', label: 'CSR Category', group: 'Client', className: 'whitespace-nowrap', cell: s => muted(s.client.csr?.caspaCsrCategory ?? null) },
+  { key: 'authorisedCategory', label: 'Authorised Category', group: 'Client', className: 'whitespace-nowrap', cell: s => muted(s.client.csr?.authorisedCategory ?? null) },
+  { key: 'itExpenses', label: 'IT Expenses', group: 'Client', className: 'whitespace-nowrap', cell: s => muted(s.client.csr?.itExpenses ?? null) },
+  { key: 'csrEligible', label: 'CSR Eligible', group: 'Client', cell: s => yesNo(s.client.csr?.csrEligible) },
+  { key: 'clientState', label: 'State', group: 'Client', cell: s => muted(s.client.locations?.[0]?.state ?? null) },
+  { key: 'clientPincode', label: 'Pincode', group: 'Client', className: 'tabular', cell: s => muted(s.client.locations?.[0]?.pincode ?? null) },
   {
-    key: 'skilling', label: 'Skilling programs', group: 'Client', className: 'tabular text-right',
+    key: 'skilling', label: 'Skilling Programs', group: 'Client', className: 'tabular text-right',
     cell: s => <ProgrammeCount clientId={s.client.id} clientName={s.client.name} kind="skilling" count={s.programs?.skilling ?? 0} />,
   },
   {
-    key: 'placement', label: 'Placement execution', group: 'Client', className: 'tabular text-right',
+    key: 'placement', label: 'Placement Execution', group: 'Client', className: 'tabular text-right',
     cell: s => <ProgrammeCount clientId={s.client.id} clientName={s.client.name} kind="placement" count={s.programs?.placement ?? 0} />,
   },
 
@@ -333,26 +333,26 @@ export const ALL_COLUMNS: SpocColumn[] = [
     cell: s => <LeadBadge stage={s.leadStage} callPriority={s.callPriority} />,
   },
   {
-    key: 'salesStatus', label: 'Sales status', group: 'Sales',
+    key: 'salesStatus', label: 'Sales Status', group: 'Sales',
     // opens the status history (CASPA activity pop-up, Sales Status tab)
     cell: s => (s.salesStatus?.label ? <ActivityCell spocId={s.id} tab="status">{s.salesStatus.label}</ActivityCell> : dash),
     headerFilter: { type: 'values', key: 'salesStatusId', facet: 'salesStatusId' },
   },
   {
-    key: 'handler', label: 'SPOC by', group: 'Sales',
+    key: 'handler', label: 'SPOC By', group: 'Sales',
     cell: s => muted([s.handler?.firstName, s.handler?.lastName].filter(Boolean).join(' ') || null),
     headerFilter: { type: 'values', key: 'handlerId', facet: 'handlerId' },
   },
   {
-    key: 'businessUnit', label: 'Business unit', group: 'Sales',
+    key: 'businessUnit', label: 'Business Unit', group: 'Sales',
     cell: s => muted(s.businessUnit?.name ?? null),
   },
   {
-    key: 'serviceLine', label: 'Service line', group: 'Sales',
+    key: 'serviceLine', label: 'Service Line', group: 'Sales',
     cell: s => muted(s.serviceLine?.name ?? null),
   },
   {
-    key: 'keyAccount', label: 'Key account', group: 'Sales',
+    key: 'keyAccount', label: 'Key Account', group: 'Sales',
     cell: s =>
       s.keyAccountUser
         ? muted([s.keyAccountUser.firstName, s.keyAccountUser.lastName].filter(Boolean).join(' '))
@@ -369,7 +369,7 @@ export const ALL_COLUMNS: SpocColumn[] = [
   },
   {
     // CASPA "Email History": campaign mails sent, ✓ once one was delivered
-    key: 'emailHistory', label: 'Email history', group: 'Sales', className: 'tabular whitespace-nowrap',
+    key: 'emailHistory', label: 'Email History', group: 'Sales', className: 'tabular whitespace-nowrap',
     cell: s => {
       const r = s.reach;
       if (!r?.mails) return dash;
@@ -394,16 +394,16 @@ export const ALL_COLUMNS: SpocColumn[] = [
     },
   },
   {
-    key: 'clientCampaigns', label: 'Client campaigns', group: 'Sales', className: 'tabular text-right',
+    key: 'clientCampaigns', label: 'Client Campaigns', group: 'Sales', className: 'tabular text-right',
     cell: s => <ClientCampaignsCount clientId={s.client.id} clientName={s.client.name} count={s.campaignsRun?.client ?? 0} />,
   },
   {
-    key: 'spocCampaigns', label: 'SPOC campaigns', group: 'Sales', className: 'tabular text-right',
+    key: 'spocCampaigns', label: 'SPOC Campaigns', group: 'Sales', className: 'tabular text-right',
     cell: s => <MessageLogCell spocId={s.id} spocName={fullName(s)} count={s.campaignsRun?.spoc ?? 0} />,
   },
   {
     // CASPA "Assigned Sales": who the CLIENT is assigned to now (SPOC by is the SPOC's owner)
-    key: 'assignedSales', label: 'Assigned sales', group: 'Sales',
+    key: 'assignedSales', label: 'Assigned Sales', group: 'Sales',
     className: 'max-w-[12rem] truncate',
     cell: s => {
       const names = (s.assignedSales ?? []).map(a => a.name);
@@ -426,7 +426,7 @@ export const ALL_COLUMNS: SpocColumn[] = [
     },
   },
   {
-    key: 'openTasks', label: 'Open tasks', group: 'Sales',
+    key: 'openTasks', label: 'Tasks', group: 'Sales',
     className: 'tabular text-right',
     cell: s => (s.openTasks ? <ActivityCell spocId={s.id} tab="task"><span className="text-primary hover:underline">{s.openTasks} ›</span></ActivityCell> : dash),
   },
@@ -442,7 +442,7 @@ export const ALL_COLUMNS: SpocColumn[] = [
   },
   {
     // CASPA call_status — the latest call outcome, set from Call Priority / the SPOC page
-    key: 'callStatus', label: 'Call status', group: 'Sales',
+    key: 'callStatus', label: 'Call Status', group: 'Sales',
     className: 'whitespace-nowrap',
     cell: s =>
       s.callStatus ? (
@@ -460,7 +460,7 @@ export const ALL_COLUMNS: SpocColumn[] = [
 
   // ── can we trust the row ──
   {
-    key: 'emailStatus', label: 'Email status', group: 'Data quality',
+    key: 'emailStatus', label: 'Email Status', group: 'Data quality',
     cell: s => muted(s.emailStatus ?? null),
   },
   {
@@ -479,7 +479,7 @@ export const ALL_COLUMNS: SpocColumn[] = [
     cell: s => muted(s.createdAt ? new Date(s.createdAt).toLocaleDateString() : null),
   },
   {
-    key: 'updatedAt', label: 'Updated', group: 'Data quality',
+    key: 'updatedAt', label: 'Last Modified', group: 'Data quality',
     className: 'whitespace-nowrap',
     cell: s => muted(s.updatedAt ? new Date(s.updatedAt).toLocaleDateString() : null),
   },
@@ -502,12 +502,14 @@ export const COLUMN_TOPIC: Record<string, string> = {
 export const fitsView = (key: string, groups?: readonly string[]) =>
   !groups || !COLUMN_TOPIC[key] || groups.includes(COLUMN_TOPIC[key]!);
 
-/** what the roster opens with — CASPA's default spread, in its order */
+/** what the roster opens with — CASPA's default spread, in its order (31 Dec 2026); the name leads
+ *  because it stays in view while the rest scrolls, and sift's own three close the row */
 export const DEFAULT_COLUMNS = [
-  'name', 'client', 'designation', 'email', 'phone', 'linkedin', 'state', 'pincode', 'distance',
-  'category', 'csrCategory', 'csrSpent', 'industry', 'clientState',
-  'assignedSales', 'callStatus', 'comments', 'lead',
-  'emailHistory', 'whatsapp', 'clientCampaigns', 'spocCampaigns', 'skilling', 'placement',
+  'name', 'client', 'assignedSales', 'category', 'authorisedCategory', 'itExpenses', 'csrSpent',
+  'industry', 'serviceLine', 'clientState', 'clientPincode',
+  'designation', 'email', 'phone', 'whatsapp', 'linkedin', 'state', 'pincode', 'distance',
+  'caspaClientId', 'caspaSpocId', 'skilling', 'placement',
+  'emailHistory', 'clientCampaigns', 'spocCampaigns', 'comments', 'callStatus', 'lead',
 ];
 
 export const COLUMN_GROUPS: SpocColumn['group'][] = [
