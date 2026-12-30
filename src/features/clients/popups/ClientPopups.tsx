@@ -10,19 +10,11 @@
 
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { SegSwitch } from '@/components/caspa/kit';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  FULLSCREEN_DIALOG,
-} from '@/components/ui/dialog';
+import { ListPopup, LoadMore } from '@/components/caspa/ListPopup';
 import { Input } from '@/components/ui/input';
 import { CampaignLink } from '@/features/campaigns/CampaignDetail';
 import { SpocRows } from '@/features/spocs/SpocRows';
@@ -35,63 +27,6 @@ import type { ClientCampaignReport, ClientSpocRow } from '@/types/clientReach';
 const DASH = <span className="text-muted-foreground">-</span>;
 const PAGE = 100;
 const plural = (n: number, one: string) => `${fmtNumber(n)} ${one}${n === 1 ? '' : 's'}`;
-
-/** the frame all three share: title, one line under it, and the loading / failed / empty states */
-function Frame({
-  title,
-  meta,
-  q,
-  empty,
-  bar,
-  onClose,
-  children,
-}: {
-  title: string;
-  meta: ReactNode;
-  q: { isLoading: boolean; isError: boolean; refetch: () => unknown };
-  /** said instead of the content when there is nothing to list */
-  empty?: string | false;
-  bar?: ReactNode;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <Dialog open onOpenChange={o => !o && onClose()}>
-      <DialogContent className={FULLSCREEN_DIALOG}>
-        <DialogHeader className="shrink-0 border-b px-5 py-3 pr-12">
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{meta}</DialogDescription>
-        </DialogHeader>
-        {bar && <div className="flex shrink-0 flex-wrap items-center gap-2 px-5 pt-3">{bar}</div>}
-        <div className="min-h-0 flex-1 overflow-auto px-5 py-3">
-          {q.isLoading ? (
-            <p className="py-10 text-center text-sm text-muted-foreground">Loading…</p>
-          ) : q.isError ? (
-            <p className="py-10 text-center text-sm text-destructive">
-              Could not load.{' '}
-              <button type="button" className="underline" onClick={() => void q.refetch()}>
-                Try again
-              </button>
-            </p>
-          ) : empty ? (
-            <p className="py-10 text-center text-sm text-muted-foreground">{empty}</p>
-          ) : (
-            children
-          )}
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function LoadMore({ left, onClick }: { left: number; onClick: () => void }) {
-  if (left <= 0) return null;
-  return (
-    <Button size="sm" variant="outline" className="mx-auto my-3 flex" onClick={onClick}>
-      Load {fmtNumber(Math.min(PAGE, left))} more
-    </Button>
-  );
-}
 
 export type ClientSpocMode = 'all' | 'email' | 'mobile' | 'both';
 const MODES: [ClientSpocMode, string, (r: ClientSpocRow) => boolean][] = [
@@ -131,7 +66,7 @@ export function ClientSpocsDialog({
         )
       );
   return (
-    <Frame
+    <ListPopup
       title={client.name}
       meta={`Client ID: ${client.caspaId ?? '-'} · Category: ${client.category ?? 'N/A'}${q.data ? ` · ${plural(all.length, 'SPOC')}` : ''}`}
       q={q}
@@ -173,7 +108,7 @@ export function ClientSpocsDialog({
         <SpocRows rows={rows.slice(0, shown)} pincode />
       </div>
       <LoadMore left={rows.length - shown} onClick={() => setShown(n => n + PAGE)} />
-    </Frame>
+    </ListPopup>
   );
 }
 
@@ -370,7 +305,7 @@ export function ClientCampaignsDialog({
   });
   const d = q.data;
   return (
-    <Frame
+    <ListPopup
       title={`📣 Campaigns · ${client.name}`}
       meta={
         d
@@ -381,7 +316,7 @@ export function ClientCampaignsDialog({
       onClose={onClose}
     >
       {d && <CampaignTables d={d} />}
-    </Frame>
+    </ListPopup>
   );
 }
 
@@ -398,7 +333,7 @@ export function ClientWhatsappDialog({
   });
   const rows = q.data ?? [];
   return (
-    <Frame
+    <ListPopup
       title={`💬 WhatsApp · ${client.name}`}
       meta={
         q.data
@@ -461,6 +396,6 @@ export function ClientWhatsappDialog({
           </tbody>
         </table>
       </div>
-    </Frame>
+    </ListPopup>
   );
 }

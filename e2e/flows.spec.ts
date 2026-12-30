@@ -147,6 +147,38 @@ test('spoc activity: Total clients opens all of them, a card lists its SPOCs', a
   await expectNoCrash(page);
 });
 
+test('sales report: a number and a card open exactly those records', async ({ page }) => {
+  await page.addLocatorHandler(
+    page.getByRole('button', { name: 'Later', exact: true }),
+    b => b.click({ timeout: 3000 }).catch(() => undefined),
+    { noWaitAfter: true }
+  );
+  await page.goto('/sales-review', { waitUntil: 'domcontentloaded' });
+  const table = page.locator('table.crm-sheet').first();
+  await expect(table.locator('tfoot')).toBeVisible({ timeout: 60_000 });
+
+  // a person's Total can count a SPOC twice (status and connected call), a status cannot
+  const cell = table.locator('tbody tr td:nth-child(2) button').first();
+  const n = (await cell.innerText()).trim();
+  await cell.click();
+  const list = page.getByRole('dialog').last();
+  await expect(list.getByText(new RegExp(`^${n} SPOCs?`))).toBeVisible({ timeout: 30_000 });
+  await page.keyboard.press('Escape');
+
+  const card = page.locator('button', { hasText: 'Total TaaS SPOCs' });
+  const total = (await card.locator('span').first().innerText()).trim();
+  await card.click();
+  await expect(list.getByText(new RegExp(`^${total} SPOCs?`))).toBeVisible({ timeout: 30_000 });
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: /Show Filters/ }).click();
+  await page.locator('label', { hasText: 'All Types' }).locator('select').selectOption('B2G');
+  await page.getByRole('button', { name: 'Apply Filters' }).click();
+  await expect(page).toHaveURL(/type=B2G/);
+  await expect(card.locator('span').first()).not.toHaveText(total, { timeout: 30_000 });
+  await expectNoCrash(page);
+});
+
 test('meetings page shows the calendar and the new-meeting button', async ({ page }) => {
   await page.goto('/meetings', { waitUntil: 'domcontentloaded' });
   await page.waitForLoadState('networkidle').catch(() => undefined);

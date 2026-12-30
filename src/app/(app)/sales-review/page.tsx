@@ -5,35 +5,32 @@
 //   • sales person × SPOC sales status, with the meetings and proposals each person created after "In Discussion"
 //   • TaaS cards: clients, TaaS SPOCs, updated / un-updated in the period
 //   • filters: employee status, period (all / date / month / duration) on when the SPOC was last worked,
-//     manager, sales person, service line, sales status, client category
+//     manager, sales person, service line, sales status, BU with its own client category / accreditation
+//   • the table: Show 10 / 25 / 50 / All, search, sort by heading; for those who see everyone also Copy, Excel
+//     and Columns
 //   • every number opens the list behind it (CASPA's spoc_details_taas / spoc_meeting_details_taas pages)
 // A SPOC counts for each sales person assigned to its client (else for whoever added it), as in CASPA.
 
 'use client';
 
-import { useMemo, useState } from 'react';
-import Link from 'next/link';
+import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { BarChart3, Filter } from 'lucide-react';
+import { BarChart3, Filter, RotateCcw } from 'lucide-react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { CONTROL, Field } from '@/components/caspa/kit';
 import { PageTitle } from '@/components/common/PageHeader';
+import { downloadRecords } from '@/components/data-table/exporter';
 import { ColumnChart } from '@/components/charts/Charts';
 import { RequirePermission } from '@/features/auth/RequirePermission';
-import { ClientHistoryDialog } from '@/features/journey/Journey';
+import { SalesReviewDrill, type Drill } from '@/features/spocs/SalesReviewDrill';
 import { salesReviewApi } from '@/lib/api/endpoints';
 import { useUrlState } from '@/lib/nav/url-state';
 import { fmtNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import type { MeetKey, SalesReviewDrill } from '@/types/salesReview';
+import type { MeetKey, SalesReviewRow } from '@/types/salesReview';
 
 const DEFAULTS = {
   emp: 'active',
@@ -47,17 +44,19 @@ const DEFAULTS = {
   manager: [] as string[],
   bu: [] as string[],
   st: [] as string[],
+  type: '',
   ccat: [] as string[],
+  acred: [] as string[],
 };
 type F = typeof DEFAULTS;
 
-const MEET: { key: MeetKey; label: string; bg: string; fg: string }[] = [
-  { key: 'planned', label: 'Meeting Planned', bg: '#eff6ff', fg: '#0d6efd' },
-  { key: 'planned_mql', label: 'Meeting Planned MQL', bg: '#dbeafe', fg: '#0a4fa6' },
-  { key: 'completed', label: 'Meeting Completed', bg: '#f0fff4', fg: '#1a6b3c' },
-  { key: 'completed_mql', label: 'Meeting Completed MQL', bg: '#dcfce7', fg: '#145c30' },
-  { key: 'proposal_discussion', label: 'Proposal in Discussion', bg: '#fffbeb', fg: '#d97706' },
-  { key: 'proposal_submitted', label: 'Proposal Submitted', bg: '#faf5ff', fg: '#6f42c1' },
+const MEET: { key: MeetKey; label: string; fg: string }[] = [
+  { key: 'planned', label: 'Meeting Planned', fg: '#0d6efd' },
+  { key: 'planned_mql', label: 'Meeting Planned MQL', fg: '#0a4fa6' },
+  { key: 'completed', label: 'Meeting Completed', fg: '#1a6b3c' },
+  { key: 'completed_mql', label: 'Meeting Completed MQL', fg: '#145c30' },
+  { key: 'proposal_discussion', label: 'Proposal in Discussion', fg: '#d97706' },
+  { key: 'proposal_submitted', label: 'Proposal Submitted', fg: '#6f42c1' },
 ];
 const MONTHS = [
   'January',
@@ -73,24 +72,6 @@ const MONTHS = [
   'November',
   'December',
 ];
-const SELECT =
-  'h-8 w-full rounded-md border bg-card px-1.5 text-xs focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
-const istDay = (s: string | null) =>
-  s
-    ? new Date(s).toLocaleDateString('en-IN', {
-        timeZone: 'Asia/Kolkata',
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-      })
-    : '—';
-
-type Drill = {
-  title: string;
-  params: Record<string, string>;
-  note?: string;
-};
-
 function MultiPick({
   label,
   value,
@@ -105,13 +86,12 @@ function MultiPick({
   const [find, setFind] = useState('');
   const shown = options.filter(o => o.label.toLowerCase().includes(find.trim().toLowerCase()));
   return (
-    <label className="flex flex-col gap-0.5 text-[11px] font-semibold text-muted-foreground uppercase">
-      {label}
+    <Field label={label} group>
       <Popover>
         <PopoverTrigger asChild>
-          <button type="button" className={cn(SELECT, 'truncate text-left normal-case')}>
+          <button type="button" aria-label={label} className={cn(CONTROL, 'truncate text-left')}>
             {!value.length
-              ? 'All'
+              ? 'Nothing selected'
               : value.length === 1
                 ? (options.find(o => o.id === value[0])?.label ?? '1 selected')
                 : `${value.length} selected`}
@@ -154,185 +134,238 @@ function MultiPick({
           </div>
         </PopoverContent>
       </Popover>
-    </label>
+    </Field>
   );
 }
 
-function DrillDialog({ drill, onClose }: { drill: Drill; onClose: () => void }) {
-  const [hist, setHist] = useState<{ id: string; name: string } | null>(null);
-  const q = useQuery({
-    queryKey: ['sales-review', 'drill', drill.params],
-    queryFn: () => salesReviewApi.drill(drill.params),
-  });
-  const d = q.data as SalesReviewDrill | undefined;
+type Col = {
+  key: string;
+  label: string;
+  /** the number, for sorting and the exports */
+  n: (r: SalesReviewRow) => number;
+  cell: (r: SalesReviewRow) => ReactNode;
+  grand: ReactNode;
+  head?: CSSProperties;
+  tint?: string;
+};
+
+/** CASPA's DataTable: Show n entries, Copy / Excel / Columns, search, sort by heading, the Grand Total at the foot */
+function ReviewTable({
+  rows,
+  cols,
+  grandOf,
+  exports,
+}: {
+  rows: SalesReviewRow[];
+  cols: Col[];
+  grandOf: (c: Col) => number;
+  exports: boolean;
+}) {
+  const [size, setSize] = useState(25);
+  const [page, setPage] = useState(1);
+  const [text, setText] = useState('');
+  const [sort, setSort] = useState<{ key: string; desc: boolean }>({ key: '', desc: false });
+  const [off, setOff] = useState<string[]>([]);
+  const term = text.trim().toLowerCase();
+  const by = cols.find(c => c.key === sort.key);
+  const all = rows
+    .filter(r => !term || `${r.name} ${r.manager}`.toLowerCase().includes(term))
+    .sort((a, b) => (by ? by.n(a) - by.n(b) : a.name.localeCompare(b.name)) * (sort.desc ? -1 : 1));
+  const pages = size ? Math.max(1, Math.ceil(all.length / size)) : 1;
+  const at = Math.min(page, pages);
+  const shown = size ? all.slice((at - 1) * size, at * size) : all;
+  const vis = cols.filter(c => !off.includes(c.key));
+
+  const sheet = () => [
+    ...all.map(r => ({
+      'Sales Person': r.name,
+      ...Object.fromEntries(vis.map(c => [c.label, c.n(r)])),
+    })),
+    { 'Sales Person': 'Grand Total', ...Object.fromEntries(vis.map(c => [c.label, grandOf(c)])) },
+  ];
+  const copy = async () => {
+    const data = sheet() as Record<string, string | number>[];
+    const text = [Object.keys(data[0]!), ...data.map(d => Object.values(d))]
+      .map(line => line.join('\t'))
+      .join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(`Copied ${fmtNumber(all.length)} rows`);
+    } catch {
+      toast.error('Could not copy: the browser blocked it');
+    }
+  };
+  const heading = (key: string, label: string) => (
+    <button
+      type="button"
+      className="text-left"
+      onClick={() => setSort(s => ({ key, desc: s.key === key && !s.desc }))}
+    >
+      {label}{' '}
+      <span aria-hidden className={cn(sort.key !== key && 'opacity-40')}>
+        {sort.key !== key ? '↕' : sort.desc ? '↓' : '↑'}
+      </span>
+    </button>
+  );
+  const aria = (key: string) =>
+    sort.key !== key ? undefined : sort.desc ? ('descending' as const) : ('ascending' as const);
+
   return (
-    <Dialog open onOpenChange={o => !o && onClose()}>
-      <DialogContent className="sm:max-w-6xl">
-        <DialogHeader>
-          <DialogTitle>{drill.title}</DialogTitle>
-          <DialogDescription>
-            {d
-              ? `${fmtNumber(d.total)} ${d.kind === 'meetings' ? 'meeting' : d.kind === 'clients' ? 'client' : 'SPOC'}${d.total === 1 ? '' : 's'}${d.total > d.rows.length ? ` · first ${fmtNumber(d.rows.length)} shown` : ''}`
-              : q.isError
-                ? 'Could not load'
-                : 'Loading…'}
-            {drill.note ? ` · ${drill.note}` : ''}
-          </DialogDescription>
-        </DialogHeader>
-        <div className="crm-box crm-scroll max-h-[65vh]">
-          {d?.kind === 'clients' && (
-            <table className="crm-sheet">
-              <thead className="sticky top-0 z-10">
-                <tr>
-                  <th className="w-8">#</th>
-                  <th>Client</th>
-                  <th className="text-right">TaaS SPOCs</th>
-                </tr>
-              </thead>
-              <tbody>
-                {d.rows.map((r, i) => (
-                  <tr key={r.client_id}>
-                    <td className="text-muted-foreground">{i + 1}</td>
-                    <td>
-                      <Link
-                        href={`/clients/${r.client_id}`}
-                        target="_blank"
-                        className="text-primary hover:underline"
-                      >
-                        {r.client}
-                      </Link>
-                    </td>
-                    <td className="text-right tabular">{r.spocs}</td>
-                  </tr>
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2 text-[13px]">
+        <label className="flex items-center gap-1.5">
+          Show
+          <select
+            className={cn(CONTROL, 'h-8 w-auto')}
+            value={size}
+            onChange={e => {
+              setSize(Number(e.target.value));
+              setPage(1);
+            }}
+          >
+            {[10, 25, 50].map(n => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+            <option value={0}>All</option>
+          </select>
+          entries
+        </label>
+        {exports && (
+          <>
+            <Button size="sm" variant="outline" disabled={!rows.length} onClick={() => void copy()}>
+              Copy
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!rows.length}
+              onClick={() => void downloadRecords(sheet(), 'spoc-sales-review', 'xlsx')}
+            >
+              Excel
+            </Button>
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button size="sm" variant="outline">
+                  Column visibility
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="max-h-80 w-64 overflow-auto p-2 text-xs">
+                {cols.map(c => (
+                  <label key={c.key} className="flex items-center gap-2 px-1 py-1 hover:bg-muted">
+                    <input
+                      type="checkbox"
+                      checked={!off.includes(c.key)}
+                      onChange={e =>
+                        setOff(o => (e.target.checked ? o.filter(k => k !== c.key) : [...o, c.key]))
+                      }
+                    />
+                    {c.label}
+                  </label>
                 ))}
-              </tbody>
-            </table>
-          )}
-          {d?.kind === 'meetings' && (
-            <table className="crm-sheet">
-              <thead className="sticky top-0 z-10">
-                <tr>
-                  <th className="w-8">#</th>
-                  <th>Meeting date</th>
-                  <th>Meeting</th>
-                  <th>Client</th>
-                  <th>SPOC</th>
-                  <th>Service line</th>
-                  <th>Meeting status</th>
-                  <th>Proposal status</th>
-                  <th className="text-right">Proposal ₹</th>
-                  <th>Created by</th>
-                </tr>
-              </thead>
-              <tbody>
-                {d.rows.map((r, i) => (
-                  <tr key={r.id}>
-                    <td className="text-muted-foreground">{i + 1}</td>
-                    <td className="whitespace-nowrap">{istDay(r.at)}</td>
-                    <td className="min-w-40">{r.title}</td>
-                    <td>
-                      <Link
-                        href={`/clients/${r.client_id}`}
-                        target="_blank"
-                        className="text-primary hover:underline"
-                      >
-                        {r.client}
-                      </Link>
-                    </td>
-                    <td>
-                      {r.spoc}
-                      {r.designation && (
-                        <div className="text-[11px] text-muted-foreground">{r.designation}</div>
-                      )}
-                    </td>
-                    <td>{r.sl || '—'}</td>
-                    <td>{r.meeting_status || '—'}</td>
-                    <td>{r.proposal_status || '—'}</td>
-                    <td className="text-right tabular">
-                      {r.amount ? fmtNumber(Math.round(Number(r.amount))) : '—'}
-                    </td>
-                    <td>{r.created_by}</td>
-                  </tr>
+              </PopoverContent>
+            </Popover>
+          </>
+        )}
+        <label className="ml-auto flex items-center gap-1.5">
+          Search:
+          <Input
+            value={text}
+            onChange={e => {
+              setText(e.target.value);
+              setPage(1);
+            }}
+            className="h-8 w-52 text-[13px]"
+          />
+        </label>
+      </div>
+      <div className="crm-box crm-scroll max-h-[calc(100vh-240px)]">
+        {/* every column in view, as in CASPA: headings wrap at the spaces */}
+        <table className="crm-sheet min-w-[1240px] table-fixed [&_td]:px-1.5! [&_th]:px-1.5! [&_th]:text-[11px]! [&_th]:align-bottom [&_th]:tracking-normal! [&_th]:whitespace-normal! [&_th]:normal-case!">
+          <thead className="sticky top-0 z-10">
+            <tr>
+              <th className="w-36" aria-sort={aria('')}>
+                {heading('', 'Sales Person')}
+              </th>
+              {vis.map(c => (
+                <th key={c.key} style={c.head} aria-sort={aria(c.key)}>
+                  {heading(c.key, c.label)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {!shown.length && (
+              <tr>
+                <td colSpan={vis.length + 1} className="py-8 text-center text-muted-foreground">
+                  {term ? 'No matching records found.' : 'No data found for the selected filters.'}
+                </td>
+              </tr>
+            )}
+            {shown.map(r => (
+              <tr key={r.id}>
+                <td className="break-words">
+                  {r.name}
+                  {r.manager && (
+                    <div className="text-[11px] text-muted-foreground">Manager: {r.manager}</div>
+                  )}
+                </td>
+                {vis.map(c => (
+                  <td key={c.key} className="font-semibold tabular" style={{ background: c.tint }}>
+                    {c.cell(r)}
+                  </td>
                 ))}
-              </tbody>
-            </table>
-          )}
-          {d?.kind === 'spocs' && (
-            <table className="crm-sheet">
-              <thead className="sticky top-0 z-10">
-                <tr>
-                  <th className="w-8">#</th>
-                  <th>SPOC</th>
-                  <th>Client</th>
-                  <th>Service line</th>
-                  <th>Mobile / Email</th>
-                  <th>Sales status</th>
-                  <th>Connected call</th>
-                  <th>Last worked</th>
-                  <th>Added by</th>
-                  <th>Counted for</th>
-                </tr>
-              </thead>
-              <tbody>
-                {d.rows.map((r, i) => (
-                  <tr key={r.id}>
-                    <td className="text-muted-foreground">{i + 1}</td>
-                    <td className="min-w-40">
-                      <button
-                        type="button"
-                        className="text-left font-semibold hover:underline"
-                        title="Client & SPOC history"
-                        onClick={() => setHist({ id: r.client_id, name: r.client })}
-                      >
-                        {r.spoc || '(no name)'}
-                      </button>
-                      {r.designation && (
-                        <div className="text-[11px] text-muted-foreground">{r.designation}</div>
-                      )}
-                    </td>
-                    <td className="min-w-40">
-                      <Link
-                        href={`/clients/${r.client_id}`}
-                        target="_blank"
-                        className="text-primary hover:underline"
-                      >
-                        {r.client}
-                      </Link>
-                    </td>
-                    <td>{r.sl || '—'}</td>
-                    <td className="whitespace-nowrap">
-                      {r.phone || '—'}
-                      {r.email && (
-                        <div className="text-[11px] text-muted-foreground">{r.email}</div>
-                      )}
-                    </td>
-                    <td>{r.sales_status || '—'}</td>
-                    <td className="whitespace-nowrap">
-                      {r.connected
-                        ? `Yes · ${istDay(r.call_at)}`
-                        : r.connected === false
-                          ? 'No'
-                          : '—'}
-                    </td>
-                    <td className="whitespace-nowrap">{istDay(r.worked_at)}</td>
-                    <td>{r.added_by}</td>
-                    <td>{r.counted_for || '—'}</td>
-                  </tr>
+              </tr>
+            ))}
+          </tbody>
+          {rows.length > 0 && (
+            <tfoot className="sticky bottom-0 bg-muted font-bold">
+              <tr>
+                <td>Grand Total</td>
+                {vis.map(c => (
+                  <td key={c.key} className="tabular">
+                    {c.grand}
+                  </td>
                 ))}
-              </tbody>
-            </table>
+              </tr>
+            </tfoot>
           )}
-          {d && !d.rows.length && (
-            <p className="p-6 text-center text-sm text-muted-foreground">Nothing here.</p>
-          )}
-        </div>
-      </DialogContent>
-      {hist && (
-        <ClientHistoryDialog clientId={hist.id} name={hist.name} onClose={() => setHist(null)} />
-      )}
-    </Dialog>
+        </table>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
+        <span>
+          Showing {all.length ? (at - 1) * (size || 0) + 1 : 0} to{' '}
+          {(at - 1) * (size || 0) + shown.length} of {fmtNumber(all.length)} entries
+          {term && ` (filtered from ${fmtNumber(rows.length)} total entries)`}
+        </span>
+        {pages > 1 && (
+          <span className="ml-auto flex items-center gap-2">
+            <Button size="sm" variant="outline" disabled={at <= 1} onClick={() => setPage(at - 1)}>
+              Previous
+            </Button>
+            {at} / {pages}
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={at >= pages}
+              onClick={() => setPage(at + 1)}
+            >
+              Next
+            </Button>
+          </span>
+        )}
+      </div>
+    </div>
   );
 }
+
+const WISE: Record<string, string> = {
+  all: 'All Wise',
+  date: 'Date Wise',
+  month: 'Month Wise',
+  duration: 'Duration Wise',
+};
 
 function SalesReviewPage() {
   const { state: f, set } = useUrlState(DEFAULTS);
@@ -355,88 +388,134 @@ function SalesReviewPage() {
   const [showGraph, setShowGraph] = useState(false);
   const [draft, setDraft] = useState<F>(f);
   const [drill, setDrill] = useState<Drill | null>(null);
+  const edit = (patch: Partial<F>) => setDraft(x => ({ ...x, ...patch }));
 
   const now = new Date();
   const periodLabel =
     f.period === 'all'
       ? 'All time'
       : f.period === 'date'
-        ? f.day || now.toISOString().slice(0, 10)
+        ? f.day || now.toLocaleDateString('en-CA')
         : f.period === 'month'
           ? `${MONTHS[(Number(f.month) || now.getMonth() + 1) - 1]} ${f.year || now.getFullYear()}`
           : `${f.from || '…'} → ${f.to || '…'}`;
-  const statusCols = (d?.cols ?? []).slice(0, (d?.cols ?? []).indexOf('In Discussion') + 1);
-  const afterCols = (d?.cols ?? []).slice((d?.cols ?? []).indexOf('In Discussion') + 1);
+  const on = Object.keys(DEFAULTS).filter(
+    k => JSON.stringify(f[k as keyof F]) !== JSON.stringify(DEFAULTS[k as keyof F])
+  ).length;
 
-  const open = (title: string, extra: Record<string, string>, note?: string) =>
-    setDrill({ title, params: { ...params, ...extra }, note });
-  const cell = (n: number, title: string, extra: Record<string, string>, note?: string) =>
+  /** a number that opens its own list; `who` empty = everyone in the report */
+  const cell = (
+    n: number,
+    who: SalesReviewRow | null,
+    label: string,
+    extra: Record<string, string>,
+    note?: string,
+    color?: string
+  ) =>
     n > 0 ? (
       <button
         type="button"
-        className="text-primary hover:underline"
-        onClick={() => open(title, extra, note)}
+        className={cn(
+          'hover:underline',
+          color ? 'text-[var(--c)] dark:text-foreground' : 'text-primary'
+        )}
+        style={{ '--c': color } as CSSProperties}
+        onClick={() =>
+          setDrill({
+            title: `${who?.name ?? 'Grand Total'} · ${label}`,
+            params: { ...params, ...extra, ...(who && { person: who.id }) },
+            note: who
+              ? note
+              : [note, 'a SPOC shared by two people is listed once'].filter(Boolean).join(' · '),
+          })
+        }
       >
         {fmtNumber(n)}
       </button>
     ) : (
-      <span className="text-muted-foreground/50">0</span>
+      <span className="font-normal text-muted-foreground/60">0</span>
     );
-  const statusCell = (n: number, who: { id?: string; name: string }, col: string) =>
-    cell(
-      n,
-      `${who.name} · ${col}`,
-      {
-        what: 'status',
-        col: col === 'Connected Calls' ? '__conn' : col,
-        ...(who.id ? { person: who.id } : {}),
-      },
-      col === 'Connected Calls' ? 'connected call marked in the period' : undefined
+
+  const statusCol = (label: string): Col => {
+    const conn = label === 'Connected Calls';
+    const extra = { what: 'status', col: conn ? '__conn' : label };
+    const note = conn ? 'connected call marked in the period' : undefined;
+    return {
+      key: label,
+      label,
+      n: r => r.counts[label] ?? 0,
+      cell: r => cell(r.counts[label] ?? 0, r, label, extra, note),
+      grand: cell(d?.grand.counts[label] ?? 0, null, label, extra, note),
+    };
+  };
+  const meetCol = (m: (typeof MEET)[number]): Col => {
+    const extra = { what: 'meetings', view: m.key };
+    const note = 'meetings they created, by meeting date';
+    return {
+      key: m.key,
+      label: m.label,
+      n: r => r.meet[m.key] ?? 0,
+      cell: r => cell(r.meet[m.key] ?? 0, r, m.label, extra, note, m.fg),
+      grand: cell(d?.grand.meet[m.key] ?? 0, null, m.label, extra, note),
+      head: { background: m.fg, color: '#fff' },
+      tint: `color-mix(in srgb, ${m.fg} 10%, transparent)`,
+    };
+  };
+  const totalExtra = { what: 'status', col: '__total' };
+  const totalNote = 'a SPOC with a status and a connected call counts twice in Total, once here';
+  const names = d?.cols ?? [];
+  const split = names.indexOf('In Discussion') + 1;
+  const cols: Col[] = [
+    ...names.slice(0, split).map(statusCol),
+    ...MEET.map(meetCol),
+    ...names.slice(split).map(statusCol),
+    {
+      key: '__total',
+      label: 'Total',
+      n: r => r.total,
+      cell: r => cell(r.total, r, 'Total', totalExtra, totalNote),
+      grand: cell(d?.grand.total ?? 0, null, 'Total', totalExtra, totalNote),
+    },
+  ];
+  const grandOf = (c: Col) =>
+    c.key === '__total'
+      ? (d?.grand.total ?? 0)
+      : (d?.grand.counts[c.key] ?? d?.grand.meet[c.key] ?? 0);
+
+  // the sales people under the picked managers (CASPA narrows the list the same way)
+  const underManager = (mgr: string[]) =>
+    (d?.options.sales ?? []).filter(
+      o => !mgr.length || mgr.includes(o.id) || (o.mgr && mgr.includes(o.mgr))
     );
-  const meetCell = (n: number, who: { id?: string; name: string }, m: (typeof MEET)[number]) =>
-    cell(
-      n,
-      `${who.name} · ${m.label}`,
-      { what: 'meetings', view: m.key, ...(who.id ? { person: who.id } : {}) },
-      'meetings they created, by meeting date'
-    );
-  const totalCell = (n: number, who: { id?: string; name: string }) =>
-    cell(
-      n,
-      `${who.name} · all statuses`,
-      { what: 'status', col: '__total', ...(who.id ? { person: who.id } : {}) },
-      'a SPOC with a status and a connected call counts twice in Total, once here'
-    );
+  const categories = (d?.options.clientCategory ?? []).filter(o => o.bus.includes(draft.type));
 
   return (
     <div className="space-y-3 p-4">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <PageTitle hint="CASPA SPOC Sales Review">
-            📈 SPOC Sales Review (Sales Status) –{' '}
-            {f.period === 'all' ? 'All' : f.period[0]!.toUpperCase() + f.period.slice(1)} Wise
-          </PageTitle>
-          <p className="text-xs text-muted-foreground">
-            {periodLabel} · dated on when each SPOC was last worked · a SPOC counts for each sales
-            person on its client (else whoever added it) ·{' '}
-            {d ? (d.wide ? 'everyone' : 'your scope') : ''}
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              setDraft(f);
-              setShowFilters(s => !s);
-            }}
-          >
-            <Filter /> {showFilters ? 'Hide Filters' : 'Show Filters'}
-          </Button>
-          <Button size="sm" variant="outline" onClick={() => setShowGraph(s => !s)}>
-            <BarChart3 /> {showGraph ? 'Hide Graph' : 'Show Graph'}
-          </Button>
-        </div>
+      <PageTitle hint="Sales status by sales person">
+        SPOC Sales Review (Sales Status) – {WISE[f.period]}
+      </PageTitle>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          size="sm"
+          variant="outline"
+          aria-expanded={showFilters}
+          onClick={() => {
+            setDraft(f);
+            setShowFilters(s => !s);
+          }}
+        >
+          <Filter /> {showFilters ? 'Hide Filters' : 'Show Filters'}
+          {on > 0 && ` (${on} on)`}
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          aria-expanded={showGraph}
+          onClick={() => setShowGraph(s => !s)}
+        >
+          <BarChart3 /> {showGraph ? 'Hide Graph' : 'Show Graph'}
+        </Button>
+        {q.isFetching && d && <span className="text-xs text-muted-foreground">Updating…</span>}
       </div>
 
       {showFilters && d && (
@@ -447,52 +526,52 @@ function SalesReviewPage() {
             set(draft);
           }}
         >
-          <div className="grid grid-cols-2 gap-x-4 gap-y-2 md:grid-cols-4 xl:grid-cols-6">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-3 md:grid-cols-4">
             {d.wide && (
-              <label className="flex flex-col gap-0.5 text-[11px] font-semibold text-muted-foreground uppercase">
-                Employee status
+              <Field label="Employee Status">
                 <select
-                  className={SELECT}
+                  className={CONTROL}
                   value={draft.emp}
-                  onChange={e => setDraft(x => ({ ...x, emp: e.target.value }))}
+                  onChange={e => {
+                    // other people to pick from: applied at once, as in CASPA
+                    const next = { ...draft, emp: e.target.value, manager: [], sales: [] };
+                    setDraft(next);
+                    set(next);
+                  }}
                 >
                   <option value="active">Active</option>
                   <option value="inactive">Inactive</option>
                 </select>
-              </label>
+              </Field>
             )}
-            <label className="flex flex-col gap-0.5 text-[11px] font-semibold text-muted-foreground uppercase">
-              Period
+            <Field label="Filter Type">
               <select
-                className={SELECT}
+                className={CONTROL}
                 value={draft.period}
-                onChange={e => setDraft(x => ({ ...x, period: e.target.value }))}
+                onChange={e => edit({ period: e.target.value })}
               >
-                <option value="all">All</option>
-                <option value="date">Date</option>
-                <option value="month">Month</option>
-                <option value="duration">Duration</option>
+                <option value="all">All Wise</option>
+                <option value="date">Date Wise</option>
+                <option value="month">Month Wise</option>
+                <option value="duration">Duration (Date Range)</option>
               </select>
-            </label>
+            </Field>
             {draft.period === 'date' && (
-              <label className="flex flex-col gap-0.5 text-[11px] font-semibold text-muted-foreground uppercase">
-                Date
+              <Field label="Date">
                 <Input
                   type="date"
-                  className="h-8 text-xs"
-                  value={draft.day}
-                  onChange={e => setDraft(x => ({ ...x, day: e.target.value }))}
+                  value={draft.day || now.toLocaleDateString('en-CA')}
+                  onChange={e => edit({ day: e.target.value })}
                 />
-              </label>
+              </Field>
             )}
             {draft.period === 'month' && (
               <>
-                <label className="flex flex-col gap-0.5 text-[11px] font-semibold text-muted-foreground uppercase">
-                  Month
+                <Field label="Month">
                   <select
-                    className={SELECT}
+                    className={CONTROL}
                     value={draft.month || String(now.getMonth() + 1)}
-                    onChange={e => setDraft(x => ({ ...x, month: e.target.value }))}
+                    onChange={e => edit({ month: e.target.value })}
                   >
                     {MONTHS.map((m, i) => (
                       <option key={m} value={i + 1}>
@@ -500,13 +579,12 @@ function SalesReviewPage() {
                       </option>
                     ))}
                   </select>
-                </label>
-                <label className="flex flex-col gap-0.5 text-[11px] font-semibold text-muted-foreground uppercase">
-                  Year
+                </Field>
+                <Field label="Year">
                   <select
-                    className={SELECT}
+                    className={CONTROL}
                     value={draft.year || String(now.getFullYear())}
-                    onChange={e => setDraft(x => ({ ...x, year: e.target.value }))}
+                    onChange={e => edit({ year: e.target.value })}
                   >
                     {Array.from({ length: 6 }, (_, i) => now.getFullYear() - i).map(y => (
                       <option key={y} value={y}>
@@ -514,29 +592,25 @@ function SalesReviewPage() {
                       </option>
                     ))}
                   </select>
-                </label>
+                </Field>
               </>
             )}
             {draft.period === 'duration' && (
               <>
-                <label className="flex flex-col gap-0.5 text-[11px] font-semibold text-muted-foreground uppercase">
-                  From
+                <Field label="Start Date">
                   <Input
                     type="date"
-                    className="h-8 text-xs"
                     value={draft.from}
-                    onChange={e => setDraft(x => ({ ...x, from: e.target.value }))}
+                    onChange={e => edit({ from: e.target.value })}
                   />
-                </label>
-                <label className="flex flex-col gap-0.5 text-[11px] font-semibold text-muted-foreground uppercase">
-                  To
+                </Field>
+                <Field label="End Date">
                   <Input
                     type="date"
-                    className="h-8 text-xs"
                     value={draft.to}
-                    onChange={e => setDraft(x => ({ ...x, to: e.target.value }))}
+                    onChange={e => edit({ to: e.target.value })}
                   />
-                </label>
+                </Field>
               </>
             )}
             {d.wide && (
@@ -544,220 +618,154 @@ function SalesReviewPage() {
                 label="Manager"
                 value={draft.manager}
                 options={d.options.manager}
-                onChange={v => setDraft(x => ({ ...x, manager: v }))}
+                onChange={manager => {
+                  const left = new Set(underManager(manager).map(o => o.id));
+                  edit({ manager, sales: draft.sales.filter(id => left.has(id)) });
+                }}
               />
             )}
             {(d.wide || d.options.sales.length > 1) && (
               <MultiPick
-                label="Sales person"
+                label="Sales Person"
                 value={draft.sales}
-                options={d.options.sales}
-                onChange={v => setDraft(x => ({ ...x, sales: v }))}
+                options={underManager(draft.manager)}
+                onChange={sales => edit({ sales })}
               />
             )}
             <MultiPick
-              label="Service line"
+              label="Service Line"
               value={draft.bu}
               options={d.options.serviceLine.map(s => ({ id: s, label: s }))}
-              onChange={v => setDraft(x => ({ ...x, bu: v }))}
+              onChange={bu => edit({ bu })}
             />
             <MultiPick
-              label="Sales status"
+              label="Sales Status"
               value={draft.st}
               options={d.options.salesStatus}
-              onChange={v => setDraft(x => ({ ...x, st: v }))}
+              onChange={st => edit({ st })}
             />
-            <MultiPick
-              label="Client category"
-              value={draft.ccat}
-              options={d.options.clientCategory}
-              onChange={v => setDraft(x => ({ ...x, ccat: v }))}
-            />
+            <Field label="BU">
+              <select
+                className={CONTROL}
+                value={draft.type}
+                onChange={e => edit({ type: e.target.value, ccat: [], acred: [] })}
+              >
+                <option value="">All Types</option>
+                <option value="B2I">B2I</option>
+                <option value="B2G">B2G</option>
+                <option value="B2B">B2B (Enterprise)</option>
+              </select>
+            </Field>
+            {draft.type === 'B2I' && (
+              <MultiPick
+                label="B2I – Accreditation Type"
+                value={draft.acred}
+                options={d.options.accreditation.map(a => ({ id: a, label: a }))}
+                onChange={acred => edit({ acred })}
+              />
+            )}
+            {(draft.type === 'B2G' || draft.type === 'B2B') && (
+              <MultiPick
+                label={draft.type === 'B2G' ? 'B2G – Category' : 'B2B – Client Category'}
+                value={draft.ccat}
+                options={categories}
+                onChange={ccat => edit({ ccat })}
+              />
+            )}
           </div>
-          <div className="mt-2 flex justify-end gap-2">
+          <div className="mt-3 flex gap-2">
+            <Button type="submit">
+              <Filter /> Apply Filters
+            </Button>
             <Button
               type="button"
-              size="sm"
-              variant="ghost"
+              variant="secondary"
               onClick={() => {
                 setDraft(DEFAULTS);
                 set(DEFAULTS);
               }}
             >
-              Reset
-            </Button>
-            <Button type="submit" size="sm">
-              Apply filters
+              <RotateCcw /> Clear All Filters
             </Button>
           </div>
         </form>
       )}
 
       {q.isError && (
-        <p className="text-sm text-destructive">Could not load: {(q.error as Error).message}</p>
+        <p className="text-sm text-destructive">
+          Could not load: {(q.error as Error).message}{' '}
+          <button type="button" className="underline" onClick={() => void q.refetch()}>
+            Try again
+          </button>
+        </p>
       )}
       {!d && !q.isError && <p className="text-sm text-muted-foreground">Loading…</p>}
 
       {d && (
         <>
-          <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+          <div className="flex flex-wrap gap-2.5">
             {(
               [
-                ['clients', d.cards.clients, 'Total Clients', 'with TaaS SPOCs', '#0b5ed7'],
-                ['total', d.cards.total, 'Total TaaS SPOCs', 'Service Line = TaaS', '#6f42c1'],
-                ['updated', d.cards.updated, 'Updated SPOCs', periodLabel, '#198754'],
-                ['unupdated', d.cards.unupdated, 'Un-Updated SPOCs', periodLabel, '#dc3545'],
+                ['clients', d.cards.clients, 'Total Clients', 'with TaaS SPOCs'],
+                ['total', d.cards.total, 'Total TaaS SPOCs', 'Service Line = TaaS'],
+                ['updated', d.cards.updated, 'Updated SPOCs', periodLabel],
+                ['unupdated', d.cards.unupdated, 'Un-Updated SPOCs', periodLabel],
               ] as const
-            ).map(([k, n, label, sub, color]) => (
+            ).map(([k, n, label, sub]) => (
               <button
                 key={k}
                 type="button"
-                className="rounded-lg border bg-card px-2 py-3 text-center hover:bg-muted/40"
-                style={{ borderTop: `3px solid ${color}` }}
+                className="flex flex-[1_1_180px] flex-col rounded-md border border-l-4 border-l-foreground bg-card px-3.5 py-2.5 text-left hover:shadow-md"
                 onClick={() =>
-                  open(
-                    `${label} (${sub})`,
-                    { what: 'card', col: k },
-                    k === 'updated' || k === 'unupdated'
-                      ? 'updated = status moved past New or a comment exists, last worked in the period'
-                      : undefined
-                  )
+                  setDrill({
+                    title: `${label} (${sub})`,
+                    params: { ...params, what: 'card', col: k },
+                    note:
+                      k === 'updated' || k === 'unupdated'
+                        ? 'updated = status moved past New or a comment exists, last worked in the period'
+                        : undefined,
+                  })
                 }
               >
-                <div className="text-2xl font-extrabold tabular" style={{ color }}>
-                  {fmtNumber(n)}
-                </div>
-                <div className="mt-1 text-[11px] tracking-wide text-muted-foreground uppercase">
-                  {label}
-                </div>
-                <div className="text-[11px] text-muted-foreground">{sub}</div>
+                <span className="text-2xl leading-tight font-bold tabular">{fmtNumber(n)}</span>
+                <span className="mt-0.5 text-[13px] font-semibold">{label}</span>
+                <span className="text-[11px] text-muted-foreground">{sub}</span>
               </button>
             ))}
           </div>
 
           {showGraph && (
             <div className="rounded-xl border bg-card p-3">
-              <p className="mb-1 text-xs font-semibold text-muted-foreground uppercase">
-                SPOCs by sales status
+              <p className="mb-1 text-center text-base font-bold">
+                SPOC Sales Review – Totals by Status ({WISE[f.period]})
               </p>
               <ColumnChart
                 data={d.cols.map(c => ({ label: c, n: d.grand.counts[c] ?? 0 }))}
-                series={[{ key: 'n', label: 'SPOCs', color: '#0b6b7a' }]}
+                series={[{ key: 'n', label: 'Count', color: '#0b6b7a' }]}
                 onSelect={c =>
-                  open(`Everyone · ${c}`, {
-                    what: 'status',
-                    col: c === 'Connected Calls' ? '__conn' : c,
+                  setDrill({
+                    title: `Grand Total · ${c}`,
+                    params: {
+                      ...params,
+                      what: 'status',
+                      col: c === 'Connected Calls' ? '__conn' : c,
+                    },
                   })
                 }
               />
             </div>
           )}
 
-          <div className="crm-box crm-scroll max-h-[calc(100vh-220px)]">
-            <table className="crm-sheet">
-              <thead className="sticky top-0 z-10">
-                <tr>
-                  <th>Sales Person</th>
-                  {statusCols.map(c => (
-                    <th key={c} className="text-right">
-                      {c}
-                    </th>
-                  ))}
-                  {MEET.map(m => (
-                    <th
-                      key={m.key}
-                      className="text-right"
-                      style={{ background: m.fg, color: '#fff' }}
-                    >
-                      {m.label}
-                    </th>
-                  ))}
-                  {afterCols.map(c => (
-                    <th key={c} className="text-right">
-                      {c}
-                    </th>
-                  ))}
-                  <th className="text-right">Total</th>
-                </tr>
-              </thead>
-              <tbody>
-                {!d.rows.length && (
-                  <tr>
-                    <td
-                      colSpan={d.cols.length + MEET.length + 2}
-                      className="py-8 text-center text-muted-foreground"
-                    >
-                      No SPOCs or meetings for these filters.
-                    </td>
-                  </tr>
-                )}
-                {d.rows.map(r => (
-                  <tr key={r.id}>
-                    <td className="whitespace-nowrap">
-                      {r.name}
-                      {r.manager && (
-                        <div className="text-[11px] text-muted-foreground">
-                          Manager: {r.manager}
-                        </div>
-                      )}
-                    </td>
-                    {statusCols.map(c => (
-                      <td key={c} className="text-right tabular">
-                        {statusCell(r.counts[c] ?? 0, r, c)}
-                      </td>
-                    ))}
-                    {MEET.map(m => (
-                      <td
-                        key={m.key}
-                        className="text-right font-semibold tabular"
-                        style={{ background: m.bg }}
-                      >
-                        {meetCell(r.meet[m.key] ?? 0, r, m)}
-                      </td>
-                    ))}
-                    {afterCols.map(c => (
-                      <td key={c} className="text-right tabular">
-                        {statusCell(r.counts[c] ?? 0, r, c)}
-                      </td>
-                    ))}
-                    <td className="text-right font-semibold tabular">{totalCell(r.total, r)}</td>
-                  </tr>
-                ))}
-                {d.rows.length > 0 && (
-                  <tr className="bg-muted/60 font-semibold">
-                    <td>Grand Total</td>
-                    {statusCols.map(c => (
-                      <td key={c} className="text-right tabular">
-                        {statusCell(d.grand.counts[c] ?? 0, { name: 'Everyone' }, c)}
-                      </td>
-                    ))}
-                    {MEET.map(m => (
-                      <td key={m.key} className="text-right tabular" style={{ background: m.bg }}>
-                        {meetCell(d.grand.meet[m.key] ?? 0, { name: 'Everyone' }, m)}
-                      </td>
-                    ))}
-                    {afterCols.map(c => (
-                      <td key={c} className="text-right tabular">
-                        {statusCell(d.grand.counts[c] ?? 0, { name: 'Everyone' }, c)}
-                      </td>
-                    ))}
-                    <td className="text-right tabular">
-                      {totalCell(d.grand.total, { name: 'Everyone' })}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+          <ReviewTable rows={d.rows} cols={cols} grandOf={grandOf} exports={d.wide} />
           <p className="text-[11px] text-muted-foreground">
-            Grand totals add up each person&apos;s counts, so a SPOC shared by two sales people
-            counts twice (as in CASPA); the list behind a grand total shows each SPOC once. Meeting
-            MQL statuses are not in sift&apos;s meeting form yet, so those two columns stay 0.
+            The period follows when each SPOC was last worked. A SPOC counts for each sales person
+            on its client (else whoever added it), so one shared by two people counts twice in the
+            Grand Total; its list shows each SPOC once.
           </p>
         </>
       )}
 
-      {drill && <DrillDialog drill={drill} onClose={() => setDrill(null)} />}
+      {drill && <SalesReviewDrill drill={drill} onClose={() => setDrill(null)} />}
     </div>
   );
 }

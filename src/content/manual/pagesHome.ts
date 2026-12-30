@@ -998,9 +998,9 @@ export const HOME_PAGES: ManualPage[] = [
         task: 'Review one month for my team',
         steps: [
           'Click “Show Filters”.',
-          'Set Period to Month and pick the month and year.',
-          'Optionally pick Sales person, Sales status or Client category.',
-          'Click “Apply filters”.',
+          'Set Filter Type to Month Wise and pick the month and year.',
+          'Optionally pick Sales Person, Sales Status or BU.',
+          'Click “Apply Filters”.',
           'Click any number in the table to see the SPOCs or meetings behind it.',
         ],
       },
@@ -1023,11 +1023,11 @@ export const HOME_PAGES: ManualPage[] = [
         does: 'Shows a bar chart of SPOCs by sales status; click a bar to list those SPOCs.',
       },
       {
-        label: 'Employee status (Active / Inactive)',
-        does: 'Counts active or former staff; shown only to people who can see everyone.',
+        label: 'Employee Status (Active / Inactive)',
+        does: 'Counts active or former staff, applied at once; shown only to people who can see everyone.',
       },
       {
-        label: 'Period (All / Date / Month / Duration)',
+        label: 'Filter Type (All / Date / Month / Duration)',
         does: 'Limits counts to SPOCs last worked on a date, in a month, or between two dates.',
       },
       {
@@ -1043,16 +1043,24 @@ export const HOME_PAGES: ManualPage[] = [
         does: 'Shows only SPOCs of the chosen service lines.',
       },
       {
-        label: 'Sales status / Client category',
-        does: 'Shows only SPOCs with those sales statuses or client categories.',
+        label: 'Sales Status',
+        does: 'Shows only SPOCs with those sales statuses.',
       },
       {
-        label: 'Reset / Apply filters',
-        does: 'Reset clears every filter; Apply filters runs the report with the chosen ones.',
+        label: 'BU (B2I / B2G / B2B)',
+        does: 'Shows only SPOCs of that business unit; then its client category, or the accreditation for B2I, can be picked too.',
+      },
+      {
+        label: 'Clear All Filters / Apply Filters',
+        does: 'Clear All Filters removes every filter; Apply Filters runs the report with the chosen ones.',
       },
       {
         label: 'Cards: Total Clients, Total TaaS SPOCs, Updated SPOCs, Un-Updated SPOCs',
         does: 'Click a card to list the clients or SPOCs it counts.',
+      },
+      {
+        label: 'Show entries, Search, headings, Copy / Excel / Column visibility',
+        does: 'Choose how many people are listed, find a person, sort by any column. Copy, Excel and Column visibility are for people who can see everyone.',
       },
       {
         label: 'Numbers in the Sales Person table',

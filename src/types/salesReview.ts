@@ -27,11 +27,13 @@ export interface SalesReview {
   grand: { counts: Record<string, number>; total: number; meet: Record<string, number> };
   cards: { clients: number; total: number; updated: number; unupdated: number };
   options: {
-    sales: { id: string; label: string }[];
+    sales: { id: string; label: string; mgr: string | null }[];
     manager: { id: string; label: string }[];
     serviceLine: string[];
     salesStatus: { id: string; label: string }[];
-    clientCategory: { id: string; label: string }[];
+    /** `bus`: the business units whose clients use the category */
+    clientCategory: { id: string; label: string; bus: string[] }[];
+    accreditation: string[];
   };
 }
 
