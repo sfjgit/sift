@@ -359,21 +359,32 @@ export const HOME_PAGES: ManualPage[] = [
         does: 'Total is everything you could see; Filtered is what the table shows now (it turns blue when a filter is cutting the list).',
       },
       {
-        label: 'Call priority / Pre-MQL / MQL / SQL pills (“My …” when on Mine)',
-        does: 'Each shows a live count and filters the table to SPOCs flagged to call today, or at that lead stage; click again or “Clear filter” to undo.',
+        label: 'Campaigns ▾',
+        does: 'All campaign panes, Create campaign, Campaign list, history, mail status, sender report, saved templates and campaign approvals.',
+      },
+      {
+        label: 'WhatsApp',
+        does: 'Opens the WhatsApp screens: status, create, templates, approvals and reports.',
       },
       {
         label: 'Approvals',
-        does: 'Opens the SPOC releases page (requests to release or move SPOCs that need a decision).',
+        does: 'Opens campaign approvals: waiting for you, created by you, all.',
       },
       {
-        label: 'Campaigns',
-        does: 'Opens the list of e-mail and WhatsApp campaigns.',
+        label: 'SPOC Activity',
+        does: 'Opens the calls, meetings and follow-ups logged on SPOCs.',
       },
       {
-        label: 'New campaign for these',
-        does: 'Opens Create Campaign on the SPOCs of this screen.',
-        perm: 'outreach.manage',
+        label: 'Call Priority / Pre MQL / MQL / SQL (“My …” when on Mine)',
+        does: 'The number is what the button opens: today’s call list, or the leads at that stage. It follows the owner and every filter on the dashboard.',
+      },
+      {
+        label: 'Category Report / Reports ▾',
+        does: 'Clients and SPOCs per category, and the other reports you may open.',
+      },
+      {
+        label: 'Quick filters ▾',
+        does: 'The chips below: missing or existing details, WhatsApp, worked or not, programmes, duplicates.',
       },
       {
         label: 'Missing chips: No email / No mobile / No LinkedIn / Any gap',

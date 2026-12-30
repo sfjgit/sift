@@ -31,6 +31,8 @@ export { PAGE_SIZES };
 interface Defaults {
   sort?: SortState | null;
   limit?: number;
+  /** opening page, when the host screen keeps it in its own address */
+  page?: number;
   filters?: Record<string, string>;
   density?: Density;
   /** false for tables embedded in another page (detail tabs) — keeps the URL clean */
@@ -83,7 +85,7 @@ export function useTableState(id: string, filterKeys: string[], defaults: Defaul
     const url = defaults.syncUrl === false || !ownUrl(pathname) ? null : readUrl(filterKeys);
     const cols = columnsCurrent(prefs, defaults.layoutVersion);
     return {
-      page: url?.page ?? 1,
+      page: url?.page ?? defaults.page ?? 1,
       search: url?.search ?? '',
       sort: url?.sort ?? defaults.sort ?? null,
       filters: url?.filters ?? defaults.filters ?? {},
