@@ -794,6 +794,23 @@ export const coverageApi = {
     api.get<CoverageReportClients>('/dashboard/coverage/report/clients', params),
   reportSpocs: (params: ListParams) =>
     api.get<CoverageReportSpocs>('/dashboard/coverage/report/spocs', params),
+  /** the clients behind the Total clients / No SPOC / Assigned cards */
+  scopeClients: (params: ListParams) =>
+    api.get<import('@/types/meetings').ScopeClients>('/dashboard/coverage/clients', params),
+  exportScopeClients: async (params: ListParams) => {
+    const res = await blobRequest(() =>
+      http.get('/dashboard/coverage/clients', {
+        params: { ...params, export: '1' },
+        responseType: 'blob',
+        timeout: 300_000,
+      })
+    );
+    saveBlob(
+      res.data as Blob,
+      'clients.csv',
+      res.headers['content-disposition'] as string | undefined
+    );
+  },
   // SL1 — CASPA's 🎯 SPOC Summary
   spocSummary: (groupBy: 'designation' | 'role', params?: ListParams) =>
     api.get<SpocSummary>('/dashboard/coverage/spoc-summary', { ...params, groupBy }),

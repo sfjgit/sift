@@ -379,6 +379,24 @@ export type CoverageReportMetric =
   | 'both'
   | 'hasLinkedin'
   | 'noLinkedin';
+/** the clients behind the dashboard's client cards */
+export type ScopeClientList = 'all' | 'none' | 'assigned' | 'unassigned';
+export interface ScopeClients {
+  total: number;
+  rows: {
+    id: string;
+    caspaId: number | null;
+    name: string;
+    industry: string | null;
+    state: string | null;
+    category: string | null;
+    csrSpentRs: number | null;
+    csrFy: string | null;
+    skilling: number;
+    placement: number;
+    assignedTo: string[];
+  }[];
+}
 /** the records behind one number of the report */
 export interface CoverageReportClients {
   total: number;

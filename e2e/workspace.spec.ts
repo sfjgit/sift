@@ -208,7 +208,7 @@ test("Filters, the Modified row and Choose columns work like CASPA's", async ({ 
   const first = page
     .locator('[data-slot=popover-content]')
     .getByRole('button')
-    .filter({ hasText: /\d$/ })
+    .filter({ has: page.locator('.tabular') })
     .first();
   await expect(first).toBeVisible({ timeout: 45_000 });
   const count = (await first.locator('.tabular').innerText()).trim();
@@ -251,4 +251,42 @@ test("Filters, the Modified row and Choose columns work like CASPA's", async ({ 
   await cols.getByRole('button', { name: /Reset to default/ }).click();
   await cols.getByRole('button', { name: 'Done' }).click();
   await expect(heading).toBeAttached();
+});
+
+test('the client cards open their own lists, and the WhatsApp filter sits above the table', async ({
+  page,
+}) => {
+  await page.addLocatorHandler(
+    page.getByRole('button', { name: 'Later', exact: true }),
+    async later => {
+      await later.click({ timeout: 3000, noWaitAfter: true }).catch(() => {});
+    },
+    { noWaitAfter: true }
+  );
+  await page.goto('/dashboard?owner=all&seg=it', { waitUntil: 'domcontentloaded' });
+  await settled(page);
+
+  // the IT tab is on: each list must hold the card's own number, not the whole book's
+  for (const [card, title] of [
+    [/^Total clients/i, 'All Clients in Scope'],
+    [/^No SPOC/i, 'Clients with No SPOC'],
+  ] as const) {
+    const button = page.getByRole('button', { name: card }).first();
+    await expect(button.locator('.tabular')).toHaveText(/\d/, { timeout: 60_000 });
+    const n = (await button.locator('.tabular').innerText()).trim();
+    await button.click();
+    const pop = page.getByRole('dialog', { name: title });
+    await expect(pop.getByText(new RegExp(`^${n} clients`))).toBeVisible({ timeout: 45_000 });
+    await expect(pop.locator('tbody tr')).toHaveCount(100);
+    await page.keyboard.press('Escape');
+    await expect(pop).toHaveCount(0);
+  }
+
+  await page.getByRole('button', { name: 'WhatsApp filter' }).click();
+  const row = page.getByRole('group', { name: 'WhatsApp filter' });
+  const answer = listAnswer(page, /waSt=read/);
+  await row.getByLabel('Status').selectOption('read');
+  await answer;
+  await expect(row.getByText(/^SPOCs with a WhatsApp message read/)).toBeVisible();
+  await expect(page.getByRole('button', { name: '📊 Full report' })).toBeVisible();
 });

@@ -15,7 +15,7 @@ import Link from 'next/link';
 import { ActivityCell } from '@/features/spocs/SpocActivity';
 import type { ReactNode } from 'react';
 import { LeadBadge } from '@/features/spocs/LeadMark';
-import { fmtDateTime, fmtNumber } from '@/lib/format';
+import { fmtDateTime, fmtInr, fmtNumber } from '@/lib/format';
 import { MessageLogCell, CalendlyLine, ReachCell } from '@/features/campaigns/MessageLog';
 import {
   ProgrammeCount,
@@ -102,6 +102,20 @@ export const crore = (v: string | number | null | undefined) => {
   if (n >= 1e7) return `₹${fmtNumber(Math.round(n / 1e7))} Cr`;
   if (n >= 1e5) return `₹${(n / 1e5).toFixed(1)} L`;
   return `₹${fmtNumber(n)}`;
+};
+
+/** CASPA capFmt: these two were typed as text there, some with units; a bare number reads ₹2,535.2 Cr */
+const typedMoney = (raw: string | null | undefined) => {
+  const t = (raw ?? '').trim();
+  if (!t || ['-', 'na', 'n/a', 'null', '0'].includes(t.toLowerCase())) return dash;
+  const n = Number(t.replace(/[,₹\s]/g, ''));
+  if (!Number.isFinite(n) || n <= 0) return <span>{t}</span>;
+  const r = (x: number) => (Math.round(x * 100) / 100).toLocaleString('en-IN');
+  return (
+    <span title={fmtInr(n)}>
+      {n >= 1e7 ? `₹${r(n / 1e7)} Cr` : n >= 1e5 ? `₹${r(n / 1e5)} L` : fmtInr(n)}
+    </span>
+  );
 };
 
 const fullName = (s: Spoc) => [s.firstName, s.lastName].filter(Boolean).join(' ') || '—';
@@ -306,14 +320,14 @@ export const ALL_COLUMNS: SpocColumn[] = [
     className: 'tabular whitespace-nowrap',
     cell: s =>
       s.client.csr?.latestSpentRs
-        ? <span title={s.client.csr.latestFy ?? ''}>{crore(s.client.csr.latestSpentRs)}</span>
+        ? <span className="font-semibold" title={s.client.csr.latestFy ? `FY ${s.client.csr.latestFy}` : undefined}>{fmtInr(s.client.csr.latestSpentRs)}</span>
         : dash,
   },
   { key: 'csrFy', label: 'CSR FY', group: 'Client', cell: s => muted(s.client.csr?.latestFy ?? null), headerFilter: { type: 'values', key: 'csrFy', facet: 'csrFy' } },
   // CASPA's other client columns (tbl_csr), as CASPA wrote them
   { key: 'csrCategory', label: 'CSR Category', group: 'Client', className: 'whitespace-nowrap', cell: s => muted(s.client.csr?.caspaCsrCategory ?? null) },
-  { key: 'authorisedCategory', label: 'Authorised Category', group: 'Client', className: 'whitespace-nowrap', cell: s => muted(s.client.csr?.authorisedCategory ?? null) },
-  { key: 'itExpenses', label: 'IT Expenses', group: 'Client', className: 'whitespace-nowrap', cell: s => muted(s.client.csr?.itExpenses ?? null) },
+  { key: 'authorisedCategory', label: 'Authorised Category', group: 'Client', className: 'whitespace-nowrap', cell: s => typedMoney(s.client.csr?.authorisedCategory) },
+  { key: 'itExpenses', label: 'IT Expenses', group: 'Client', className: 'whitespace-nowrap', cell: s => typedMoney(s.client.csr?.itExpenses) },
   { key: 'csrEligible', label: 'CSR Eligible', group: 'Client', cell: s => yesNo(s.client.csr?.csrEligible) },
   { key: 'clientState', label: 'State', group: 'Client', cell: s => muted(s.client.locations?.[0]?.state ?? null) },
   { key: 'clientPincode', label: 'Pincode', group: 'Client', className: 'tabular', cell: s => muted(s.client.locations?.[0]?.pincode ?? null) },

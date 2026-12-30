@@ -152,6 +152,8 @@ import { reportHref } from './dashboardSlice';
 import { DEFAULT_SORT, WS_DEFAULTS, coverageParams, spocParamsFromState } from './params';
 import { IdListFilter } from './IdListFilter';
 import { ModifiedRow } from './ModifiedRow';
+import { ScopeClientsDialog } from '@/features/clients/popups/ScopeClientsDialog';
+import type { ScopeClientList } from '@/types/meetings';
 import { MailStatusDialog, mailStageLabel } from '@/features/campaigns/MailStatus';
 import { CreateAssignDialog, type CreatePreset } from '@/features/campaigns/CreateAssign';
 import { CampaignHubDialog } from '@/features/campaigns/CampaignHub';
@@ -1009,6 +1011,7 @@ export function CommandView() {
   const programsHref = reportLink('/programs');
 
   const [spocSummaryOpen, setSpocSummaryOpen] = useState(false);
+  const [scopeList, setScopeList] = useState<ScopeClientList | null>(null);
   const summary = useQuery({
     queryKey: ['coverage', 'summary', summaryParams],
     queryFn: () => coverageApi.summary(summaryParams),
@@ -1082,6 +1085,8 @@ export function CommandView() {
 
   const list = view === 'spocs' ? spocList : clientList;
   const total = (view === 'spocs' ? spocList.data?.meta.total : clientList.data?.meta.total) ?? 0;
+  // CASPA's TOTAL / FILTERED pair counts SPOCs in both views; the Clients table says how many clients
+  const filteredSpocs = view === 'spocs' ? total : (clientList.data?.totals.spocs ?? 0);
   const shown = (view === 'spocs' ? spocList.data?.data.length : clientList.data?.rows.length) ?? 0;
   const pages = Math.max(
     1,
@@ -1558,7 +1563,7 @@ export function CommandView() {
         {!controls && (
           <div className="flex items-center gap-3">
             <Figure2 label="Total" value={scope.data?.total} loading={scope.isLoading} />
-            <Figure2 label="Filtered" value={total} loading={list.isLoading} />
+            <Figure2 label="Filtered" value={filteredSpocs} loading={list.isLoading} />
           </div>
         )}
       </div>
@@ -1684,10 +1689,12 @@ export function CommandView() {
             <Figure2 label="Total" value={scope.data?.total} loading={scope.isLoading} />
             <Figure2
               label="Filtered"
-              value={total}
+              value={filteredSpocs}
               loading={list.isLoading}
               accent={
-                scope.data !== undefined && total !== scope.data.total ? 'primary' : undefined
+                scope.data !== undefined && filteredSpocs !== scope.data.total
+                  ? 'primary'
+                  : undefined
               }
             />
           </div>
@@ -1815,7 +1822,7 @@ export function CommandView() {
                     role="group"
                     aria-label="Filter by data gaps"
                   >
-                    <span className="text-xs font-medium text-muted-foreground">Missing</span>
+                    <span className="text-xs font-medium text-muted-foreground">Missing data</span>
                     <Chip
                       label="No email"
                       count={d?.reach.noEmail}
@@ -1857,9 +1864,9 @@ export function CommandView() {
                     />
 
                     <span className="mx-1 h-4 w-px bg-border" aria-hidden />
-                    <span className="text-xs font-medium text-muted-foreground">Has</span>
+                    <span className="text-xs font-medium text-muted-foreground">Has data</span>
                     <Chip
-                      label="Email"
+                      label="Has email"
                       count={d?.reach.email}
                       loading={summary.isLoading}
                       active={chips.has.includes('email')}
@@ -1867,7 +1874,7 @@ export function CommandView() {
                       tone="success"
                     />
                     <Chip
-                      label="Mobile"
+                      label="Has mobile"
                       count={d?.reach.mobile}
                       loading={summary.isLoading}
                       active={chips.has.includes('phone')}
@@ -1875,7 +1882,7 @@ export function CommandView() {
                       tone="success"
                     />
                     <Chip
-                      label="LinkedIn"
+                      label="Has LinkedIn"
                       count={d?.reach.linkedin}
                       loading={summary.isLoading}
                       active={chips.has.includes('linkedin')}
@@ -1883,7 +1890,7 @@ export function CommandView() {
                       tone="success"
                     />
                     <Chip
-                      label="Email & mobile"
+                      label="Has email & mobile"
                       count={d?.reach.emailAndMobile}
                       loading={summary.isLoading}
                       active={chips.has.includes('email') && chips.has.includes('phone')}
@@ -1900,24 +1907,22 @@ export function CommandView() {
                       tone="success"
                     />
                     <Chip
-                      label="Not sent"
+                      label="WhatsApp not sent"
                       count={d?.reach.waNotSent}
                       loading={summary.isLoading}
                       active={wa === 'not'}
                       onClick={() => pick('wa', 'not')}
                       tone="danger"
                     />
-                    <Button
-                      variant={showWaRow ? 'secondary' : 'ghost'}
-                      size="xs"
-                      onClick={() => setWaOpen(o => !o)}
-                      title="Show / hide the WhatsApp filter: status, message, sent dates"
-                    >
-                      <WhatsAppIcon className="text-[#25D366]" /> WhatsApp filter
-                      <ChevronDown
-                        className={cn('transition-transform', showWaRow && 'rotate-180')}
-                      />
-                    </Button>
+                    <Chip
+                      label="No SPOC"
+                      count={d?.clients.withoutSpoc}
+                      loading={summary.isLoading}
+                      active={false}
+                      onClick={() => setScopeList('none')}
+                      tone="danger"
+                      title="Clients in this view with zero SPOC records: opens the list"
+                    />
                   </div>
                 }
 
@@ -2040,21 +2045,6 @@ export function CommandView() {
               </button>
             ))}
           </div>
-
-          {/* ── CASPA's WhatsApp filter row, and the summary bar for the SPOCs in view ── */}
-          {(showWaRow || wa === 'sent') && (
-            <div className="flex flex-col gap-2">
-              {showWaRow && <WhatsAppFilterRow value={waValue} onChange={p => setSlice(p)} />}
-              <WhatsAppBar
-                params={facetParams}
-                active={u.waSt}
-                onPick={st => {
-                  setWaOpen(true);
-                  setSlice({ waSt: u.waSt === st ? '' : st });
-                }}
-              />
-            </div>
-          )}
         </>
       )}
 
@@ -2070,13 +2060,13 @@ export function CommandView() {
               value={d?.clients.total}
               loading={summary.isLoading}
               sub="in scope, with or without a SPOC"
-              href="/clients"
+              onOpen={() => setScopeList('all')}
             />
             <Figure
               label="Clients"
               value={d?.clients.withSpoc}
               loading={summary.isLoading}
-              sub="distinct in view · with SPOC → Client Summary"
+              sub="distinct in view · with SPOC"
               tone="success"
               href={hrefWith({ view: 'clients', page: 1 })}
             />
@@ -2084,9 +2074,9 @@ export function CommandView() {
               label="No SPOC"
               value={d?.clients.withoutSpoc}
               loading={summary.isLoading}
-              sub="no SPOC in this view"
+              sub="in scope, no SPOC in this view"
               tone="danger"
-              href="/clients?missing=spocs"
+              onOpen={() => setScopeList('none')}
             />
             <Figure
               label="SPOCs"
@@ -2101,7 +2091,7 @@ export function CommandView() {
               loading={summary.isLoading}
               tone="info"
               href={hrefWith({ view: 'spocs', has: ['email'], page: 1 })}
-              sub={`${fmtNumber(d?.spocs.duplicateEmails ?? 0)} repeated`}
+              sub={`${fmtNumber(d?.spocs.duplicateEmails ?? 0)} repeated · ${fmtNumber(d?.spocs.duplicateRows ?? 0)} rows · ${fmtNumber(d?.reach.noEmail ?? 0)} blank`}
               subHref={hrefWith({ view: 'spocs', dupEmail: true, page: 1 })}
               subTitle="Open the SPOCs whose email repeats"
             />
@@ -2112,7 +2102,7 @@ export function CommandView() {
               loading={summary.isLoading}
               tone="info"
               href={hrefWith({ view: 'spocs', has: ['phone'], page: 1 })}
-              sub={`${fmtNumber(d?.spocs.duplicateMobiles ?? 0)} repeated · ${fmtNumber(d?.spocs.blankMobiles ?? 0)} blank`}
+              sub={`${fmtNumber(d?.spocs.duplicateMobiles ?? 0)} repeated · ${fmtNumber(d?.spocs.duplicateMobileRows ?? 0)} rows · ${fmtNumber(d?.spocs.blankMobiles ?? 0)} blank`}
               subHref={hrefWith({ view: 'spocs', dupMobile: true, page: 1 })}
               subTitle={`Open the ${fmtNumber(d?.spocs.duplicateMobileRows ?? 0)} SPOC rows on a repeated number`}
             />
@@ -2122,8 +2112,9 @@ export function CommandView() {
               value={d?.assignment?.clientsAssigned}
               loading={summary.isLoading}
               tone="success"
-              href="/assignments"
-              sub={`${fmtNumber(d?.assignment?.clientsUnassigned ?? 0)} unassigned · of clients with a SPOC`}
+              onOpen={() => setScopeList('assigned')}
+              sub={`${fmtNumber(d?.assignment?.clientsUnassigned ?? 0)} unassigned`}
+              onSub={() => setScopeList('unassigned')}
               subTitle={`Counted on the clients that have a SPOC in this view (CASPA's rule) — ${fmtNumber(d?.assignment?.spocsAssigned ?? 0)} SPOCs on assigned clients`}
             />
             <Figure
@@ -2142,7 +2133,7 @@ export function CommandView() {
               label="Categories"
               value={d?.categoriesRepresented}
               loading={summary.isLoading}
-              sub="represented → Category Report"
+              sub="represented"
               href={categoryReportHref}
             />
           </div>
@@ -2269,11 +2260,40 @@ export function CommandView() {
         />
       )}
 
-      <ModifiedRow
-        from={u.modFrom}
-        to={u.modTo}
-        onChange={(modFrom, modTo) => setSlice({ modFrom, modTo })}
-      />
+      {/* ── CASPA's row above the table: the WhatsApp filter and its summary, then Modified ── */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Button
+          size="sm"
+          variant={showWaRow ? 'secondary' : 'outline'}
+          aria-expanded={showWaRow}
+          disabled={waFilterOn(waValue)}
+          onClick={() => setWaOpen(o => !o)}
+          title="Show / hide the WhatsApp filter: status, message, sent dates"
+        >
+          <WhatsAppIcon className="text-[#25D366]" /> WhatsApp filter
+          <ChevronDown className={cn('transition-transform', showWaRow && 'rotate-180')} />
+        </Button>
+        <ModifiedRow
+          from={u.modFrom}
+          to={u.modTo}
+          onChange={(modFrom, modTo) => setSlice({ modFrom, modTo })}
+        />
+      </div>
+      {showWaRow && <WhatsAppFilterRow value={waValue} onChange={p => setSlice(p)} />}
+      {(showWaRow || wa === 'sent') && (
+        <WhatsAppBar
+          params={facetParams}
+          active={u.waSt}
+          onPick={st => {
+            setWaOpen(true);
+            setSlice({ waSt: u.waSt === st ? '' : st });
+          }}
+          onReport={() => {
+            setHubWa('report');
+            setHubOpen(true);
+          }}
+        />
+      )}
 
       {view === 'spocs' ? (
         <DataTable<Spoc>
@@ -2375,6 +2395,13 @@ export function CommandView() {
             onClose={() => setSummaryPop(null)}
           />
         )
+      )}
+      {scopeList && (
+        <ScopeClientsDialog
+          initial={scopeList}
+          params={summaryParams as ListParams}
+          onClose={() => setScopeList(null)}
+        />
       )}
       {progFor && (
         <ClientProgrammesDialog
@@ -2626,7 +2653,9 @@ function Figure({
   loading,
   tone,
   href,
+  onOpen,
   subHref,
+  onSub,
   subTitle,
 }: {
   label: string;
@@ -2635,8 +2664,11 @@ function Figure({
   loading: boolean;
   tone?: 'success' | 'danger' | 'info';
   href?: string;
+  /** opens the records in a pop-up instead of a link */
+  onOpen?: () => void;
   /** a second link on the sub line (CASPA's "N repeated") — then the card is not one big link */
   subHref?: string;
+  onSub?: () => void;
   subTitle?: string;
 }) {
   const colour =
@@ -2677,7 +2709,7 @@ function Figure({
           </span>
         )}
         {sub && (
-          <span className="truncate text-[10px] text-muted-foreground" title={sub}>
+          <span className="line-clamp-2 text-[10px] leading-tight text-muted-foreground">
             {sub}
           </span>
         )}
@@ -2686,7 +2718,13 @@ function Figure({
   );
   const cls =
     'flex min-w-0 items-center gap-2.5 rounded-lg border border-border bg-card px-2.5 py-2';
-  if (subHref)
+  const numberCls = cn(
+    'w-fit text-left text-xl leading-tight font-semibold tabular hover:underline',
+    colour
+  );
+  const subCls =
+    'line-clamp-2 text-left text-[10px] leading-tight text-muted-foreground hover:text-foreground hover:underline';
+  if (subHref || onSub)
     return (
       <div className={cls}>
         {badge}
@@ -2696,28 +2734,36 @@ function Figure({
           </span>
           {loading ? (
             <Skeleton className="my-0.5 h-6 w-16" />
+          ) : onOpen ? (
+            <button type="button" onClick={onOpen} className={numberCls}>
+              {fmtNumber(value ?? 0)}
+            </button>
           ) : (
-            <Link
-              href={href ?? '#'}
-              className={cn(
-                'w-fit text-xl leading-tight font-semibold tabular hover:underline',
-                colour
-              )}
-            >
+            <Link href={href ?? '#'} className={numberCls}>
               {fmtNumber(value ?? 0)}
             </Link>
           )}
-          <Link
-            href={subHref}
-            title={subTitle}
-            className="w-fit truncate text-[10px] text-muted-foreground hover:text-foreground hover:underline"
-          >
-            {sub}
-          </Link>
+          {onSub ? (
+            <button type="button" onClick={onSub} title={subTitle} className={subCls}>
+              {sub}
+            </button>
+          ) : (
+            <Link href={subHref ?? '#'} title={subTitle} className={subCls}>
+              {sub}
+            </Link>
+          )}
         </span>
       </div>
     );
-  return href ? (
+  return onOpen ? (
+    <button
+      type="button"
+      onClick={onOpen}
+      className={cn(cls, 'text-left transition-colors hover:bg-muted/50')}
+    >
+      {body}
+    </button>
+  ) : href ? (
     <Link href={href} className={cn(cls, 'transition-colors hover:bg-muted/50')}>
       {body}
     </Link>

@@ -205,10 +205,13 @@ function describe(v: WaFilterValue, msg?: string) {
 export function WhatsAppBar({
   params,
   onPick,
+  onReport,
   active,
 }: {
   params: object;
   onPick: (status: string) => void;
+  /** CASPA's 📊 Full report: Campaigns → WhatsApp → WhatsApp Report */
+  onReport: () => void;
   active: string;
 }) {
   const q = useQuery({
@@ -261,6 +264,9 @@ export function WhatsAppBar({
           )}
         </button>
       ))}
+      <Button type="button" size="xs" variant="ghost" onClick={onReport}>
+        📊 Full report
+      </Button>
     </div>
   );
 }

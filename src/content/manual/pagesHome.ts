@@ -392,11 +392,11 @@ export const HOME_PAGES: ManualPage[] = [
         does: 'Filter to SPOCs that have that detail; picking “Has” clears the matching “Missing” chip and the other way round.',
       },
       {
-        label: 'WhatsApp sent / Not sent',
+        label: 'WhatsApp sent / WhatsApp not sent',
         does: 'Filter to SPOCs who have, or have not, been sent a WhatsApp.',
       },
       {
-        label: '💬 WhatsApp filter ▸',
+        label: '💬 WhatsApp filter (above the table)',
         does: 'Shows a row to filter by WhatsApp status, message and sent dates, plus a clickable summary bar of sent / delivered / read / replied / failed.',
       },
       {
@@ -427,7 +427,7 @@ export const HOME_PAGES: ManualPage[] = [
       {
         label:
           'Headline cards (Total clients, Clients, Clients without SPOC, SPOCs, Unique emails, Unique mobiles, Assigned clients, Call status set, Categories)',
-        does: 'Each shows a count for the current view; click the number to open those records (some open Clients, Assignments or the Category Report), and the small line under some cards opens the repeated ones.',
+        does: 'Each shows a count for the current view; click the number to open those records. Total clients, No SPOC and Assigned open a full-screen client list under the same filters, with search and Download. The small line under a card opens the repeated or unassigned ones.',
       },
       {
         label: 'Call outcomes row',
