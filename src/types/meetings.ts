@@ -362,6 +362,55 @@ export interface CoverageReportRow {
   hasLinkedin: number;
   noLinkedin: number;
 }
+export interface CoverageReport {
+  rows: CoverageReportRow[];
+  /** the "All" row: each client counted once */
+  grand: CoverageReportRow;
+}
+export type CoverageReportMetric =
+  | 'all'
+  | 'with'
+  | 'without'
+  | 'spocs'
+  | 'hasEmail'
+  | 'noEmail'
+  | 'hasMobile'
+  | 'noMobile'
+  | 'both'
+  | 'hasLinkedin'
+  | 'noLinkedin';
+/** the records behind one number of the report */
+export interface CoverageReportClients {
+  total: number;
+  withSpoc: number;
+  withoutSpoc: number;
+  rows: {
+    id: string;
+    caspaId: number | null;
+    name: string;
+    industry: string | null;
+    spocs: number;
+    email: number;
+    mobile: number;
+    both: number;
+  }[];
+}
+export interface CoverageReportSpocs {
+  total: number;
+  rows: {
+    id: string;
+    name: string;
+    designation: string | null;
+    email: string | null;
+    phone: string | null;
+    linkedin: string | null;
+    state: string | null;
+    distanceKm: number | null;
+    bu: string;
+    sl: string;
+    client: { id: string; name: string; category: string | null };
+  }[];
+}
 
 // ── assignments (who works which client, who owns which SPOC) ────────────────
 //

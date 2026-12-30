@@ -148,7 +148,7 @@ import {
   type FilterValues,
 } from './FilterPanel';
 import { useAuth } from '@/features/auth/AuthProvider';
-import { DEFAULT_SORT, WS_DEFAULTS, spocParamsFromState } from './params';
+import { DEFAULT_SORT, WS_DEFAULTS, coverageParams, spocParamsFromState } from './params';
 import { IdListFilter } from './IdListFilter';
 import { MailStatusDialog, mailStageLabel } from '@/features/campaigns/MailStatus';
 import { CreateAssignDialog, type CreatePreset } from '@/features/campaigns/CreateAssign';
@@ -1005,38 +1005,19 @@ export function CommandView() {
   // number never counts rows the grid does not show. Sent as one query string read with the SPOC
   // list's rules (the list's `state` is the SPOC's; the cards' own `state` is the client's).
   // Owner, BU, SL and the segment tab go as the cards' own parameters, as before.
-  const filterQs = useMemo(() => {
-    const {
-      handledBy: _o,
-      businessUnitId: _b,
-      serviceLineId: _s,
-      segment: _g,
-      ...rest
-    } = drillParams as Record<string, unknown>;
-    void _o;
-    void _b;
-    void _s;
-    void _g;
-    return new URLSearchParams(
-      Object.entries(rest).flatMap(([k, v]) =>
-        v === undefined || v === null || v === '' ? [] : [[k, String(v)]]
-      )
+  // (coverageParams, shared with the Category Report page)
+  const summaryParams = useMemo(() => coverageParams(spocParams, owner), [spocParams, owner]);
+  const filterQs = String(summaryParams.f ?? '');
+  // Category Report counts this same slice: it gets the whole address, plus the table's own column filters
+  const categoryReportHref = useMemo(() => {
+    const qs = new URLSearchParams(hrefWith({ owner, page: 1 }).split('?')[1] ?? '');
+    for (const k of ['view', 'cols', 'sortBy', 'sortDir', 'limit', 'sel']) qs.delete(k);
+    const hf = new URLSearchParams(
+      Object.entries(grid.state.filters).flatMap(([k, v]) => (v ? [[k, String(v)]] : []))
     ).toString();
-  }, [drillParams]);
-
-  // cards + the funnel counts behind the pills — same owner / BU / SL slice, and every filter
-  const summaryParams = useMemo(
-    () => ({
-      f: filterQs || undefined,
-      owner,
-      businessUnitId: buId || undefined,
-      serviceLineId: slId || undefined,
-      // (search rides in f, with the grid's meaning: person, e-mail or client)
-      // the cards narrow with the grid; a card reading 47,619 above an IT-only grid is a lie
-      segment: seg || undefined,
-    }),
-    [filterQs, owner, buId, slId, seg]
-  );
+    if (hf) qs.set('hf', hf);
+    return `/category-report?${qs}`;
+  }, [hrefWith, owner, grid.state.filters]);
 
   const [spocSummaryOpen, setSpocSummaryOpen] = useState(false);
   const summary = useQuery({
@@ -1774,7 +1755,7 @@ export function CommandView() {
               title="Clients and SPOCs per category - click a number for those records"
               className="border-indigo-200 text-indigo-700 hover:bg-indigo-50 dark:border-indigo-900 dark:text-indigo-300"
             >
-              <Link href="/category-report" scroll={false}>
+              <Link href={categoryReportHref} scroll={false}>
                 <BarChart3 /> Category Report
               </Link>
             </Button>
@@ -2136,7 +2117,7 @@ export function CommandView() {
               value={d?.categoriesRepresented}
               loading={summary.isLoading}
               sub="represented → Category Report"
-              href="/category-report"
+              href={categoryReportHref}
             />
           </div>
           {/* ── charts & breakdowns: folded by default (remembered) so the table sits near the top ── */}

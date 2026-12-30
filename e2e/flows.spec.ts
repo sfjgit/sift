@@ -51,16 +51,26 @@ test('SPOCs list opens and keeps its filters in the URL', async ({ page }) => {
   await expectNoCrash(page);
 });
 
-test('category report figures are clickable and land on records', async ({ page }) => {
+test('category report: a number opens exactly those records', async ({ page }) => {
+  // the unread-notifications pop-up may open over the page at any moment: close it as a person would
+  await page.addLocatorHandler(page.getByRole('button', { name: 'Later', exact: true }), b =>
+    b.click()
+  );
   await page.goto('/category-report', { waitUntil: 'domcontentloaded' });
-  await page.waitForLoadState('networkidle').catch(() => undefined);
   await expectNoCrash(page);
 
-  const chip = page.locator('a[href^="/clients"], a[href^="/spocs"]').first();
-  if (!(await chip.count())) test.skip(true, 'no drill-down links on the dashboard');
+  // clients without a category have their own row, and the last row is the grand total
+  const rows = page.locator('table.crm-sheet tbody tr');
+  await expect(rows.filter({ hasText: /^N\/A/ })).toHaveCount(1, { timeout: 60_000 });
+  const all = rows.last();
+  await expect(all).toContainText('All Categories');
 
-  await chip.click();
-  await expect(page).toHaveURL(/\/(clients|spocs)/);
+  const spocs = all.getByRole('button').nth(3);
+  const n = await spocs.innerText();
+  await spocs.click();
+  const dlg = page.getByRole('dialog', { name: 'All' });
+  await expect(dlg.getByText(`of ${n} SPOCs`)).toBeVisible({ timeout: 60_000 });
+  await expect(dlg.locator('tbody tr')).toHaveCount(100);
   await expectNoCrash(page);
 });
 

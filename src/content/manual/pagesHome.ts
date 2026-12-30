@@ -678,7 +678,7 @@ export const HOME_PAGES: ManualPage[] = [
         task: 'See which categories have clients with no SPOC',
         steps: [
           'Choose Mine / My team / Everyone.',
-          'Keep “Client Category” in the grouping list on the right.',
+          'Keep “Client Category” on at the top left.',
           'Read the red “No SPOC” column.',
           'Click a number to open exactly those clients.',
         ],
@@ -686,16 +686,15 @@ export const HOME_PAGES: ManualPage[] = [
       {
         task: 'Compare business units or states',
         steps: [
-          'Open the grouping list above the table (it says “Client Category”).',
-          'Pick Business Unit, Service Line or State.',
-          'The rows change to that grouping; the last row “All” is the total.',
+          'Click Business Unit, Service Line or State at the top left.',
+          'The rows change to that grouping; the last row “All” is the total, and “N/A” is clients without a value.',
         ],
       },
       {
         task: 'Download the report for Excel',
         steps: [
           'Set the switches and grouping you want.',
-          'Click Export — a CSV file with the total row downloads.',
+          'Click Export CSV — a file with the total row downloads.',
         ],
       },
     ],
@@ -717,16 +716,16 @@ export const HOME_PAGES: ManualPage[] = [
         does: 'Counts only clients whose name matches.',
       },
       {
-        label: 'Grouping list (Client Category / Business Unit / Service Line / State)',
+        label: 'Client Category / Business Unit / Service Line / State',
         does: 'Chooses what each row stands for.',
       },
       {
-        label: 'Export',
+        label: 'Export CSV',
         does: 'Downloads the table, with the “All” total row, as CSV.',
       },
       {
         label: 'Any number in the table',
-        does: 'Opens those records — client columns open the Clients list, SPOC columns open the Dashboard table — already filtered.',
+        does: 'Opens exactly those clients or SPOCs in a pop-up, 100 at a time. “Open in main table” shows them on the Dashboard instead.',
       },
     ],
     tips: [

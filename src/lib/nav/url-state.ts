@@ -21,7 +21,7 @@
 
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 
 /** what a URL can carry. The DEFAULT's type decides how the value is read back. */
@@ -96,10 +96,19 @@ export function useUrlState<T extends Record<string, UrlValue>>(defaults: T): Ur
     return out;
   }, [qs, keys, dflt]);
 
+  // Two quick clicks: the address changes a moment AFTER set(), so the second click would start from the old one and
+  // drop the first. Until the address catches up, set() continues from what it asked for last.
+  const asked = useRef<string[]>([]);
+  useEffect(() => {
+    const at = asked.current.indexOf(liveQs);
+    // caught up, or somebody else moved the address (Back, a link): nothing is on its way any more
+    if (away || at === -1 || at === asked.current.length - 1) asked.current = [];
+  }, [liveQs, away]);
+
   /** build the query string this patch produces, dropping anything at its default */
   const build = useCallback(
-    (patch: Partial<T>) => {
-      const next = new URLSearchParams(qs);
+    (patch: Partial<T>, from: string = qs) => {
+      const next = new URLSearchParams(from);
       for (const k of Object.keys(patch) as (keyof T & string)[]) {
         const v = patch[k] as UrlValue;
         const enc = encode(v);
@@ -115,15 +124,19 @@ export function useUrlState<T extends Record<string, UrlValue>>(defaults: T): Ur
   const set = useCallback(
     (patch: Partial<T>, opts?: { push?: boolean }) => {
       if (away) return; // not our address right now
-      const url = build(patch);
+      const url = build(patch, asked.current.at(-1));
+      const next = url.split('?')[1] ?? '';
+      if (next !== qs || asked.current.length) asked.current.push(next);
       if (opts?.push) router.push(url, { scroll: false });
       else router.replace(url, { scroll: false });
     },
-    [build, router, away]
+    [build, router, away, qs]
   );
 
   const reset = useCallback(() => {
-    if (!away) router.replace(home, { scroll: false });
+    if (away) return;
+    asked.current = [];
+    router.replace(home, { scroll: false });
   }, [router, home, away]);
 
   return {

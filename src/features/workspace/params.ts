@@ -168,3 +168,26 @@ export function spocParamsFromState(u: WsState, extra: SpocParamsExtra = {}): Pa
     sortDir: extra.sortDir,
   };
 }
+
+/**
+ * The same slice for the figures (cards, chips, charts, Category Report): owner, BU, SL and the segment
+ * tab go as their own parameters, every other filter rides in `f` as one query string that the API reads
+ * with the SPOC list's rules (the list's `state` is the SPOC's; the figures' own `state` is the client's).
+ */
+export function coverageParams(spocParams: Params, owner: string): Params {
+  const f = new URLSearchParams();
+  for (const [k, v] of Object.entries(spocParams)) {
+    if (NOT_IN_F.has(k) || v === undefined || v === null || v === '') continue;
+    f.append(k, String(v));
+  }
+  return {
+    f: f.toString() || undefined,
+    owner,
+    businessUnitId: spocParams.businessUnitId,
+    serviceLineId: spocParams.serviceLineId,
+    segment: spocParams.segment,
+  };
+}
+const NOT_IN_F = new Set([
+  'handledBy', 'businessUnitId', 'serviceLineId', 'segment', 'page', 'limit', 'sortBy', 'sortDir',
+]);

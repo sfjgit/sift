@@ -37,7 +37,9 @@ import type {
   CoverageTrends,
   CoverageField,
   CoverageGroupBy,
-  CoverageReportRow,
+  CoverageReport,
+  CoverageReportClients,
+  CoverageReportSpocs,
   SpocSummary,
   KeyAccountClient,
   KeyAccountSpoc,
@@ -123,7 +125,13 @@ import type {
   SpocMessage,
   CampaignTemplate,
 } from '@/types/campaigns';
-import type { FilterOption, LeadStage, SpocFilterOptions, SpocIdListInfo, SpocRowExtras } from '@/types/crm';
+import type {
+  FilterOption,
+  LeadStage,
+  SpocFilterOptions,
+  SpocIdListInfo,
+  SpocRowExtras,
+} from '@/types/crm';
 import type {
   AppNotification,
   AuthLog,
@@ -328,7 +336,8 @@ export const spocsApi = {
   toggleKeyAccount: (id: string) => api.post<Spoc>(`/spocs/${id}/key-account`),
   /** paint-first: the deferred per-row enrichment (campaign/WhatsApp ticks, Calendly, assigned
    *  sales, comments, open tasks, CASPA ids, programs, campaigns-run) for one visible page of ids */
-  rowExtras: (ids: string[]) => api.post<Record<string, SpocRowExtras>>('/spocs/row-extras', { ids }),
+  rowExtras: (ids: string[]) =>
+    api.post<Record<string, SpocRowExtras>>('/spocs/row-extras', { ids }),
   /** what goes IN the filter dropdowns — the values the data actually holds */
   filterOptions: () => api.get<SpocFilterOptions>('/spocs/filter-options'),
   /** one dropdown's values under every OTHER filter set (CASPA's faceted filter_options) */
@@ -672,8 +681,13 @@ export const callPriorityApi = {
   history: (spocId: string) =>
     api.get<import('@/types/callPriority').CallEvent[]>(`/spocs/${spocId}/calls`),
   /** 🎯 Pre MQL / MQL / SQL — derived from replies, meetings, deals */
-  leads: (params?: { from?: string; to?: string; userId?: string; owner?: 'me' | 'team' | 'all'; f?: string }) =>
-    api.get<import('@/types/callPriority').LeadsBoard>('/leads', params),
+  leads: (params?: {
+    from?: string;
+    to?: string;
+    userId?: string;
+    owner?: 'me' | 'team' | 'all';
+    f?: string;
+  }) => api.get<import('@/types/callPriority').LeadsBoard>('/leads', params),
   /** CASPA "📞 Added" + "＋ Add Pre MQL" */
   manual: () => api.get<import('@/types/callPriority').PreMqlEntry[]>('/leads/manual'),
   lookup: (email: string) =>
@@ -747,7 +761,12 @@ export const coverageApi = {
   by: (field: CoverageField, params?: ListParams) =>
     api.get<CoverageBar[]>('/dashboard/coverage/by', { ...params, field }),
   report: (groupBy: CoverageGroupBy, params?: ListParams) =>
-    api.get<CoverageReportRow[]>('/dashboard/coverage/report', { ...params, groupBy }),
+    api.get<CoverageReport>('/dashboard/coverage/report', { ...params, groupBy }),
+  /** the clients / SPOCs behind one of its numbers */
+  reportClients: (params: ListParams) =>
+    api.get<CoverageReportClients>('/dashboard/coverage/report/clients', params),
+  reportSpocs: (params: ListParams) =>
+    api.get<CoverageReportSpocs>('/dashboard/coverage/report/spocs', params),
   // SL1 — CASPA's 🎯 SPOC Summary
   spocSummary: (groupBy: 'designation' | 'role', params?: ListParams) =>
     api.get<SpocSummary>('/dashboard/coverage/spoc-summary', { ...params, groupBy }),
