@@ -741,7 +741,7 @@ export const HOME_PAGES: ManualPage[] = [
     title: 'Call priority',
     group: 'Home',
     perm: 'spocs.read',
-    what: 'Your call list for today: SPOCs a campaign mailed on the previous working day, whose client has an Assigned Sales and who have a 10-digit mobile. Enterprise CSR clients (tagged CSR-NEW) are on the list of their Assigned Sales; every other SPOC is on the list of the person who added it. Each row has the update to save after the call.',
+    what: 'Your call list for today: SPOCs a campaign mailed on the previous working day, whose client has an Assigned Sales and who have a 10-digit mobile. Enterprise SPOCs are on the list of the Assigned Sales of their service line: CSR (clients tagged CSR-NEW), KaaS or TaaS. Every other SPOC, and one whose salesperson has left, is on the list of the person who added it. Each row has the update to save after the call.',
     when: 'CSR / sales callers every morning — call each SPOC, then update the row. On Monday it shows Friday’s campaigns.',
     howTo: [
       {
@@ -807,7 +807,7 @@ export const HOME_PAGES: ManualPage[] = [
     ],
     tips: [
       'Save right after each call — the numbers here and the 🔔 waiting number update from it.',
-      'If a SPOC you expected is missing, check that the client has an Assigned Sales and the SPOC has a 10-digit mobile. For an Enterprise CSR client, the Assigned Sales must be you.',
+      'If a SPOC you expected is missing, check that the client has an Assigned Sales and the SPOC has a 10-digit mobile. For an Enterprise SPOC, you must be the Assigned Sales of its service line.',
       'A SPOC name you cannot click is on your list as Assigned Sales only: call and save the update here; the full record opens for the person who added it.',
       'On the dashboard, the number on the Call priority button is the number of rows it opens.',
     ],

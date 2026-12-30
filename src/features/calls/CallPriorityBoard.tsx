@@ -357,7 +357,7 @@ export function CallPriorityBoard() {
           {data ? fmtNumber(data.rows.length) : '…'} SPOC(s) from the campaigns of{' '}
           <b>{activeDay ? dayLabel(activeDay, true) : 'the previous working day'}</b>
           {mine
-            ? ' · assigned to you (Enterprise CSR) or added by you'
+            ? ' · assigned to you (Enterprise) or added by you'
             : team
               ? ' · assigned to or added by your team'
               : ''}{' '}
