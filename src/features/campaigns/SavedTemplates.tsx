@@ -12,11 +12,14 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Download, FileText, RefreshCw, Trash2 } from 'lucide-react';
+import { Download, FileText } from 'lucide-react';
+import { CONTROL, PICK_BTN } from '@/components/caspa/kit';
 import { Button } from '@/components/ui/button';
+import { FULLSCREEN_DIALOG } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api/client';
 import { fmtNumber } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import { STAGE_LABEL, TemplatePreviewDialog, type PreviewStage } from './TemplatePreview';
 import { PaneShell } from './PaneShell';
 
@@ -267,8 +270,9 @@ export function SavedTemplatesDialog({
   return (
     <PaneShell
       inline={inline}
+      bare
       onClose={onClose}
-      className="sm:max-w-[95vw]"
+      className={cn(FULLSCREEN_DIALOG, 'gap-3 overflow-y-auto p-4 *:shrink-0')}
       title={<>🗂 Saved templates</>}
       description={
         <>
@@ -282,32 +286,15 @@ export function SavedTemplatesDialog({
         </>
       }
     >
-      <div className="flex flex-wrap items-end gap-2">
-        <label className="flex flex-col gap-0.5 text-[11px] text-muted-foreground">
-          Saved from
-          <Input
-            type="date"
-            className="h-8 w-36"
-            value={from}
-            onChange={e => (setFrom(e.target.value), setPage(1))}
-          />
-        </label>
-        <label className="flex flex-col gap-0.5 text-[11px] text-muted-foreground">
-          to
-          <Input
-            type="date"
-            className="h-8 w-36"
-            value={to}
-            onChange={e => (setTo(e.target.value), setPage(1))}
-          />
-        </label>
-        {(from || to) && (
-          <Button size="sm" variant="ghost" onClick={() => (setFrom(''), setTo(''), setPage(1))}>
-            Clear dates
-          </Button>
-        )}
+      <div className="flex flex-wrap items-center gap-3 text-xs">
+        <input
+          value={find}
+          onChange={e => (setFind(e.target.value), setPage(1))}
+          placeholder="Search SPOC, client or subject…"
+          className={cn(CONTROL, 'w-60')}
+        />
         <select
-          className={SELECT}
+          className={cn(CONTROL, 'w-auto max-w-60')}
           value={client}
           onChange={e => (setClient(e.target.value), setPage(1))}
           aria-label="Client"
@@ -319,42 +306,38 @@ export function SavedTemplatesDialog({
             </option>
           ))}
         </select>
-        <Input
-          value={find}
-          onChange={e => (setFind(e.target.value), setPage(1))}
-          placeholder="SPOC, client, email, subject, angle…"
-          className="h-8 w-60"
-        />
-        <label className="flex items-center gap-1 text-xs text-muted-foreground">
+        <label className="inline-flex items-center gap-1.5">
+          From
           <input
-            type="checkbox"
-            checked={useFilters}
-            onChange={e => (setUseFilters(e.target.checked), setSel(new Set()), setPage(1))}
+            type="date"
+            className={cn(CONTROL, 'w-36')}
+            value={from}
+            title="Saved from this day"
+            onChange={e => (setFrom(e.target.value), setPage(1))}
           />
-          Workspace filters
+        </label>
+        <label className="inline-flex items-center gap-1.5">
+          To
+          <input
+            type="date"
+            className={cn(CONTROL, 'w-36')}
+            value={to}
+            title="Saved up to this day"
+            onChange={e => (setTo(e.target.value), setPage(1))}
+          />
         </label>
         <Button
           size="sm"
-          variant="outline"
-          onClick={() => (setSel(new Set()), refresh())}
-          title="Reload"
+          className={PICK_BTN}
+          disabled={!from && !to}
+          onClick={() => (setFrom(''), setTo(''), setPage(1))}
         >
-          <RefreshCw /> Refresh
+          ✕ Dates
         </Button>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs text-muted-foreground">
-          {fmtNumber(rows.length)} saved template{rows.length === 1 ? '' : 's'}
-          {rows.length !== all.length ? ` of ${fmtNumber(all.length)}` : ''} · {fmtNumber(sel.size)}{' '}
-          selected
-          {q.data && q.data.total > all.length
-            ? ` · newest ${fmtNumber(all.length)} of ${fmtNumber(q.data.total)} loaded — narrow the dates`
-            : ''}
-        </span>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+        <span className="ml-auto flex flex-wrap items-center gap-2">
           <Button
             size="sm"
+            className={PICK_BTN}
             disabled={!onUse || !sel.size}
             title="Create & Assign a campaign from the ticked SPOCs, with their saved personalised mails"
             onClick={() => {
@@ -369,9 +352,42 @@ export function SavedTemplatesDialog({
           >
             ✓ Use selected for assigning
           </Button>
-          <Button size="sm" variant="outline" onClick={deleteSelected} disabled={busy || !sel.size}>
-            <Trash2 /> Delete selected
+          <Button
+            size="sm"
+            className={PICK_BTN}
+            onClick={deleteSelected}
+            disabled={busy || !sel.size}
+          >
+            🗑 Delete selected
           </Button>
+          <Button size="sm" className={PICK_BTN} onClick={() => (setSel(new Set()), refresh())}>
+            ↻ Refresh
+          </Button>
+        </span>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted-foreground">
+        <span>
+          <b className="text-foreground">{fmtNumber(rows.length)}</b> saved template
+          {rows.length === 1 ? '' : 's'}
+          {rows.length !== all.length ? ` of ${fmtNumber(all.length)}` : ''} · {fmtNumber(sel.size)}{' '}
+          selected
+          {q.data && q.data.total > all.length
+            ? ` · newest ${fmtNumber(all.length)} of ${fmtNumber(q.data.total)} loaded — narrow the dates`
+            : ''}
+          {spent ? ` · ~$${spent.toFixed(2)} of Claude time banked` : ''} ·{' '}
+          {q.data?.canSeeAll ? 'everyone’s templates' : 'templates you wrote'} · greyed rows were
+          already used in a campaign
+        </span>
+        <span className="ml-auto flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-1.5">
+            <input
+              type="checkbox"
+              checked={useFilters}
+              onChange={e => (setUseFilters(e.target.checked), setSel(new Set()), setPage(1))}
+            />
+            Follow the dashboard filters
+          </label>
           <Button size="sm" variant="outline" onClick={clearMine} disabled={busy}>
             Delete all mine
           </Button>
@@ -388,11 +404,11 @@ export function SavedTemplatesDialog({
                 title="Delete old: templates last saved before this day"
               />
               <Button size="sm" variant="outline" onClick={purge} disabled={busy || !purgeDay}>
-                <Trash2 /> Delete old
+                Delete old
               </Button>
             </>
           )}
-        </div>
+        </span>
       </div>
 
       <div className="crm-box crm-scroll max-h-[58vh]">

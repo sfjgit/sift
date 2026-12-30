@@ -14,6 +14,8 @@ test('📎 Create & Assign fills the stages from a Word file', async ({ page }) 
   page.on('console', m => {
     if (m.type() === 'error' && !/\/api\/media\//.test(m.location().url)) errors.push(m.text());
   });
+  // the unread-notifications pop-up can open over the screen at any moment
+  await page.addLocatorHandler(page.getByRole('button', { name: 'Later' }), b => b.click());
   await page.goto('/dashboard', { timeout: 150_000, waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: 'Campaigns', exact: true }).click();
   await page.getByRole('menuitem', { name: 'All campaign panes' }).click();

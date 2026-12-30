@@ -12,14 +12,16 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Megaphone } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
+import { CONTROL, SegSwitch, StripTab } from '@/components/caspa/kit';
 import { Button } from '@/components/ui/button';
-import { campaignApprovalsApi } from '@/lib/api/endpoints';
+import { campaignApprovalsApi, spocsApi } from '@/lib/api/endpoints';
+import { fmtNumber } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import { CampaignHistoryDialog } from './CampaignHistory';
 import { ChannelPane, LinkedinPane } from './ChannelViews';
 import { CreateAssignDialog } from './CreateAssign';
-import { CoverageChips, MailStatusDialog } from './MailStatus';
+import { CoverageClients, CoverageTabs, MailStatusDialog, type Which } from './MailStatus';
 import { MyClaudeKeyDialog } from './MyClaudeKey';
 import { PtplQueuePane } from './PersonalMails';
 import { AutoCampaignPane } from './AutoCampaign';
@@ -30,7 +32,15 @@ import { WhatsAppPane, type WaTab } from './WhatsAppTabs';
 import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon';
 
 export type Channel = 'email' | 'wa' | 'both' | 'li';
-export type Tab = 'status' | 'create' | 'templates' | 'queue' | 'auto' | 'sender' | 'postcamp' | 'history';
+export type Tab =
+  | 'status'
+  | 'create'
+  | 'templates'
+  | 'queue'
+  | 'auto'
+  | 'sender'
+  | 'postcamp'
+  | 'history';
 
 const CHANNELS: [Channel, string][] = [
   ['email', '✉️ Email'],
@@ -38,11 +48,12 @@ const CHANNELS: [Channel, string][] = [
   ['both', '✉️+💬 Email & WhatsApp'],
   ['li', '🔗 LinkedIn'],
 ];
+// CASPA's five, in its order, then the panes CASPA keeps elsewhere
 const EMAIL_TABS: [Tab, string, string][] = [
   [
     'status',
     'Mail Status',
-    'Where the SPOCs in these filters stand: fresh, mailed, each follow-up; clients done / not done',
+    'Where the SPOCs in these filters stand: never contacted, mailed, each follow-up',
   ],
   [
     'create',
@@ -50,6 +61,16 @@ const EMAIL_TABS: [Tab, string, string][] = [
     'Tick SPOCs, pick date and mails, assign to your sender mailboxes, send for approval',
   ],
   ['templates', 'Templates', 'The personalised mails already written per SPOC'],
+  [
+    'sender',
+    'Sender Report',
+    'Mails by sender domain / email — delivered, opened, clicked, bounced',
+  ],
+  [
+    'postcamp',
+    '📈 Post Campaign',
+    'Pre / post campaign analysis: who was targeted, what happened, which audience responds; WhatsApp beside it',
+  ],
   [
     'queue',
     '✍️ Writing queue',
@@ -60,15 +81,9 @@ const EMAIL_TABS: [Tab, string, string][] = [
     '⚡ Auto-Campaign',
     'Pick 2 SPOCs per client for every sales person, write their mails, one campaign each — or let the auto-pilot do it daily',
   ],
-  ['sender', 'Sender Report', 'Mails by sender domain / email — delivered, opened, clicked, bounced'],
-  [
-    'postcamp',
-    '📈 Post Campaign',
-    'Pre / post campaign analysis: who was targeted, what happened, which audience responds; WhatsApp beside it',
-  ],
   [
     'history',
-    'Campaign History',
+    '📜 History',
     'Every e-mail campaign with its clients, SPOCs, mails sent and pending',
   ],
 ];
@@ -106,15 +121,31 @@ export function CampaignHubContent({
   // The Mail Status chip filters WITHIN the hub (CASPA): picking a stage shows those SPOCs here,
   // it does NOT close the hub and bounce to the main roster.
   const [stage, setStage] = useState<string | undefined>(mailStage);
+  /** a coverage tab (Total / Done / Not Done Clients) is open instead of a pane */
+  const [cover, setCover] = useState<Which | null>(null);
+  const [spocBy, setSpocBy] = useState('');
+  const [assigned, setAssigned] = useState('');
   const [keyOpen, setKeyOpen] = useState(false);
   const [preset, setPreset] = useState<{ spocIds: string[]; category: string } | undefined>();
 
-  const hubParams = useMemo(() => ({ ...params, segment: seg || undefined }), [params, seg]);
+  const base = useMemo(() => ({ ...params, segment: seg || undefined }), [params, seg]);
+  const hubParams = useMemo(
+    () => ({
+      ...base,
+      ...(spocBy && { handlerId: spocBy }),
+      ...(assigned && { assignedTo: assigned }),
+    }),
+    [base, spocBy, assigned]
+  );
   const filterCount = useMemo(
     () =>
       Object.entries(params).filter(
         ([k, v]) =>
-          !IGNORE.has(k) && v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && !v.length)
+          !IGNORE.has(k) &&
+          v !== undefined &&
+          v !== null &&
+          v !== '' &&
+          !(Array.isArray(v) && !v.length)
       ).length,
     [params]
   );
@@ -124,83 +155,58 @@ export function CampaignHubContent({
   });
   // On a page the panes have nowhere to "close" to, so closing is a no-op there.
   const close = onClose ?? (() => {});
+  const pane = chan !== 'email' ? null : cover ? 'cover' : tab;
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
-      {/* header strip (plain markup so it works on a page and in a dialog) */}
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="flex items-center gap-2 text-lg font-semibold">
+      {/* header, as CASPA: the title, then one line with the filters and the splits */}
+      <div className="border-b pb-2.5">
+        <h2 className="flex items-center gap-2 text-lg font-bold">
           {chan === 'wa' ? (
             <>
               <WhatsAppIcon className="size-5 text-[#128C7E]" /> WhatsApp Pre-Campaign
             </>
           ) : (
-            <>
-              <Megaphone className="size-5 text-violet-600" /> Campaigns
-            </>
+            <>📣 Campaigns</>
           )}
         </h2>
-        <span className="text-sm text-muted-foreground">
-          Based on the current dashboard filters &amp; your scope
-        </span>
-        {onEditFilters && (
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-7"
-            onClick={onEditFilters}
-            title="Change the dashboard filters — every tab here follows them"
-          >
-            🔍 Filters{filterCount ? ` (${filterCount})` : ''}
-          </Button>
-        )}
-        <span className="inline-flex flex-wrap gap-1" title="Split by client industry">
-          {SEGMENTS.map(([v, l]) => (
-            <button
-              key={v || 'all'}
-              type="button"
-              onClick={() => setSeg(v)}
-              className={`rounded-full border px-2 py-0.5 text-xs ${seg === v ? 'border-primary bg-primary text-primary-foreground' : 'hover:bg-muted'}`}
-            >
-              {l}
-            </button>
-          ))}
-        </span>
-      </div>
-
-      {/* channel bar: each channel shows only its own tabs */}
-      <div className="flex flex-wrap gap-1 border-b pb-2">
-        {CHANNELS.map(([c, l]) => (
-          <Button key={c} size="sm" variant={chan === c ? 'default' : 'ghost'} onClick={() => setChan(c)}>
-            {l}
-          </Button>
-        ))}
-        {chan === 'email' && tab === 'create' && <CoverageChips params={hubParams} />}
-      </div>
-
-      {chan === 'email' && (
-        <div className="flex flex-wrap items-center gap-1">
-          {EMAIL_TABS.map(([t, l, hint]) => (
+        <div className="mt-1 flex flex-wrap items-center gap-2.5">
+          <span className="text-xs">Based on the current dashboard filters &amp; your scope</span>
+          {onEditFilters && (
             <Button
-              key={t}
               size="sm"
-              variant={tab === t ? 'secondary' : 'ghost'}
-              title={hint}
-              onClick={() => setTab(t)}
+              variant="outline"
+              onClick={onEditFilters}
+              title="Change the dashboard filters — every tab here follows them"
             >
-              {l}
-            </Button>
-          ))}
-          <Button size="sm" variant="ghost" asChild title="E-mail campaigns waiting for your approval">
-            <Link href="/campaign-approvals">
-              ✅ Email Approvals
-              {approvals.data?.mine ? (
-                <span className="ml-1 rounded-full bg-destructive px-1.5 text-[10px] text-white">
-                  {approvals.data.mine}
+              🔍 Filters
+              {filterCount > 0 && (
+                <span className="rounded-full bg-amber-600 px-1.5 text-[11px] font-bold text-white">
+                  {filterCount}
                 </span>
-              ) : null}
-            </Link>
-          </Button>
+              )}
+            </Button>
+          )}
+          <SegSwitch
+            value={seg}
+            onChange={setSeg}
+            options={SEGMENTS}
+            title="Split by client industry"
+          />
+          <PeopleSelect
+            facet="handlerId"
+            all="All SPOC By"
+            params={base}
+            value={spocBy}
+            onChange={setSpocBy}
+          />
+          <PeopleSelect
+            facet="assignedTo"
+            all="All Assigned Sales"
+            params={base}
+            value={assigned}
+            onChange={setAssigned}
+          />
           <Button
             size="sm"
             variant="ghost"
@@ -211,10 +217,62 @@ export function CampaignHubContent({
             🔑 My Claude key
           </Button>
         </div>
+      </div>
+
+      {/* channel bar: each channel shows only its own tabs */}
+      <div className="flex flex-wrap gap-2">
+        {CHANNELS.map(([c, l]) => (
+          <button
+            key={c}
+            type="button"
+            aria-pressed={chan === c}
+            onClick={() => setChan(c)}
+            className={cn(
+              'rounded-lg border px-4 py-1.5 text-sm font-bold',
+              chan === c ? 'border-blue-800 bg-blue-800 text-white shadow-sm' : 'hover:bg-muted'
+            )}
+          >
+            {l}
+          </button>
+        ))}
+      </div>
+
+      {chan === 'email' && (
+        <div className="flex flex-wrap items-end border-b">
+          {EMAIL_TABS.map(([t, l, hint]) => (
+            <StripTab
+              key={t}
+              on={tab === t && !cover}
+              title={hint}
+              onClick={() => {
+                setTab(t);
+                setCover(null);
+              }}
+            >
+              {l}
+            </StripTab>
+          ))}
+          <Link
+            href="/campaign-approvals"
+            title="E-mail campaigns waiting for your approval"
+            className="-mb-px border-b-[3px] border-transparent px-3.5 py-2 text-[13px] font-semibold whitespace-nowrap hover:underline"
+          >
+            ✅ Approvals
+            {approvals.data?.mine ? (
+              <span className="ml-1 rounded-full bg-destructive px-1.5 text-[10px] text-white">
+                {approvals.data.mine}
+              </span>
+            ) : null}
+          </Link>
+          <CoverageTabs params={hubParams} active={cover} onPick={setCover} />
+        </div>
       )}
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {chan === 'email' && tab === 'status' && (
+        {pane === 'cover' && cover && (
+          <CoverageClients key={cover} params={hubParams} which={cover} />
+        )}
+        {pane === 'status' && (
           <MailStatusDialog
             inline
             params={hubParams}
@@ -223,7 +281,7 @@ export function CampaignHubContent({
             onClose={close}
           />
         )}
-        {chan === 'email' && tab === 'create' && (
+        {pane === 'create' && (
           <CreateAssignDialog
             key={preset ? preset.spocIds.join(',') : 'free'}
             inline
@@ -232,7 +290,7 @@ export function CampaignHubContent({
             onClose={close}
           />
         )}
-        {chan === 'email' && tab === 'templates' && (
+        {pane === 'templates' && (
           <SavedTemplatesDialog
             inline
             params={hubParams}
@@ -243,11 +301,11 @@ export function CampaignHubContent({
             }}
           />
         )}
-        {chan === 'email' && tab === 'queue' && <PtplQueuePane />}
-        {chan === 'email' && tab === 'auto' && <AutoCampaignPane params={hubParams} />}
-        {chan === 'email' && tab === 'sender' && <SenderReportDialog inline params={hubParams} onClose={close} />}
-        {chan === 'email' && tab === 'postcamp' && <PostCampaignPane />}
-        {chan === 'email' && tab === 'history' && <CampaignHistoryDialog inline onClose={close} />}
+        {pane === 'queue' && <PtplQueuePane />}
+        {pane === 'auto' && <AutoCampaignPane params={hubParams} />}
+        {pane === 'sender' && <SenderReportDialog inline params={hubParams} onClose={close} />}
+        {pane === 'postcamp' && <PostCampaignPane />}
+        {pane === 'history' && <CampaignHistoryDialog inline onClose={close} />}
 
         {chan === 'wa' && (
           <div className="p-2">
@@ -259,5 +317,41 @@ export function CampaignHubContent({
       </div>
       {keyOpen && <MyClaudeKeyDialog onClose={() => setKeyOpen(false)} />}
     </div>
+  );
+}
+
+/** CASPA's "All SPOC By" / "All Assigned" dropdowns: only the people behind the current filters, with counts */
+function PeopleSelect({
+  facet,
+  all,
+  params,
+  value,
+  onChange,
+}: {
+  facet: 'handlerId' | 'assignedTo';
+  all: string;
+  params: object;
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const q = useQuery({
+    queryKey: ['spocs', 'facet', facet, params],
+    queryFn: () => spocsApi.facet({ ...params, key: facet }),
+    staleTime: 60_000,
+  });
+  return (
+    <select
+      className={cn(CONTROL, 'h-8 w-auto max-w-52')}
+      value={value}
+      onChange={e => onChange(e.target.value)}
+      aria-label={all}
+    >
+      <option value="">{all}</option>
+      {(q.data ?? []).map(o => (
+        <option key={o.value} value={o.value}>
+          {o.label} ({fmtNumber(o.count)})
+        </option>
+      ))}
+    </select>
   );
 }

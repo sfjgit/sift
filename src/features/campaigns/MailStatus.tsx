@@ -11,8 +11,10 @@
 
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { Count, PickPill, StripTab } from '@/components/caspa/kit';
 import { Button } from '@/components/ui/button';
+import { FULLSCREEN_DIALOG } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api/client';
 import { fmtNumber } from '@/lib/format';
@@ -29,13 +31,13 @@ export function moneyCell(v: string | null | undefined): string {
 }
 
 export const MAIL_STAGES = [
-  { value: 'fresh', label: 'Never contacted' },
+  { value: 'fresh', label: 'Never Contacted' },
   { value: 's0', label: 'First Contact' },
   { value: 's1', label: 'Follow-up 1' },
   { value: 's2', label: 'Follow-up 2' },
   { value: 's3', label: 'Follow-up 3' },
   { value: 's4', label: 'Follow-up 4' },
-  { value: 's5', label: 'Follow-up 5+' },
+  { value: 's5', label: 'Follow-up 5' },
 ] as const;
 export const mailStageLabel = (v: string) => MAIL_STAGES.find(s => s.value === v)?.label ?? v;
 
@@ -58,7 +60,7 @@ interface CoverageRow {
   mailed: number;
   fresh: number;
 }
-type Which = 'clients' | 'done' | 'notdone';
+export type Which = 'clients' | 'done' | 'notdone';
 
 export function MailStatusDialog({
   params,
@@ -80,23 +82,16 @@ export function MailStatusDialog({
     queryFn: () => api.get<MailStatusData>('/spocs/mail-status', params),
   });
   const [which, setWhich] = useState<Which | null>(null);
-  const c = q.data?.coverage;
   // CASPA always has a stage selected and shows its SPOC table — default to Never Contacted so the
   // table is there on open, never a blank pane.
   const effective = active || 'fresh';
 
-  const cov: { label: string; n?: number; sub?: string; which?: Which }[] = [
-    { label: 'Total Clients', n: c?.totalClients, which: 'clients' },
-    { label: 'Total SPOCs', n: c?.totalSpocs, sub: `${fmtNumber(c?.mailedSpocs ?? 0)} mailed` },
-    { label: 'Done', n: c?.doneClients, sub: 'every SPOC mailed', which: 'done' },
-    { label: 'Not Done', n: c?.notDoneClients, sub: 'SPOCs never contacted', which: 'notdone' },
-  ];
-
   return (
     <PaneShell
       inline={inline}
+      bare
       onClose={onClose}
-      className="sm:max-w-4xl"
+      className={cn(FULLSCREEN_DIALOG, 'gap-3 overflow-y-auto p-4 *:shrink-0')}
       title={<>📧 Mail Status</>}
       description={
         <>
@@ -107,207 +102,216 @@ export function MailStatusDialog({
     >
       {q.isError && <p className="text-sm text-destructive">Could not load.</p>}
 
-      <section className="flex flex-col gap-2">
-        <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-          Coverage
-        </h3>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {cov.map(x => (
-            <button
-              key={x.label}
-              type="button"
-              disabled={!x.which}
-              onClick={() => x.which && setWhich(w => (w === x.which ? null : x.which!))}
-              data-active={!!x.which && which === x.which}
-              className={cn(
-                'flex flex-col items-start rounded-md border px-3 py-2 text-left',
-                x.which && 'hover:bg-muted/60',
-                'data-[active=true]:border-primary data-[active=true]:bg-primary/5'
-              )}
-            >
-              <span className="text-xs text-muted-foreground">{x.label}</span>
-              <span className="text-xl font-semibold tabular">
-                {q.isLoading ? '…' : fmtNumber(x.n ?? 0)}
-              </span>
-              {x.sub && <span className="text-[11px] text-muted-foreground">{x.sub}</span>}
-            </button>
-          ))}
+      {/* the hub shows the coverage beside its tabs; the stand-alone pop-up has no tabs, so here */}
+      {!inline && (
+        <div className="flex border-b">
+          <CoverageTabs
+            params={params}
+            active={which}
+            onPick={w => setWhich(x => (x === w ? null : w))}
+          />
         </div>
-      </section>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {MAIL_STAGES.map(s => (
+          <PickPill
+            key={s.value}
+            on={effective === s.value && !which}
+            onClick={() => {
+              setWhich(null);
+              onStage(s.value);
+            }}
+            title={
+              s.value === 'fresh'
+                ? 'SPOCs never put in an email campaign'
+                : `SPOCs who received ${s.label} (or a later mail)`
+            }
+            count={{ n: q.data?.stages[s.value] ?? (q.data ? 0 : undefined), failed: q.isError }}
+          >
+            {s.label}
+          </PickPill>
+        ))}
+      </div>
 
-      <section className="flex flex-col gap-2">
-        <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-          Mail Status — received
-        </h3>
-        <div className="flex flex-wrap gap-1.5">
-          {MAIL_STAGES.map(s => (
-            <button
-              key={s.value}
-              type="button"
-              onClick={() => onStage(s.value)}
-              data-active={effective === s.value}
-              title={
-                s.value === 'fresh'
-                  ? 'SPOCs never put in an email campaign'
-                  : `SPOCs who received ${s.label} (or a later mail)`
-              }
-              className={cn(
-                'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium hover:bg-muted/60',
-                'data-[active=true]:border-primary data-[active=true]:bg-primary data-[active=true]:text-primary-foreground'
-              )}
-            >
-              {s.label}
-              <span className="tabular opacity-70">
-                {q.isLoading ? '…' : fmtNumber(q.data?.stages[s.value] ?? 0)}
-              </span>
-            </button>
-          ))}
-        </div>
-      </section>
-
-      {/* The picked stage (Never Contacted by default) lists its SPOCs right here (CASPA): the table
-          lives in the pane, it no longer bounces to the main roster. A coverage figure lists its
-          clients below. */}
-      <StageSpocs params={params} stage={effective} />
-      {which && <CoverageClients params={params} which={which} />}
+      {which ? (
+        <CoverageClients key={which} params={params} which={which} />
+      ) : (
+        <StageSpocs params={params} stage={effective} />
+      )}
     </PaneShell>
   );
 }
 
-/** CASPA's four coverage counts beside the tabs, while a campaign is being made */
-export function CoverageChips({ params }: { params: object }) {
+/** CASPA's four coverage tabs at the right of the tab strip; the client counts open their list */
+export function CoverageTabs({
+  params,
+  active,
+  onPick,
+}: {
+  params: object;
+  active: Which | null;
+  onPick: (w: Which) => void;
+}) {
   const q = useQuery({
     queryKey: ['spocs', 'mail-status', params],
     queryFn: () => api.get<MailStatusData>('/spocs/mail-status', params),
   });
   const c = q.data?.coverage;
-  const chips: [string, number | undefined, string][] = [
-    ['Total Clients', c?.totalClients, 'bg-muted'],
-    ['Total SPOCs', c?.totalSpocs, 'bg-muted'],
-    ['Done Clients', c?.doneClients, 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'],
-    ['Not Done Clients', c?.notDoneClients, 'bg-destructive/10 text-destructive'],
-  ];
+  const tab = (w: Which, label: string, n?: number, tone?: 'good' | 'bad') => (
+    <StripTab small on={active === w} onClick={() => onPick(w)} title={`List the ${label}`}>
+      {label} <Count n={n} tone={tone} failed={q.isError} />
+    </StripTab>
+  );
   return (
-    <span className="ml-auto flex flex-wrap items-center gap-4 text-xs font-semibold">
-      {chips.map(([l, n, cls]) => (
-        <span key={l} className="inline-flex items-center gap-1.5">
-          {l}
-          <span className={cn('rounded-full px-2 py-0.5 tabular', cls)}>
-            {q.isError ? '—' : n === undefined ? '…' : fmtNumber(n)}
-          </span>
-        </span>
-      ))}
+    <span className="ml-auto flex flex-wrap items-end border-l pl-2">
+      {tab('clients', 'Total Clients', c?.totalClients)}
+      <span className="inline-flex items-center gap-1.5 border-b-[3px] border-transparent px-2.5 py-2 text-xs font-semibold">
+        Total SPOCs <Count n={c?.totalSpocs} failed={q.isError} />
+      </span>
+      {tab('done', 'Done Clients', c?.doneClients, 'good')}
+      {tab('notdone', 'Not Done Clients', c?.notDoneClients, 'bad')}
     </span>
   );
 }
 
+const STAGE_HEADS = [
+  '#',
+  'Client',
+  'Group',
+  'Industry',
+  'CSR Spent Category',
+  'Authorised Category',
+  'IT Expenses',
+  'Client Location',
+  'CSR Spent',
+  'SPOC Name',
+  'Designation',
+  'SPOC By',
+  'SPOC Location',
+  'Email',
+  'Mobile',
+];
+
 function StageSpocs({ params, stage }: { params: object; stage: string }) {
-  const q = useQuery({
+  const q = useInfiniteQuery({
     queryKey: ['spocs', 'mail-status', 'spocs', stage, params],
-    queryFn: () => api.page<Spoc>('/spocs', { ...params, mailStage: stage, page: 1, limit: 100 }),
+    queryFn: ({ pageParam }) =>
+      api.page<Spoc>('/spocs', { ...params, mailStage: stage, page: pageParam, limit: 100 }),
+    initialPageParam: 1,
+    getNextPageParam: (last, all) =>
+      all.length * 100 < last.meta.total ? all.length + 1 : undefined,
   });
   const [find, setFind] = useState('');
+  const loaded = useMemo(() => q.data?.pages.flatMap(p => p.data) ?? [], [q.data]);
   const rows = useMemo(() => {
     const n = find.trim().toLowerCase();
-    const data = q.data?.data ?? [];
-    if (!n) return data;
-    return data.filter(r =>
+    if (!n) return loaded;
+    return loaded.filter(r =>
       `${r.firstName} ${r.lastName ?? ''} ${r.client?.name ?? ''} ${r.email ?? ''}`
         .toLowerCase()
         .includes(n)
     );
-  }, [q.data, find]);
-  const total = q.data?.meta?.total ?? rows.length;
+  }, [loaded, find]);
+  const total = q.data?.pages[0]?.meta.total ?? 0;
 
   return (
     <section className="flex flex-col gap-2">
-      <div className="flex items-center gap-2">
-        <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-          {mailStageLabel(stage)} · {fmtNumber(total)} SPOCs
-        </h3>
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        {mailStageLabel(stage)}: showing {fmtNumber(rows.length)} of{' '}
+        {q.isLoading ? '…' : fmtNumber(total)} SPOCs
         <Input
           value={find}
           onChange={e => setFind(e.target.value)}
-          placeholder="Find a SPOC…"
+          placeholder="Find in the rows shown…"
           className="ml-auto h-8 w-56"
         />
       </div>
-      <div className="crm-box crm-scroll max-h-[45vh]">
-        <table className="crm-sheet">
-          <thead className="sticky top-0 z-10">
-            <tr>
-              <th className="w-8">#</th>
-              <th>Client</th>
-              <th>Industry</th>
-              <th>CSR Category</th>
-              <th>Authorised Category</th>
-              <th>IT Expenses</th>
-              <th>Client Location</th>
-              <th>SPOC Name</th>
-              <th>Designation</th>
-              <th>Email</th>
-              <th>Mobile</th>
-            </tr>
-          </thead>
-          <tbody>
-            {q.isLoading && (
+      <div className="crm-box">
+        <div className="crm-scroll">
+          <table className="crm-sheet">
+            <thead>
               <tr>
-                <td colSpan={11} className="py-6 text-center text-muted-foreground">
-                  Loading…
-                </td>
+                {STAGE_HEADS.map(h => (
+                  <th key={h}>{h}</th>
+                ))}
               </tr>
-            )}
-            {q.isError && (
-              <tr>
-                <td colSpan={11} className="py-6 text-center text-destructive">
-                  Could not load SPOCs.
-                </td>
-              </tr>
-            )}
-            {!q.isLoading && !q.isError && !rows.length && (
-              <tr>
-                <td colSpan={11} className="py-6 text-center text-muted-foreground">
-                  No SPOCs
-                </td>
-              </tr>
-            )}
-            {rows.map((r, i) => (
-              <tr key={r.id}>
-                <td className="text-muted-foreground">{i + 1}</td>
-                <td>
-                  <Link href={`/clients/${r.client.id}`} className="text-primary hover:underline">
-                    {r.client.name}
-                  </Link>
-                </td>
-                <td className="text-muted-foreground">{r.client.company?.industry?.label ?? '—'}</td>
-                <td className="text-muted-foreground">{r.client.csr?.caspaCsrCategory ?? '—'}</td>
-                <td className="tabular text-muted-foreground">{moneyCell(r.client.csr?.authorisedCategory)}</td>
-                <td className="tabular text-muted-foreground">{moneyCell(r.client.csr?.itExpenses)}</td>
-                <td className="text-muted-foreground">{r.client.locations?.[0]?.state ?? '—'}</td>
-                <td>
-                  <Link href={`/spocs/${r.id}`} className="font-medium hover:underline">
-                    {r.firstName} {r.lastName ?? ''}
-                  </Link>
-                </td>
-                <td className="text-muted-foreground">{r.designation ?? '—'}</td>
-                <td className="text-muted-foreground">{r.email ?? '—'}</td>
-                <td className="tabular text-muted-foreground">{r.phone ?? '—'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {(q.isLoading || q.isError || !rows.length) && (
+                <tr>
+                  <td
+                    colSpan={STAGE_HEADS.length}
+                    className={cn(
+                      'py-6 text-center',
+                      q.isError ? 'text-destructive' : 'text-muted-foreground'
+                    )}
+                  >
+                    {q.isLoading
+                      ? 'Loading…'
+                      : q.isError
+                        ? 'Could not load SPOCs.'
+                        : find
+                          ? 'Nothing matches in the rows shown'
+                          : 'No SPOCs in this stage'}
+                  </td>
+                </tr>
+              )}
+              {rows.map((r, i) => (
+                <tr key={r.id}>
+                  <td className="text-muted-foreground">{i + 1}</td>
+                  <td className="min-w-48">
+                    <Link
+                      href={`/clients/${r.client.id}`}
+                      className="font-semibold text-primary hover:underline"
+                    >
+                      {r.client.name}
+                    </Link>
+                  </td>
+                  <td>{r.client.company?.groupName || '—'}</td>
+                  <td>{r.client.company?.industry?.label ?? '—'}</td>
+                  <td>{r.client.company?.category?.label ?? '—'}</td>
+                  <td className="whitespace-nowrap">
+                    {moneyCell(r.client.csr?.authorisedCategory)}
+                  </td>
+                  <td className="whitespace-nowrap">{moneyCell(r.client.csr?.itExpenses)}</td>
+                  <td>{r.client.locations?.[0]?.state ?? '—'}</td>
+                  <td className="whitespace-nowrap">{crore(r.client.csr?.latestSpentRs)}</td>
+                  <td className="min-w-40">
+                    <Link href={`/spocs/${r.id}`} className="font-semibold hover:underline">
+                      {r.firstName} {r.lastName ?? ''}
+                    </Link>
+                  </td>
+                  <td className="min-w-40">{r.designation ?? '—'}</td>
+                  <td className="whitespace-nowrap">
+                    {[r.handler?.firstName, r.handler?.lastName].filter(Boolean).join(' ') || '—'}
+                  </td>
+                  <td>{[r.city, r.state].filter(Boolean).join(', ') || '—'}</td>
+                  <td>{r.email ?? '—'}</td>
+                  <td className="whitespace-nowrap">{r.phone ?? '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
-      {total > rows.length && (
-        <p className="text-xs text-muted-foreground">
-          Showing the first {fmtNumber(rows.length)} of {fmtNumber(total)} — narrow the dashboard
-          filters to see fewer.
-        </p>
+      {q.hasNextPage && (
+        <Button
+          size="sm"
+          variant="outline"
+          className="self-start"
+          disabled={q.isFetchingNextPage}
+          onClick={() => void q.fetchNextPage()}
+        >
+          {q.isFetchingNextPage
+            ? 'Loading…'
+            : `Load ${fmtNumber(Math.min(100, total - loaded.length))} more`}
+        </Button>
       )}
     </section>
   );
 }
 
-function CoverageClients({ params, which }: { params: object; which: Which }) {
+export function CoverageClients({ params, which }: { params: object; which: Which }) {
   const q = useQuery({
     queryKey: ['spocs', 'mail-status', 'clients', which, params],
     queryFn: () => api.get<CoverageRow[]>('/spocs/mail-status/clients', { ...params, which }),

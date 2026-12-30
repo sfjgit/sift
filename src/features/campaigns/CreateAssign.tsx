@@ -15,11 +15,12 @@
 
 'use client';
 
-import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import Link from 'next/link';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { CalendarX2, Trash2 } from 'lucide-react';
+import { Check, CONTROL, Field, GO_BTN, PICK_BTN, SectionHead } from '@/components/caspa/kit';
 import { Button } from '@/components/ui/button';
 import { FULLSCREEN_DIALOG } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -127,8 +128,6 @@ const ymdDow = (ymd: string) => new Date(`${ymd}T00:00:00Z`).getUTCDay();
 /** personalised only: held back just because its mails aren't written yet — it can still be ticked to write them */
 const NO_MAILS = 'no saved personalised mails';
 
-const CONTROL =
-  'h-9 w-full rounded-md border bg-muted/50 px-2.5 text-[13px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-60';
 /** the Generic Template option that opens the editor instead of a stored template */
 const TYPE_HERE = '__type__';
 // CASPA renderCcList's columns
@@ -150,83 +149,6 @@ const HEADS = [
   'Mobile',
   'Template',
 ];
-const PICK_BTN = 'h-8 bg-red-600 px-3 text-xs text-white hover:bg-red-700';
-const GO_BTN = 'h-8 bg-amber-600 text-xs text-white hover:bg-amber-700';
-
-/** CASPA .cc-section-head: small caps heading with a rule to its right */
-function SectionHead({ children }: { children: ReactNode }) {
-  return (
-    <div className="mb-1.5 flex items-center gap-2 text-[10px] font-bold tracking-wider text-muted-foreground uppercase after:h-px after:flex-1 after:bg-border after:content-['']">
-      {children}
-    </div>
-  );
-}
-
-/** CASPA .cc-field: caption above the control */
-function Field({
-  label,
-  hint,
-  required,
-  className,
-  group,
-  children,
-}: {
-  label: string;
-  hint?: string;
-  required?: boolean;
-  className?: string;
-  /** several controls inside: a labelled group rather than one <label> */
-  group?: boolean;
-  children: ReactNode;
-}) {
-  const caption = (
-    <span className="text-[11px] font-bold tracking-wide whitespace-nowrap text-muted-foreground uppercase">
-      {label}
-      {required && <span className="text-destructive"> *</span>}
-      {hint && <small className="font-normal normal-case"> {hint}</small>}
-    </span>
-  );
-  const cls = cn('flex min-w-32 flex-col gap-1', className);
-  return group ? (
-    <div role="group" aria-label={label} className={cls}>
-      {caption}
-      {children}
-    </div>
-  ) : (
-    <label className={cls}>
-      {caption}
-      {children}
-    </label>
-  );
-}
-
-function Check({
-  checked,
-  onChange,
-  title,
-  children,
-}: {
-  checked: boolean;
-  onChange: (on: boolean) => void;
-  title?: string;
-  children: ReactNode;
-}) {
-  return (
-    <label
-      className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 text-xs font-semibold"
-      title={title}
-    >
-      <input
-        type="checkbox"
-        className="size-4 accent-teal-700"
-        checked={checked}
-        onChange={e => onChange(e.target.checked)}
-      />
-      {children}
-    </label>
-  );
-}
-
 function Reasons({ reasons }: { reasons: AssignReason[] }) {
   if (!reasons.length) return null;
   return (
@@ -1381,7 +1303,7 @@ export function CreateAssignDialog({
                     </td>
                     <td className="min-w-40">{r.designation ?? '—'}</td>
                     <td className="whitespace-nowrap">
-                      {[r.addedBy?.firstName, r.addedBy?.lastName].filter(Boolean).join(' ') || '—'}
+                      {[r.handler?.firstName, r.handler?.lastName].filter(Boolean).join(' ') || '—'}
                     </td>
                     <td>{[r.city, r.state].filter(Boolean).join(', ') || '—'}</td>
                     <td>{r.email ?? '—'}</td>
