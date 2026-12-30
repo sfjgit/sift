@@ -51,6 +51,7 @@ import {
   Crosshair,
   MessagesSquare,
   MessageCircle,
+  Compass,
 } from 'lucide-react';
 import type { PermissionKey } from './permissions';
 
@@ -118,6 +119,19 @@ export const NAV_SECTIONS: NavSection[] = [
         icon: Gauge,
         perm: 'clients.read',
         keywords: ['category report', 'coverage report', 'matrix', 'by category', 'caspa'],
+      },
+      {
+        label: 'Assigned Report',
+        href: '/assigned-report',
+        icon: Compass,
+        perm: 'clients.assign',
+        keywords: [
+          'assigned report',
+          'sales person',
+          'developer',
+          'who works which client',
+          'caspa',
+        ],
       },
       {
         label: 'Call priority',

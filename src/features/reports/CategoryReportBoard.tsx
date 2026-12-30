@@ -4,7 +4,7 @@
 // CASPA 📈 Category Report (view_spoc_csr_dashboard.php categoryReportView + catDrillOverlay): one row per client
 // category, "N/A" for clients without one, an "All" row, and every number opens the records behind it.
 // One component: the /category-report page and the dashboard's full-screen pop-up both render it. The address
-// carries the dashboard's own filters (WS_DEFAULTS), so the report counts what the dashboard shows.
+// carries the dashboard's own filters (useDashboardSlice), so the report counts what the dashboard shows.
 // sift's own additions: the same table by business unit, service line or state, and Mine / My team / Everyone.
 
 'use client';
@@ -26,27 +26,14 @@ import {
 import { usePermissions } from '@/features/auth/usePermissions';
 import { ActivityCell } from '@/features/spocs/SpocActivity';
 import { MailHistoryButton } from '@/features/workspace/CountCells';
-import { WS_DEFAULTS, coverageParams, spocParamsFromState } from '@/features/workspace/params';
+import { SliceChip, useDashboardSlice } from '@/features/workspace/dashboardSlice';
+import { coverageParams } from '@/features/workspace/params';
 import { useMasters } from '@/hooks/queries';
 import { coverageApi, spocsApi } from '@/lib/api/endpoints';
 import { fmtNumber } from '@/lib/format';
-import { useUrlState } from '@/lib/nav/url-state';
 import { cn } from '@/lib/utils';
 import type { ListParams } from '@/types/api';
 import type { CoverageGroupBy, CoverageReportMetric, CoverageReportRow } from '@/types/meetings';
-
-const DEFAULTS = {
-  ...WS_DEFAULTS,
-  group: 'category',
-  /** client name, typed here */
-  cq: '',
-  /** the dashboard table's own column filters, as a query string */
-  hf: '',
-};
-/** dashboard state that filters nothing, or that has its own control on this screen */
-const NOT_A_FILTER = new Set([
-  'owner', 'view', 'bu', 'sl', 'cols', 'sortBy', 'sortDir', 'limit', 'page', 'sel', 'desAll', 'group', 'cq',
-]); // prettier-ignore
 
 const OWNERS: [string, string][] = [
   ['me', 'Mine'],
@@ -106,8 +93,7 @@ interface Drill {
 
 export function CategoryReportBoard() {
   const { can } = usePermissions();
-  const { state: u, set, href } = useUrlState(DEFAULTS);
-  const owner = u.owner || 'all';
+  const { u, set, owner, spocParams, filters, clearFilters, dashboardHref } = useDashboardSlice();
   const groupBy = (GROUPS.find(g => g[0] === u.group)?.[0] ?? 'category') as CoverageGroupBy;
   const groupLabel = GROUPS.find(g => g[0] === groupBy)![1];
 
@@ -118,30 +104,14 @@ export function CategoryReportBoard() {
   const sls = useMasters('service-lines').data ?? [];
 
   const params = useMemo<ListParams>(
-    () => ({
-      ...coverageParams(
-        spocParamsFromState(u, {
-          owner,
-          headerFilters: Object.fromEntries(new URLSearchParams(u.hf)),
-        }),
-        owner
-      ),
-      search: clientName || undefined,
-    }),
-    [u, owner, clientName]
+    () => ({ ...coverageParams(spocParams, owner), search: clientName || undefined }),
+    [spocParams, owner, clientName]
   );
   const q = useQuery({
     queryKey: ['coverage', 'report', groupBy, params],
     queryFn: () => coverageApi.report(groupBy, params),
     placeholderData: keepPreviousData,
   });
-
-  // what the dashboard filters by, besides the controls shown here
-  const fromDashboard = (Object.keys(DEFAULTS) as (keyof typeof DEFAULTS)[]).filter(
-    k => !NOT_A_FILTER.has(k) && JSON.stringify(u[k]) !== JSON.stringify(DEFAULTS[k])
-  );
-  const clearDashboard = () =>
-    set(Object.fromEntries(fromDashboard.map(k => [k, DEFAULTS[k]])) as Partial<typeof DEFAULTS>);
 
   const [sort, setSort] = useState<{ by: 'label' | NumKey; desc: boolean }>({
     by: 'label',
@@ -160,18 +130,12 @@ export function CategoryReportBoard() {
   const stale = q.isPlaceholderData;
 
   /** the dashboard's own table, narrowed to one row of this report */
-  const mainTable = (key: string) => {
-    const next = new URLSearchParams(href.split('?')[1] ?? '');
-    for (const k of ['group', 'cq', 'hf', 'page', 'view']) next.delete(k);
-    next.set('owner', owner);
-    next.set(
-      { category: 'clientCategoryId', businessUnit: 'bu', serviceLine: 'sl', state: 'cState' }[
+  const mainTable = (key: string) =>
+    dashboardHref({
+      [{ category: 'clientCategoryId', businessUnit: 'bu', serviceLine: 'sl', state: 'cState' }[
         groupBy
-      ],
-      key
-    );
-    return `/dashboard?${next}`;
-  };
+      ]]: key,
+    });
 
   const head = (by: 'label' | NumKey, label: string) => (
     <th
@@ -302,14 +266,7 @@ export function CategoryReportBoard() {
 
       <div className="flex flex-wrap items-center gap-2 text-[13px]">
         <span className="font-semibold">Click any number to see those records</span>
-        {fromDashboard.length > 0 && (
-          <span className="inline-flex items-center gap-2 rounded-full bg-violet-600/10 px-3 py-0.5 text-xs font-semibold text-violet-700 dark:text-violet-300">
-            {fromDashboard.length} dashboard filter{fromDashboard.length === 1 ? '' : 's'} on
-            <button type="button" className="underline" onClick={clearDashboard}>
-              Clear
-            </button>
-          </span>
-        )}
+        <SliceChip n={filters} onClear={clearFilters} />
         {(q.isFetching || stale) && <span className="text-muted-foreground">Counting…</span>}
         {can('spocs.export') && (
           <Button

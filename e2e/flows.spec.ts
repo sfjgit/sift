@@ -74,6 +74,22 @@ test('category report: a number opens exactly those records', async ({ page }) =
   await expectNoCrash(page);
 });
 
+test('assigned report: the Total opens exactly those SPOCs', async ({ page }) => {
+  await page.addLocatorHandler(
+    page.getByRole('button', { name: 'Later', exact: true }),
+    b => b.click({ timeout: 3000 }).catch(() => undefined),
+    { noWaitAfter: true }
+  );
+  await page.goto('/assigned-report', { waitUntil: 'domcontentloaded' });
+  const total = page.locator('table.crm-sheet tfoot').getByRole('button').nth(1);
+  await expect(total).toBeVisible({ timeout: 60_000 });
+  const n = await total.innerText();
+  await total.click();
+  const dlg = page.getByRole('dialog', { name: 'All SPOCs' });
+  await expect(dlg.getByText(`Showing 100 of ${n} SPOCs`)).toBeVisible({ timeout: 60_000 });
+  await expectNoCrash(page);
+});
+
 test('meetings page shows the calendar and the new-meeting button', async ({ page }) => {
   await page.goto('/meetings', { waitUntil: 'domcontentloaded' });
   await page.waitForLoadState('networkidle').catch(() => undefined);

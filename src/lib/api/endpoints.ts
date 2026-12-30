@@ -4,6 +4,15 @@
 // Every crm-core-service call in one place. Plain CRUD collections use
 // createResource; anything bespoke is a small typed function next to it.
 
+import type {
+  AssignedClient,
+  AssignedFigures,
+  AssignedKind,
+  AssignedPage,
+  AssignedPick,
+  AssignedReport,
+  AssignedSpoc,
+} from '@/types/assignedReport';
 import { api, ApiError, http, toApiError } from './client';
 import type { Facet } from '@/components/data-table/types';
 import type { SchemaMap } from '@/features/schema/types';
@@ -398,17 +407,23 @@ export const spocsApi = {
   activity: (id: string) =>
     api.get<import('@/types/spocActivity').SpocActivity>(`/spocs/${id}/activity`),
   /** CASPA 🧭 Assigned Report + the SPOCs behind a number */
-  assignedReport: (params: Record<string, string | number | boolean | undefined>) =>
-    api.get<import('@/types/assignedReport').AssignedReport>('/spocs/assigned-report', params),
-  assignedReportSpocs: (
-    params: Record<string, string | number | boolean | undefined>,
-    clientIds: string[],
-    kind: import('@/types/assignedReport').AssignedKind
-  ) =>
+  assignedReport: (params: ListParams) => api.get<AssignedReport>('/spocs/assigned-report', params),
+  /** the Total under the ticked sales people / categories / developers */
+  assignedReportTotal: (params: ListParams, pick: AssignedPick) =>
+    http
+      .post<{ data: AssignedFigures }>('/spocs/assigned-report/total', pick, { params })
+      .then(r => r.data.data),
+  assignedReportClients: (params: ListParams, body: AssignedPage) =>
     http
       .post<{
-        data: { rows: import('@/types/assignedReport').AssignedSpoc[]; truncated: boolean };
-      }>('/spocs/assigned-report/spocs', { clientIds, kind }, { params })
+        data: { total: number; rows: AssignedClient[] };
+      }>('/spocs/assigned-report/clients', body, { params })
+      .then(r => r.data.data),
+  assignedReportSpocs: (params: ListParams, body: AssignedPage & { kind: AssignedKind }) =>
+    http
+      .post<{
+        data: { total: number; rows: AssignedSpoc[] };
+      }>('/spocs/assigned-report/spocs', body, { params })
       .then(r => r.data.data),
   /** CASPA "📥 Export Summary" */
   exportClientSummary: async (params: Record<string, string | number | boolean | undefined>) => {

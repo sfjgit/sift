@@ -734,6 +734,53 @@ export const HOME_PAGES: ManualPage[] = [
     ],
   },
 
+  // ───────────────────────────── /assigned-report ─────────────────────────────
+  {
+    route: '/assigned-report',
+    title: 'Assigned Report',
+    group: 'Home',
+    perm: 'clients.assign',
+    what: 'Who works which clients: one row per sales person, client category and developer, with how many clients and SPOCs they have and how many SPOCs have an e-mail and a mobile.',
+    when: 'Managers, weekly, to see how the clients are shared out and which have nobody.',
+    howTo: [
+      {
+        task: 'See one person’s clients',
+        steps: [
+          'Pick the name under Sales Person or Developer.',
+          'Click the number under Clients to open the list.',
+          'Click a client’s number to open its SPOCs; “← Back” returns to the clients.',
+        ],
+      },
+      {
+        task: 'Find clients with nobody on them',
+        steps: ['Pick “(No Sales Person)” under Sales Person.', 'Click the number under Clients.'],
+      },
+      {
+        task: 'Download it for Excel',
+        steps: ['Pick what you want to see.', 'Click Export CSV.'],
+      },
+    ],
+    controls: [
+      {
+        label: 'Sales Person / Client Category / Developer',
+        does: 'Show only the rows you pick. Clear shows all again.',
+      },
+      {
+        label: 'Dashboard filters on',
+        does: 'Opened from the Dashboard, the report counts what the Dashboard shows. Clear counts everything.',
+      },
+      { label: 'Any number', does: 'Opens exactly those clients or SPOCs, 100 at a time.' },
+      {
+        label: 'Total',
+        does: 'Counts each client and SPOC once, even if several people share it.',
+      },
+      { label: 'Export CSV', does: 'Downloads the rows and the Total.' },
+    ],
+    tips: [
+      'A client with two sales people is listed under both, so the rows can add up to more than the Total.',
+    ],
+  },
+
   // ───────────────────────────── /call-priority ─────────────────────────────
   {
     route: '/call-priority',

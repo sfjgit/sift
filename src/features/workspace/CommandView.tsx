@@ -116,7 +116,6 @@ import {
   CsrSpentDialog,
   ProgrammeClientsDialog,
 } from '@/features/programmes/Programmes';
-import { AssignedReportDialog } from '@/features/reports/AssignedReport';
 import { useDebouncedCallback } from 'use-debounce';
 import { callPriorityApi, coverageApi, spocActivityApi, spocsApi } from '@/lib/api/endpoints';
 import { useUrlState } from '@/lib/nav/url-state';
@@ -148,6 +147,7 @@ import {
   type FilterValues,
 } from './FilterPanel';
 import { useAuth } from '@/features/auth/AuthProvider';
+import { reportHref } from './dashboardSlice';
 import { DEFAULT_SORT, WS_DEFAULTS, coverageParams, spocParamsFromState } from './params';
 import { IdListFilter } from './IdListFilter';
 import { MailStatusDialog, mailStageLabel } from '@/features/campaigns/MailStatus';
@@ -926,7 +926,6 @@ export function CommandView() {
   const [exporting, setExporting] = useState(false);
   const [coverage, setCoverage] = useState(false);
   const [csrList, setCsrList] = useState(false);
-  const [assignedRep, setAssignedRep] = useState(false);
   const [mailStatusOpen, setMailStatusOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [senderOpen, setSenderOpen] = useState(false);
@@ -1008,16 +1007,10 @@ export function CommandView() {
   // (coverageParams, shared with the Category Report page)
   const summaryParams = useMemo(() => coverageParams(spocParams, owner), [spocParams, owner]);
   const filterQs = String(summaryParams.f ?? '');
-  // Category Report counts this same slice: it gets the whole address, plus the table's own column filters
-  const categoryReportHref = useMemo(() => {
-    const qs = new URLSearchParams(hrefWith({ owner, page: 1 }).split('?')[1] ?? '');
-    for (const k of ['view', 'cols', 'sortBy', 'sortDir', 'limit', 'sel']) qs.delete(k);
-    const hf = new URLSearchParams(
-      Object.entries(grid.state.filters).flatMap(([k, v]) => (v ? [[k, String(v)]] : []))
-    ).toString();
-    if (hf) qs.set('hf', hf);
-    return `/category-report?${qs}`;
-  }, [hrefWith, owner, grid.state.filters]);
+  // the reports count this same slice: they get the whole address, plus the table's own column filters
+  const reportLink = (path: string) =>
+    reportHref(path, hrefWith({ owner, page: 1 }), grid.state.filters);
+  const categoryReportHref = reportLink('/category-report');
 
   const [spocSummaryOpen, setSpocSummaryOpen] = useState(false);
   const summary = useQuery({
@@ -1375,7 +1368,9 @@ export function CommandView() {
           </DropdownMenuItem>
         )}
         {(isSuperAdmin || can('clients.assign')) && (
-          <DropdownMenuItem onSelect={() => setAssignedRep(true)}>
+          <DropdownMenuItem
+            onSelect={() => router.push(reportLink('/assigned-report'), { scroll: false })}
+          >
             <Compass /> Assigned report
           </DropdownMenuItem>
         )}
@@ -2393,19 +2388,6 @@ export function CommandView() {
         params={summaryParams}
         hrefWith={hrefWith}
       />
-      {assignedRep && (
-        <AssignedReportDialog
-          params={(() => {
-            const { page: _p, limit: _l, sortBy: _b, sortDir: _d, ...rest } = spocParams;
-            void _p;
-            void _l;
-            void _b;
-            void _d;
-            return rest;
-          })()}
-          onClose={() => setAssignedRep(false)}
-        />
-      )}
       {csrList && (
         <CsrSpentDialog
           params={(() => {

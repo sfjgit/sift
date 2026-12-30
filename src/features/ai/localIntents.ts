@@ -64,6 +64,7 @@ const ALIASES: Record<string, string[]> = {
     'my tasks',
   ],
   '/category-report': ['category report', 'coverage report', 'matrix'],
+  '/assigned-report': ['assigned report', 'who is assigned', 'sales person report'],
   '/clients': ['clients', 'client', 'companies', 'accounts', 'leads', 'client list'],
   '/spocs': ['spocs', 'spoc', 'contacts', 'people at clients', 'spoc list'],
   '/map': ['map', 'office map', 'offices', 'client map'],
