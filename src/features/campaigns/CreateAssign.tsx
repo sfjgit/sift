@@ -8,15 +8,20 @@
 // holiday, the time (auto after the last campaign of the series that day), the content (a stored template,
 // each SPOC's saved personalised mails, or typed in) → Create & assign. The server spreads the SPOCs over
 // the person's sender mailboxes and sends the campaign for approval; n8n mails only what is approved.
+//
+// Laid out like CASPA's pane (30 Dec): ⚙ Campaign settings = one CAMPAIGN row + one FILTERS row, then the
+// SELECT bar with 📣 Create & Assign Campaign, the sender-pool line folded, and the SPOC table. What CASPA
+// has no field for (coverage track, attachment, resend, mailbox type) sits under "More options".
 
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import Link from 'next/link';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { CalendarX2, Eye, Trash2 } from 'lucide-react';
+import { CalendarX2, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { FULLSCREEN_DIALOG } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/features/auth/AuthProvider';
@@ -31,7 +36,12 @@ import type {
   AssignReason,
   AssignResult,
 } from '@/types/campaignAssign';
+import { crore } from '@/features/workspace/columns';
+import { cn } from '@/lib/utils';
+import { CampaignHistoryDialog } from './CampaignHistory';
+import { moneyCell } from './MailStatus';
 import { InlinePersonalise } from './PersonalMails';
+import { SavedTemplateView } from './SavedTemplates';
 import { SenderMailboxesDialog } from './SenderMailboxes';
 import { STAGE_LABEL, TemplatePreviewDialog, type PreviewStage } from './TemplatePreview';
 import { PaneShell } from './PaneShell';
@@ -39,14 +49,16 @@ import { desigLine, desigScore, type DesigLine } from './desigPriority';
 
 const MAX_SEL = 50; // CASPA ccCapSel: one campaign takes at most 50 SPOCs
 const PAGES = 5; // rows loaded for the pane (100 a page) — Auto picks from these
+const PAGE_SIZES = [25, 50, 100, 200];
+// CASPA #ccStage labels
 const CONTACT_STAGES: [string, string][] = [
-  ['fresh', 'Fresh (never mailed)'],
-  ['s0', 'First mail sent'],
-  ['s1', 'Follow-up 1 sent'],
-  ['s2', 'Follow-up 2 sent'],
-  ['s3', 'Follow-up 3 sent'],
-  ['s4', 'Follow-up 4 sent'],
-  ['s5', 'Follow-up 5 sent'],
+  ['fresh', 'Never Contacted'],
+  ['s0', 'First Contact'],
+  ['s1', 'Follow-up 1'],
+  ['s2', 'Follow-up 2'],
+  ['s3', 'Follow-up 3'],
+  ['s4', 'Follow-up 4'],
+  ['s5', 'Follow-up 5'],
   ['all', 'Any stage'],
 ];
 const FU = ['FU1', 'FU2', 'FU3', 'FU4', 'FU5'] as const;
@@ -112,8 +124,108 @@ function smartPick(rows: Spoc[], n: number, line: DesigLine = 'CSR') {
   return picked;
 }
 const ymdDow = (ymd: string) => new Date(`${ymd}T00:00:00Z`).getUTCDay();
-const crore = (v?: string | null) =>
-  v == null || v === '' ? '' : `₹${(Number(v) / 1e7).toFixed(2)} Cr`;
+/** personalised only: held back just because its mails aren't written yet — it can still be ticked to write them */
+const NO_MAILS = 'no saved personalised mails';
+
+const CONTROL =
+  'h-9 w-full rounded-md border bg-muted/50 px-2.5 text-[13px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-60';
+/** the Generic Template option that opens the editor instead of a stored template */
+const TYPE_HERE = '__type__';
+// CASPA renderCcList's columns
+const HEADS = [
+  '#',
+  'Client',
+  'ERP',
+  'Industry',
+  'CSR Spent Category',
+  'Authorised Category',
+  'IT Expenses',
+  'Client Location',
+  'CSR Spent',
+  'SPOC Name',
+  'Designation',
+  'SPOC By',
+  'SPOC Location',
+  'Email',
+  'Mobile',
+  'Template',
+];
+const PICK_BTN = 'h-8 bg-red-600 px-3 text-xs text-white hover:bg-red-700';
+const GO_BTN = 'h-8 bg-amber-600 text-xs text-white hover:bg-amber-700';
+
+/** CASPA .cc-section-head: small caps heading with a rule to its right */
+function SectionHead({ children }: { children: ReactNode }) {
+  return (
+    <div className="mb-1.5 flex items-center gap-2 text-[10px] font-bold tracking-wider text-muted-foreground uppercase after:h-px after:flex-1 after:bg-border after:content-['']">
+      {children}
+    </div>
+  );
+}
+
+/** CASPA .cc-field: caption above the control */
+function Field({
+  label,
+  hint,
+  required,
+  className,
+  group,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  required?: boolean;
+  className?: string;
+  /** several controls inside: a labelled group rather than one <label> */
+  group?: boolean;
+  children: ReactNode;
+}) {
+  const caption = (
+    <span className="text-[11px] font-bold tracking-wide whitespace-nowrap text-muted-foreground uppercase">
+      {label}
+      {required && <span className="text-destructive"> *</span>}
+      {hint && <small className="font-normal normal-case"> {hint}</small>}
+    </span>
+  );
+  const cls = cn('flex min-w-32 flex-col gap-1', className);
+  return group ? (
+    <div role="group" aria-label={label} className={cls}>
+      {caption}
+      {children}
+    </div>
+  ) : (
+    <label className={cls}>
+      {caption}
+      {children}
+    </label>
+  );
+}
+
+function Check({
+  checked,
+  onChange,
+  title,
+  children,
+}: {
+  checked: boolean;
+  onChange: (on: boolean) => void;
+  title?: string;
+  children: ReactNode;
+}) {
+  return (
+    <label
+      className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 text-xs font-semibold"
+      title={title}
+    >
+      <input
+        type="checkbox"
+        className="size-4 accent-teal-700"
+        checked={checked}
+        onChange={e => onChange(e.target.checked)}
+      />
+      {children}
+    </label>
+  );
+}
 
 function Reasons({ reasons }: { reasons: AssignReason[] }) {
   if (!reasons.length) return null;
@@ -248,11 +360,22 @@ export function CreateAssignDialog({
   const [resend, setResend] = useState(false);
   // SL10 — CASPA's "Clients having Tech Stack & Training Programs" (KaaS) / "Tech & Job Stack" (TaaS)
   const [stacksOnly, setStacksOnly] = useState(false);
-  const stacks = stacksOnly && (category === 'KaaS' || category === 'TaaS') ? category : null;
+  const stacks = !stacksOnly ? null : category === 'TaaS' ? 'taas' : 'kaas';
   const [sel, setSel] = useState<Set<string>>(
     () => new Set((preset?.spocIds ?? []).slice(0, MAX_SEL))
   );
   const [note, setNote] = useState('');
+  // CASPA's FILTERS row + pager: they narrow the rows already loaded, no round trip
+  const [fCat, setFCat] = useState('');
+  const [fCsr, setFCsr] = useState('');
+  const [fTpl, setFTpl] = useState(false);
+  const [inclUsed, setInclUsed] = useState(false);
+  const [page, setPage] = useState(1);
+  const [size, setSize] = useState(25);
+  const [showSettings, setShowSettings] = useState(true);
+  const [showMore, setShowMore] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const [viewSaved, setViewSaved] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ title: string; stages: PreviewStage[] } | null>(null);
   const [showHol, setShowHol] = useState(false);
   const [showInfo, setShowInfo] = useState(false);
@@ -282,6 +405,7 @@ export function CreateAssignDialog({
     queryKey: ['campaign-assign', 'meta', category, pickedDate, templateType],
     queryFn: () =>
       campaignAssignApi.meta({ category, date: pickedDate || undefined, templateType }),
+    placeholderData: keepPreviousData, // the date and time don't blank out on a switch
   });
   const date = pickedDate || meta.data?.date || '';
   const holidays = useMemo(
@@ -303,24 +427,40 @@ export function CreateAssignDialog({
     if (preset) return { ids: preset.spocIds.join(',') };
     const p: Record<string, unknown> = { ...(params as Record<string, unknown>) };
     if (stage !== 'all') p.mailStage = stage;
-    if (stacks) p.stacks = stacks === 'KaaS' ? 'kaas' : 'taas';
+    if (stacks) p.stacks = stacks;
     return p;
   }, [params, preset, stage, stacks]);
+  // the first 100 paint at once; the other pages follow
   const list = useQuery({
-    queryKey: ['campaign-assign', 'spocs', listParams],
-    queryFn: async () => {
-      const out: Spoc[] = [];
-      let total = 0;
-      for (let page = 1; page <= PAGES; page++) {
-        const r = await spocsApi.list({ ...listParams, page, limit: 100 });
-        out.push(...r.data);
-        total = r.meta.total;
-        if (r.data.length < 100) break;
-      }
-      return { rows: out, total };
-    },
+    queryKey: ['campaign-assign', 'spocs', listParams, 1],
+    queryFn: () => spocsApi.list({ ...listParams, page: 1, limit: 100 }),
   });
-  const rows = useMemo(() => list.data?.rows ?? [], [list.data]);
+  const total = list.data?.meta.total ?? 0;
+  const lastPage = Math.min(PAGES, Math.ceil(total / 100));
+  const rest = useQuery({
+    queryKey: ['campaign-assign', 'spocs', listParams, 'rest', lastPage],
+    queryFn: async () => {
+      // two at a time: each page takes several connections of the server's small pool
+      const out: Spoc[] = [];
+      for (let p = 2; p <= lastPage; p += 2) {
+        const got = await Promise.all(
+          [p, p + 1]
+            .filter(n => n <= lastPage)
+            .map(n => spocsApi.list({ ...listParams, page: n, limit: 100 }))
+        );
+        got.forEach(r => out.push(...r.data));
+      }
+      return out;
+    },
+    enabled: lastPage > 1,
+  });
+  const loadingRest = lastPage > 1 && rest.isLoading;
+  const rows = useMemo(() => {
+    const seen = new Set<string>();
+    return [...(list.data?.data ?? []), ...(lastPage > 1 ? (rest.data ?? []) : [])].filter(
+      r => !seen.has(r.id) && !!seen.add(r.id)
+    );
+  }, [list.data, rest.data, lastPage]);
 
   // each row's reason it can't go in (camp_block + campaign_assign's rules), for this date / category
   const rowIds = useMemo(() => rows.map(r => r.id), [rows]);
@@ -330,14 +470,65 @@ export function CreateAssignDialog({
     enabled: rowIds.length > 0 && !!date,
   });
   const blocks = useMemo(() => check.data?.blocks ?? {}, [check.data]);
+  /** SPOC → its saved personalised mail set for this category (CASPA ccSavedTpl) */
+  const saved = useMemo(() => check.data?.saved ?? {}, [check.data]);
+  const noMails = (id: string) => mode === 'personal' && !!blocks[id]?.startsWith(NO_MAILS);
+  const isBlocked = (id: string) => !!blocks[id] && !noMails(id);
   // ticked rows that turned out blocked are not taken (CASPA ccDropBlocked)
-  // personalised: the listed SPOCs held back only because they have no saved mails yet
-  const needMails = useMemo(
-    () => rows.filter(r => blocks[r.id]?.startsWith('no saved personalised mails')).map(r => r.id),
-    [rows, blocks]
+  const selected = [...sel].filter(id => !isBlocked(id));
+  const chosen = selected.filter(id => !blocks[id]);
+  const droppedBlocked = sel.size - selected.length;
+  const withSaved = selected.filter(id => saved[id]).length;
+
+  // the FILTERS row over the loaded SPOCs
+  const cats = useMemo(
+    () =>
+      [
+        ...new Set(rows.map(r => r.client.company?.category?.label).filter(Boolean) as string[]),
+      ].sort((a, b) => categoryRank(a) - categoryRank(b) || a.localeCompare(b)),
+    [rows]
   );
-  const chosen = useMemo(() => [...sel].filter(id => !blocks[id]), [sel, blocks]);
-  const droppedBlocked = sel.size - chosen.length;
+  const shown = useMemo(
+    () =>
+      rows.filter(r => {
+        if (fCat && r.client.company?.category?.label !== fCat) return false;
+        if (fCsr && Number(r.client.csr?.latestSpentRs ?? 0) > 0 !== (fCsr === '1')) return false;
+        return !fTpl || !!saved[r.id];
+      }),
+    [rows, fCat, fCsr, fTpl, saved]
+  );
+  const filtered = !!(fCat || fCsr || fTpl);
+  const pages = Math.max(1, Math.ceil(shown.length / size));
+  const cur = Math.min(page, pages);
+  const offset = (cur - 1) * size;
+  const pageRows = shown.slice(offset, offset + size);
+  const pagePickable = pageRows.filter(r => !isBlocked(r.id)).map(r => r.id);
+  const pageTicked = pagePickable.filter(id => sel.has(id)).length;
+
+  const resetPick = () => {
+    setSel(new Set());
+    setNote('');
+    setPage(1);
+  };
+  const clearFilters = () => {
+    setFCat('');
+    setFCsr('');
+    setFTpl(false);
+    setPage(1);
+    if (stacksOnly) {
+      setStacksOnly(false);
+      resetPick();
+    }
+  };
+  /** This page / All filtered: replaces the selection, capped like CASPA ccCapSel */
+  const pickMany = (ids: string[]) => {
+    setSel(new Set(ids.slice(0, MAX_SEL)));
+    setNote(
+      ids.length > MAX_SEL
+        ? `A campaign can have at most ${MAX_SEL} SPOCs — kept the first ${MAX_SEL}, ${fmtNumber(ids.length - MAX_SEL)} not ticked`
+        : ''
+    );
+  };
 
   const toggle = (id: string, on: boolean) =>
     setSel(s => {
@@ -352,12 +543,20 @@ export function CreateAssignDialog({
       return n;
     });
   const autoPick = (n: number) => {
-    const free = rows.filter(r => !blocks[r.id]);
+    const open = shown.filter(r => !isBlocked(r.id));
+    // CASPA ccSmartPick: a SPOC whose mails are already written is skipped, unless asked for
+    const skipUsed = !inclUsed && !fTpl;
+    const free = skipUsed ? open.filter(r => !saved[r.id]) : open;
     // SL12: the campaign's service line decides whose titles come first (KaaS: L&D / tech, TaaS: talent)
-    const ids = smartPick(free, Math.min(n, MAX_SEL), desigLine(category));
-    setSel(new Set(ids));
+    const ids = new Set(smartPick(free, Math.min(n, MAX_SEL), desigLine(category)));
+    const clients = new Set(free.filter(r => ids.has(r.id)).map(r => r.client.id)).size;
+    const skipped = open.length - free.length;
+    setSel(ids);
     setNote(
-      `Auto ${n}: ${ids.length} SPOCs from ${new Set(free.filter(r => ids.includes(r.id)).map(r => r.client.id)).size} clients (Giga → Small, highest designation first)`
+      `Auto-picked ${ids.size} SPOCs from ${clients} clients — Giga → Small, highest designation first` +
+        (skipped
+          ? ` · ${skipped} skipped: template already generated (tick “Include SPOCs already used for a template” to pick them)`
+          : '')
     );
   };
 
@@ -420,8 +619,24 @@ export function CreateAssignDialog({
     (mode === 'template' && !!templateId) ||
     (mode === 'manual' && !!manual.FRESH?.subject.trim() && !!manual.FRESH?.body.trim());
   const noSenders = meta.data && !meta.data.senders.length;
+  // the first thing still missing, said next to the button instead of a silent grey one
+  const todo = !selected.length
+    ? 'Select at least one SPOC'
+    : !date
+      ? 'Pick a campaign date'
+      : dateWhy
+        ? `${date} is ${dateWhy} — pick another date`
+        : mode === 'template' && !templateId
+          ? 'Choose a generic template'
+          : !contentOk
+            ? 'The main mail needs a subject and a body'
+            : noSenders
+              ? 'No sender mailbox allocated to you'
+              : !chosen.length
+                ? 'Generate the personalised mails first'
+                : null;
   const canCreate =
-    chosen.length > 0 && !!date && !dateWhy && contentOk && !noSenders && !create.isPending;
+    !todo && !meta.isFetching && !!check.data && !check.isFetching && !create.isPending;
   const upcoming = (meta.data?.holidays ?? []).slice(0, 6);
   const pool = useMemo(() => {
     const ss = meta.data?.senders ?? [];
@@ -429,321 +644,565 @@ export function CreateAssignDialog({
     return { n: ss.length, capacity: ss.length * per, left: ss.reduce((t, x) => t + x.room, 0) };
   }, [meta.data]);
 
+  const stageLabel = CONTACT_STAGES.find(([v]) => v === stage)?.[1] ?? stage;
+  const extras = [
+    category === 'CSR' &&
+      outreachTrack &&
+      (outreachTrack === 'SKILLING' ? 'Skilling' : 'Placement'),
+    attachmentPath.trim() && 'Attachment',
+    resend && 'Resend',
+  ].filter(Boolean);
+
   return (
     <PaneShell
       inline={inline}
+      bare
       onClose={onClose}
-      className="sm:max-w-[95vw]"
+      className={cn(FULLSCREEN_DIALOG, 'gap-3 overflow-y-auto p-4 *:shrink-0')}
       title={<>➕ Create &amp; assign campaign</>}
       description={
         <>
-          Tick up to {MAX_SEL} SPOCs (or Auto 25 / 50), pick the date and the mails, and create. The
-          SPOCs are spread over your sender mailboxes ({meta.data?.limits.perSender ?? 50} a day
-          each, {meta.data?.limits.perCompany ?? 3} to one company), and the campaign goes for
-          approval before anything is sent.
+          Tick up to {MAX_SEL} SPOCs, pick the date and the mails, and create. It goes for approval
+          before anything is sent.
         </>
       }
     >
-      {/* campaign settings */}
-      <div className="grid gap-2 text-xs sm:grid-cols-2 lg:grid-cols-4">
-        <label className="space-y-1">
-          <span className="font-medium">Campaign category</span>
-          <select
-            className="h-8 w-full rounded-md border bg-background px-2"
-            value={category}
-            onChange={e => setCategory(e.target.value as AssignCategory)}
-          >
-            <option value="CSR">CSR</option>
-            <option value="KaaS">KaaS</option>
-            <option value="TaaS">TaaS</option>
-          </select>
-        </label>
-        <label className="space-y-1">
-          <span className="font-medium">Contact stage</span>
-          <select
-            className="h-8 w-full rounded-md border bg-background px-2"
-            value={stage}
-            disabled={!!preset}
-            title={preset ? 'Showing the SPOCs ticked in Saved Templates' : undefined}
-            onChange={e => {
-              setStage(e.target.value);
-              setSel(new Set());
-              setNote('');
-            }}
-          >
-            {CONTACT_STAGES.map(([v, l]) => (
-              <option key={v} value={v}>
-                {l}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="space-y-1">
-          <span className="font-medium">Campaign date</span>
-          <Input
-            type="date"
-            className="h-8"
-            min={meta.data?.today}
-            value={date}
-            onChange={e => setPickedDate(e.target.value)}
-          />
-          {dateWhy && (
-            <span className="block text-destructive">
-              {date} is {dateWhy} — pick a weekday that isn&apos;t a holiday
-            </span>
-          )}
-        </label>
-        <label className="space-y-1">
-          <span className="font-medium">Time (IST)</span>
-          <Input type="time" className="h-8" value={time} onChange={e => setTime(e.target.value)} />
-          <span className="block text-muted-foreground">
-            {time
-              ? 'Moves past a slot already taken that day'
-              : `Auto: ${meta.data?.autoTime ?? '…'} (after the last ${category} campaign that day)`}
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => setShowSettings(v => !v)}
+          aria-expanded={showSettings}
+        >
+          ⚙ Campaign settings {showSettings ? '▴ Hide' : '▾ Show'}
+        </Button>
+        {!showSettings && (
+          <span className="text-xs text-muted-foreground">
+            · {stageLabel} · Category: {category} · {date} {time || meta.data?.autoTime} ·{' '}
+            {fmtNumber(selected.length)} selected
           </span>
-        </label>
-        {category === 'CSR' && (
-          <label className="space-y-1">
-            <span className="font-medium">Coverage track</span>
-            <select
-              className="h-8 w-full rounded-md border bg-background px-2"
-              value={outreachTrack}
-              onChange={e => setOutreachTrack(e.target.value as '' | 'SKILLING' | 'PLACEMENT')}
-            >
-              <option value="">— none —</option>
-              <option value="SKILLING">Skilling</option>
-              <option value="PLACEMENT">Placement</option>
-            </select>
-          </label>
         )}
-        <label className="space-y-1">
-          <span className="font-medium">Attachment</span>
-          <Input
-            className="h-8"
-            placeholder="Brochure / deck URL or path"
-            value={attachmentPath}
-            onChange={e => setAttachmentPath(e.target.value)}
-          />
-          <span className="block text-muted-foreground">
-            Sent with the mail. The file lives in S3 / n8n — paste its path or link.
-          </span>
-        </label>
       </div>
 
-      {(category === 'KaaS' || category === 'TaaS') && !preset && (
-        <label
-          className="inline-flex items-center gap-1.5 text-xs"
-          title={
-            category === 'KaaS'
-              ? 'Only SPOCs whose client has both a Tech Stack report and Training Programs'
-              : 'Only SPOCs whose client has both a Tech Stack report and a Job Stack report'
-          }
-        >
-          <input
-            type="checkbox"
-            checked={stacksOnly}
-            onChange={e => {
-              setStacksOnly(e.target.checked);
-              setSel(new Set());
-              setNote('');
-            }}
-          />
-          {category === 'KaaS'
-            ? 'Clients having Tech Stack & Training Programs'
-            : 'Clients having Tech & Job Stack'}
-        </label>
-      )}
-
-      {/* content */}
-      <div className="space-y-2 rounded-md border p-2 text-xs">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="font-medium">Mails:</span>
-          {(
-            [
-              ['template', 'Stored template'],
-              ['personal', 'Each SPOC’s saved personalised mails'],
-              ['manual', 'Type them here'],
-            ] as [AssignMode, string][]
-          ).map(([v, l]) => (
-            <label key={v} className="inline-flex items-center gap-1">
-              <input
-                type="radio"
-                name="cc-mode"
-                checked={mode === v}
-                onChange={() => {
-                  setMode(v);
-                  setTemplateType(v === 'personal' ? 'personal' : 'generic');
-                }}
-              />
-              {l}
-            </label>
-          ))}
-          <span className="ml-auto inline-flex items-center gap-2">
-            <span className="text-muted-foreground">Sender mailboxes for</span>
-            <select
-              className="h-7 rounded-md border bg-background px-1"
-              value={templateType}
-              onChange={e => setTemplateType(e.target.value as 'generic' | 'personal')}
-            >
-              <option value="generic">Generic</option>
-              <option value="personal">Personalised</option>
-            </select>
-            <label
-              className="inline-flex items-center gap-1"
-              title="Put SPOCs you mailed in the last 5 days in again (a different sender is used)"
-            >
-              <input type="checkbox" checked={resend} onChange={e => setResend(e.target.checked)} />{' '}
-              Resend
-            </label>
-          </span>
-        </div>
-        {mode === 'template' && (
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              className="h-8 min-w-72 rounded-md border bg-background px-2"
-              value={templateId}
-              onChange={e => setTemplateId(e.target.value)}
-              aria-label="Template"
-            >
-              <option value="">— pick a template for {category} —</option>
-              {(meta.data?.templates ?? []).map(t => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                  {t.category ? ` · ${t.category}` : ''} · {t.stages} mail
-                  {t.stages === 1 ? '' : 's'}
-                </option>
-              ))}
-            </select>
-            <Button size="sm" variant="outline" disabled={!templateId} onClick={showTemplate}>
-              <Eye /> Preview
-            </Button>
-            <span className="text-muted-foreground">
-              {'{{firstName}}'}, {'{{lastName}}'} and {'{{client}}'} are filled in per SPOC.
-            </span>
-          </div>
-        )}
-        {mode === 'personal' && (
-          <div className="space-y-2">
-            <p className="text-muted-foreground">
-              Each SPOC gets the six mails saved for them under {category} (🗂 Saved Templates).
-              SPOCs without them are marked below and not taken.
-            </p>
-            {category === 'CSR' ? (
-              <div className="rounded-md border p-2">
-                <div className="mb-1.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-                  Personalised template <span className="normal-case">(AI)</span>
-                </div>
-                <InlinePersonalise spocIds={needMails.slice(0, 50)} />
-              </div>
-            ) : (
-              <p className="text-muted-foreground">
-                Personalised AI mails are written for CSR only — switch the category to CSR to
-                generate them.
-              </p>
-            )}
-          </div>
-        )}
-        {mode === 'manual' && (
-          <div className="space-y-2">
-            {/* S4.2 — CASPA enrichment_management.php "attach a Word / PDF": fills every stage at once */}
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <label className="cursor-pointer rounded-md border px-2 py-1 font-medium hover:bg-muted">
-                {parseFile.isPending ? 'Reading the file…' : '📎 Fill from a Word / PDF file'}
-                <input
-                  type="file"
-                  accept=".docx,.pdf"
-                  className="sr-only"
-                  disabled={parseFile.isPending}
+      {showSettings && (
+        <>
+          <section>
+            <SectionHead>Campaign</SectionHead>
+            <div className="flex flex-wrap items-start gap-x-4 gap-y-2.5">
+              <Field label="Contact Stage" required>
+                <select
+                  className={CONTROL}
+                  value={stage}
+                  disabled={!!preset}
+                  title={
+                    preset
+                      ? 'Showing the SPOCs ticked in Saved Templates'
+                      : 'Which SPOCs to list: never contacted, or the stage they are at now'
+                  }
                   onChange={e => {
-                    const f = e.target.files?.[0];
-                    e.target.value = '';
-                    if (f) parseFile.mutate(f);
+                    setStage(e.target.value);
+                    resetPick();
                   }}
+                >
+                  {CONTACT_STAGES.map(([v, l]) => (
+                    <option key={v} value={v}>
+                      {l}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Campaign Category" required>
+                <select
+                  className={CONTROL}
+                  value={category}
+                  onChange={e => {
+                    setCategory(e.target.value as AssignCategory);
+                    setTemplateId(''); // the templates are per service line
+                  }}
+                >
+                  <option value="CSR">CSR</option>
+                  <option value="KaaS">KaaS</option>
+                  <option value="TaaS">TaaS</option>
+                </select>
+              </Field>
+              <Field label="Campaign Date" hint="(Mon–Fri)" required>
+                <input
+                  type="date"
+                  className={CONTROL}
+                  min={meta.data?.today}
+                  value={date}
+                  onChange={e => setPickedDate(e.target.value)}
                 />
-              </label>
-              <span className="text-muted-foreground">
-                Main mail with “Subject:” / “Body:”, then “FOLLOW-UP EMAIL 1:” … 5 (or FM SUBJECT: /
-                FU1 BODY: labels). Word tables are kept.
-              </span>
-            </div>
-            {fileWarnings.length > 0 && (
-              <ul className="list-disc space-y-0.5 pl-5 text-xs text-amber-700 dark:text-amber-400">
-                {fileWarnings.map(w => (
-                  <li key={w}>{w}</li>
-                ))}
-              </ul>
-            )}
-            {(['FRESH', ...FU] as string[]).map(st =>
-              st === 'FRESH' || manual[st] ? (
-                <div key={st} className="grid gap-1 sm:grid-cols-[8rem_1fr]">
-                  <span className="pt-1 font-medium">
-                    {STAGE_LABEL[st]}
-                    {st !== 'FRESH' && (
-                      <button
-                        type="button"
-                        className="ml-1 text-muted-foreground hover:text-destructive"
-                        aria-label={`Remove ${STAGE_LABEL[st]}`}
-                        onClick={() =>
-                          setManual(m => {
-                            const n = { ...m };
-                            delete n[st];
-                            return n;
-                          })
-                        }
-                      >
-                        ✕
-                      </button>
-                    )}
+                {dateWhy && (
+                  <span className="max-w-44 text-xs text-destructive">
+                    {date} is {dateWhy} — pick another day
                   </span>
-                  <div className="space-y-1">
-                    <Input
-                      className="h-8"
-                      placeholder="Subject"
-                      value={manual[st]?.subject ?? ''}
-                      onChange={e =>
-                        setManual(m => ({
-                          ...m,
-                          [st]: { subject: e.target.value, body: m[st]?.body ?? '' },
-                        }))
-                      }
-                    />
-                    <Textarea
-                      rows={4}
-                      placeholder="Mail — {{firstName}}, {{client}} are filled in"
-                      value={manual[st]?.body ?? ''}
-                      onChange={e =>
-                        setManual(m => ({
-                          ...m,
-                          [st]: { subject: m[st]?.subject ?? '', body: e.target.value },
-                        }))
-                      }
-                    />
-                  </div>
+                )}
+              </Field>
+              <Field label="Campaign Time" required>
+                <input
+                  type="time"
+                  className={CONTROL}
+                  value={time || meta.data?.autoTime || ''}
+                  title={`IST. Filled in as the next free slot after the last ${category} campaign that day; a time already taken moves to the next free one`}
+                  onChange={e => setTime(e.target.value)}
+                />
+              </Field>
+              <Field label="Template Type" required group>
+                <div className="inline-flex h-9 overflow-hidden rounded-md border">
+                  {(
+                    [
+                      ['generic', 'Generic'],
+                      ['personal', 'Personalised'],
+                    ] as const
+                  ).map(([v, l]) => {
+                    const on = (mode === 'personal') === (v === 'personal');
+                    return (
+                      <button
+                        key={v}
+                        type="button"
+                        aria-pressed={on}
+                        className={cn(
+                          'px-3.5 text-[13px] font-semibold',
+                          on ? 'bg-teal-700 text-white' : 'bg-muted/50 hover:bg-muted'
+                        )}
+                        onClick={() => {
+                          if (on) return;
+                          setMode(v === 'personal' ? 'personal' : 'template');
+                          setTemplateType(v);
+                        }}
+                      >
+                        {l}
+                      </button>
+                    );
+                  })}
                 </div>
-              ) : null
+              </Field>
+              {mode !== 'personal' && (
+                <Field
+                  label="Generic Template"
+                  hint="(by service line & BU)"
+                  className="min-w-72 flex-1"
+                  group
+                >
+                  <div className="flex gap-2">
+                    <select
+                      className={cn(CONTROL, 'min-w-0 flex-1')}
+                      value={mode === 'manual' ? TYPE_HERE : templateId}
+                      onChange={e => {
+                        const typed = e.target.value === TYPE_HERE;
+                        setMode(typed ? 'manual' : 'template');
+                        setTemplateId(typed ? '' : e.target.value);
+                      }}
+                      aria-label="Generic Template"
+                    >
+                      <option value="">
+                        {meta.isLoading ? 'Loading…' : '-- Select a template --'}
+                      </option>
+                      <option value={TYPE_HERE}>
+                        ✍️ Type the mails here, or fill from a Word / PDF file
+                      </option>
+                      {(meta.data?.templates ?? []).map(t => (
+                        <option key={t.id} value={t.id}>
+                          {t.name}
+                          {t.category ? ` · ${t.category}` : ''} · {t.stages} mail
+                          {t.stages === 1 ? '' : 's'}
+                        </option>
+                      ))}
+                    </select>
+                    <Button
+                      variant="outline"
+                      className="h-9"
+                      disabled={!templateId}
+                      onClick={showTemplate}
+                    >
+                      👁 Preview
+                    </Button>
+                  </div>
+                </Field>
+              )}
+              {mode === 'personal' && (
+                <Field label="Personalised Template" hint="(AI)" className="basis-full" group>
+                  {category === 'CSR' ? (
+                    <InlinePersonalise
+                      spocIds={selected.filter(id => !saved[id])}
+                      ticked={selected.length}
+                    />
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      Personalised AI mails are written for CSR only. SPOCs with mails already saved
+                      under {category} can still go in.
+                    </p>
+                  )}
+                </Field>
+              )}
+            </div>
+            {mode === 'manual' && (
+              <div className="mt-2.5 rounded-md border p-2.5 text-xs">
+                <div className="space-y-2">
+                  {/* S4.2 — CASPA enrichment_management.php "attach a Word / PDF": fills every stage at once */}
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <label className="cursor-pointer rounded-md border px-2 py-1 font-medium hover:bg-muted">
+                      {parseFile.isPending ? 'Reading the file…' : '📎 Fill from a Word / PDF file'}
+                      <input
+                        type="file"
+                        accept=".docx,.pdf"
+                        className="sr-only"
+                        disabled={parseFile.isPending}
+                        onChange={e => {
+                          const f = e.target.files?.[0];
+                          e.target.value = '';
+                          if (f) parseFile.mutate(f);
+                        }}
+                      />
+                    </label>
+                    <span className="text-muted-foreground">
+                      Main mail with “Subject:” / “Body:”, then “FOLLOW-UP EMAIL 1:” … 5 (or FM
+                      SUBJECT: / FU1 BODY: labels). Word tables are kept.
+                    </span>
+                  </div>
+                  {fileWarnings.length > 0 && (
+                    <ul className="list-disc space-y-0.5 pl-5 text-xs text-amber-700 dark:text-amber-400">
+                      {fileWarnings.map(w => (
+                        <li key={w}>{w}</li>
+                      ))}
+                    </ul>
+                  )}
+                  {(['FRESH', ...FU] as string[]).map(st =>
+                    st === 'FRESH' || manual[st] ? (
+                      <div key={st} className="grid gap-1 sm:grid-cols-[8rem_1fr]">
+                        <span className="pt-1 font-medium">
+                          {STAGE_LABEL[st]}
+                          {st !== 'FRESH' && (
+                            <button
+                              type="button"
+                              className="ml-1 text-muted-foreground hover:text-destructive"
+                              aria-label={`Remove ${STAGE_LABEL[st]}`}
+                              onClick={() =>
+                                setManual(m => {
+                                  const n = { ...m };
+                                  delete n[st];
+                                  return n;
+                                })
+                              }
+                            >
+                              ✕
+                            </button>
+                          )}
+                        </span>
+                        <div className="space-y-1">
+                          <Input
+                            className="h-8"
+                            placeholder="Subject"
+                            value={manual[st]?.subject ?? ''}
+                            onChange={e =>
+                              setManual(m => ({
+                                ...m,
+                                [st]: { subject: e.target.value, body: m[st]?.body ?? '' },
+                              }))
+                            }
+                          />
+                          <Textarea
+                            rows={4}
+                            placeholder="Mail — {{firstName}}, {{client}} are filled in"
+                            value={manual[st]?.body ?? ''}
+                            onChange={e =>
+                              setManual(m => ({
+                                ...m,
+                                [st]: { subject: m[st]?.subject ?? '', body: e.target.value },
+                              }))
+                            }
+                          />
+                        </div>
+                      </div>
+                    ) : null
+                  )}
+                  {FU.some(f => !manual[f]) && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        const next = FU.find(f => !manual[f])!;
+                        setManual(m => ({ ...m, [next]: { subject: '', body: '' } }));
+                      }}
+                    >
+                      + Add {STAGE_LABEL[FU.find(f => !manual[f])!]}
+                    </Button>
+                  )}
+                </div>
+              </div>
             )}
-            {FU.some(f => !manual[f]) && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  const next = FU.find(f => !manual[f])!;
-                  setManual(m => ({ ...m, [next]: { subject: '', body: '' } }));
+            <button
+              type="button"
+              className="mt-2 text-xs font-semibold text-primary hover:underline"
+              onClick={() => setShowMore(v => !v)}
+              aria-expanded={showMore}
+            >
+              More options {showMore ? '▴ Hide' : '▾ Show'}
+              {!showMore && extras.length > 0 && (
+                <span className="font-normal text-muted-foreground"> · {extras.join(' · ')}</span>
+              )}
+            </button>
+            {showMore && (
+              <div className="mt-1.5 flex flex-wrap items-end gap-x-4 gap-y-2.5">
+                {category === 'CSR' && (
+                  <Field label="Coverage Track">
+                    <select
+                      className={CONTROL}
+                      value={outreachTrack}
+                      onChange={e =>
+                        setOutreachTrack(e.target.value as '' | 'SKILLING' | 'PLACEMENT')
+                      }
+                    >
+                      <option value="">None</option>
+                      <option value="SKILLING">Skilling</option>
+                      <option value="PLACEMENT">Placement</option>
+                    </select>
+                  </Field>
+                )}
+                <Field label="Attachment" className="min-w-72">
+                  <input
+                    className={CONTROL}
+                    placeholder="Brochure / deck link or path"
+                    title="Sent with the mail"
+                    value={attachmentPath}
+                    onChange={e => setAttachmentPath(e.target.value)}
+                  />
+                </Field>
+                <Field label="Sender Mailboxes">
+                  <select
+                    className={CONTROL}
+                    value={templateType}
+                    title="Which of your mailboxes send this campaign. Follows the Template Type."
+                    onChange={e => setTemplateType(e.target.value as 'generic' | 'personal')}
+                  >
+                    <option value="generic">Generic</option>
+                    <option value="personal">Personalised</option>
+                  </select>
+                </Field>
+                <Check
+                  checked={resend}
+                  onChange={setResend}
+                  title="Put SPOCs you mailed in the last 5 days in again (a different sender is used)"
+                >
+                  Resend to SPOCs mailed in the last {meta.data?.limits.repeatGapDays ?? 5} days
+                </Check>
+              </div>
+            )}
+          </section>
+
+          <section>
+            <SectionHead>Filters</SectionHead>
+            <div className="flex flex-wrap items-end gap-x-4 gap-y-2.5">
+              <Field label="Client Category">
+                <select
+                  className={CONTROL}
+                  value={fCat}
+                  onChange={e => {
+                    setFCat(e.target.value);
+                    setPage(1);
+                  }}
+                >
+                  <option value="">All categories</option>
+                  {cats.map(c => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="CSR Figure">
+                <select
+                  className={CONTROL}
+                  value={fCsr}
+                  title="Clients with or without a CSR spend figure"
+                  onChange={e => {
+                    setFCsr(e.target.value);
+                    setPage(1);
+                  }}
+                >
+                  <option value="">Any</option>
+                  <option value="1">Has a CSR figure</option>
+                  <option value="0">No CSR figure</option>
+                </select>
+              </Field>
+              <Check
+                checked={fTpl}
+                onChange={on => {
+                  setFTpl(on);
+                  setPage(1);
                 }}
               >
-                + Add {STAGE_LABEL[FU.find(f => !manual[f])!]}
+                Only SPOCs with a saved template
+              </Check>
+              {!preset && (
+                <Check
+                  checked={stacksOnly}
+                  onChange={on => {
+                    setStacksOnly(on);
+                    resetPick();
+                  }}
+                  title={
+                    category === 'TaaS'
+                      ? 'Only SPOCs whose client has both a Tech Stack report and a Job Stack report'
+                      : 'Only SPOCs whose client has both a Tech Stack report and Training Programs'
+                  }
+                >
+                  {category === 'TaaS'
+                    ? 'Clients having Tech & Job Stack'
+                    : 'Clients having Tech Stack & Training Programs'}
+                </Check>
+              )}
+              <Button size="sm" className={cn(PICK_BTN, 'mb-0.5')} onClick={clearFilters}>
+                Clear filters
               </Button>
+            </div>
+          </section>
+        </>
+      )}
+
+      {/* CASPA .cc-actionbar: pick on the left, go on the right */}
+      <div className="rounded-lg border bg-muted/50 px-3.5 py-2.5 text-xs">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <span className="text-[10px] font-bold tracking-wider text-muted-foreground uppercase">
+            Select
+          </span>
+          {[25, 50].map(n => (
+            <Button
+              key={n}
+              size="sm"
+              className={PICK_BTN}
+              onClick={() => autoPick(n)}
+              disabled={!shown.length || loadingRest || check.isFetching}
+              title={`Auto-select ${n} SPOCs: clients Giga to Small, highest designation first`}
+            >
+              Auto {n}
+            </Button>
+          ))}
+          <Button
+            size="sm"
+            className={PICK_BTN}
+            onClick={() => pickMany(pagePickable)}
+            disabled={!pagePickable.length || check.isFetching}
+          >
+            This page
+          </Button>
+          <Button
+            size="sm"
+            className={PICK_BTN}
+            onClick={() => pickMany(shown.filter(r => !isBlocked(r.id)).map(r => r.id))}
+            disabled={!shown.length || loadingRest || check.isFetching}
+          >
+            All filtered
+          </Button>
+          <Button
+            size="sm"
+            className={PICK_BTN}
+            onClick={() => {
+              setSel(new Set());
+              setNote('');
+            }}
+            disabled={!sel.size}
+          >
+            Clear
+          </Button>
+          <Check
+            checked={inclUsed}
+            onChange={setInclUsed}
+            title="Off: Auto 25 / 50 skip SPOCs whose mails were already generated (saved in the Templates tab). Tick it to pick them again."
+          >
+            Include SPOCs already used for a template
+          </Check>
+          <span
+            className={cn(
+              'rounded-full border px-2.5 py-0.5 text-[11px] font-semibold',
+              withSaved
+                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                : 'bg-muted text-muted-foreground'
             )}
-          </div>
+          >
+            {fmtNumber(withSaved)} of {fmtNumber(selected.length)} selected have a saved template
+          </span>
+          <span className="ml-auto flex items-center gap-3">
+            <span className="text-[13px] text-muted-foreground">
+              Selected <b className="text-base text-foreground">{fmtNumber(selected.length)}</b>
+            </span>
+            <Button size="sm" variant="outline" onClick={() => setShowHistory(true)}>
+              📜 History
+            </Button>
+            <Button
+              size="sm"
+              className={GO_BTN}
+              disabled={!canCreate}
+              title={
+                todo ?? `Create the campaign with ${chosen.length} SPOCs and send it for approval`
+              }
+              onClick={() => create.mutate()}
+            >
+              {create.isPending ? 'Creating…' : '📣 Create & Assign Campaign'}
+            </Button>
+          </span>
+        </div>
+        {(note || droppedBlocked > 0 || selected.length > 0) && (
+          <p className="mt-1.5 text-muted-foreground">
+            {[
+              note,
+              droppedBlocked > 0 &&
+                `${droppedBlocked} ticked but blocked for this date — not taken`,
+              selected.length > chosen.length &&
+                chosen.length > 0 &&
+                `${selected.length - chosen.length} without saved mails are left out until you generate them`,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+            {selected.length > 0 && todo && (
+              <b className="font-semibold text-amber-700 dark:text-amber-400">
+                {note || droppedBlocked > 0 ? ' · ' : ''}
+                {todo}
+              </b>
+            )}
+          </p>
         )}
       </div>
 
+      {result && (
+        <div
+          className={`space-y-1 rounded-md border p-2 text-xs ${result.campaign ? 'border-emerald-500/40 bg-emerald-500/5' : 'border-destructive/40 bg-destructive/5'}`}
+        >
+          {result.campaign ? (
+            <p>
+              ✅ <b>{result.campaign.name}</b> — {fmtNumber(result.assigned)} SPOCs on{' '}
+              {result.campaign.date} at {result.campaign.time} IST, waiting for approval.{' '}
+              <Link className="underline" href={`/campaigns/${result.campaign.id}`}>
+                Open campaign
+              </Link>
+              {result.perSender && (
+                <span className="text-muted-foreground">
+                  {' '}
+                  ·{' '}
+                  {Object.entries(result.perSender)
+                    .map(([e, n]) => `${e} ${n}`)
+                    .join(' · ')}
+                </span>
+              )}
+            </p>
+          ) : (
+            <p className="font-medium text-destructive">{result.message}</p>
+          )}
+          {result.skipText.length > 0 && <p>Not assigned: {result.skipText.join(' · ')}</p>}
+          {result.reasons.length > 0 && (
+            <>
+              <p className="font-medium">Not taken:</p>
+              <Reasons reasons={result.reasons} />
+            </>
+          )}
+        </div>
+      )}
+
       {/* ℹ Sender pool & schedule info (E5 — CASPA ccInfoBox: get_sender_pool_status + campaign_meta) */}
-      <div className="space-y-1.5 rounded-md border p-2 text-xs">
+      <div className="space-y-1.5 text-xs">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            className="font-medium"
+            className="font-semibold text-primary hover:underline"
             onClick={() => setShowInfo(v => !v)}
             aria-expanded={showInfo}
           >
@@ -751,23 +1210,18 @@ export function CreateAssignDialog({
           </button>
           <span className={noSenders ? 'text-destructive' : 'text-muted-foreground'}>
             {noSenders
-              ? `⚠ No sender mailbox allocated to you for B2B / ${category} / ${templateType === 'personal' ? 'Personalised' : 'Generic'}`
+              ? `· ⚠ No sender mailbox allocated to you for B2B / ${category} / ${templateType === 'personal' ? 'Personalised' : 'Generic'}`
               : meta.data
-                ? `${fmtNumber(pool.left)} of ${fmtNumber(pool.capacity)} sends left on ${date} · ${pool.n} sender${pool.n === 1 ? '' : 's'}`
-                : 'Checking sender pool…'}
+                ? `· ${fmtNumber(pool.left)} of ${fmtNumber(pool.capacity)} sends left on ${date}`
+                : '· Checking sender pool…'}
           </span>
-          {canHolidays && (
-            <Button
-              size="sm"
-              variant="ghost"
-              className="ml-auto h-7"
-              onClick={() => setShowBoxes(true)}
-            >
+          {canHolidays && showInfo && (
+            <Button size="sm" variant="outline" className="h-7" onClick={() => setShowBoxes(true)}>
               📮 Sender mailboxes
             </Button>
           )}
         </div>
-        {(showInfo || noSenders) && (
+        {showInfo && (
           <div className="space-y-1.5">
             {noSenders ? (
               <p className="text-destructive">
@@ -819,161 +1273,187 @@ export function CreateAssignDialog({
         )}
       </div>
 
-      {/* pick */}
-      <div className="flex flex-wrap items-center gap-2 text-xs">
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => autoPick(25)}
-          disabled={!rows.length || check.isFetching}
-          title="Clients Giga to Small, highest designation first"
-        >
-          Auto 25
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => autoPick(50)}
-          disabled={!rows.length || check.isFetching}
-          title="Clients Giga to Small, highest designation first"
-        >
-          Auto 50
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => {
-            setSel(new Set());
-            setNote('');
-          }}
-          disabled={!sel.size}
-        >
-          Clear
-        </Button>
-        <span className="text-muted-foreground">
-          <b className="text-foreground">{fmtNumber(chosen.length)}</b> selected (max {MAX_SEL})
-          {droppedBlocked > 0 &&
-            ` · ${droppedBlocked} ticked but blocked for this date — not taken`}
-          {note && ` · ${note}`}
-        </span>
-        <span className="ml-auto text-muted-foreground">
-          {list.isLoading
-            ? 'Loading SPOCs…'
-            : `${fmtNumber(rows.length)}${list.data && list.data.total > rows.length ? ` of ${fmtNumber(list.data.total)}` : ''} SPOCs`}
-          {check.data && ` · ${fmtNumber(check.data.ok)} can go in`}
-          {check.isFetching && ' · checking…'}
-        </span>
+      <div className="text-xs">
+        {preset ? 'SPOCs picked in Templates' : `${stageLabel} SPOCs`}:{' '}
+        <b>{list.isLoading ? '…' : fmtNumber(filtered ? shown.length : total)}</b>
+        {filtered && ` after filters (of ${fmtNumber(rows.length)} loaded)`}
+        {!filtered &&
+          !loadingRest &&
+          total > rows.length &&
+          ` · first ${fmtNumber(rows.length)} loaded`}
+        {check.data && !check.isFetching && ` · ${fmtNumber(check.data.ok)} can go in`}
+        {(loadingRest || check.isFetching) && (
+          <span className="text-muted-foreground">
+            {loadingRest ? ' · loading more…' : ' · checking who can go in…'}
+          </span>
+        )}
+        {rest.isError && (
+          <span className="text-destructive"> · could not load the rest of the list</span>
+        )}
+        {check.isError && (
+          <span className="text-destructive"> · could not check who can go in</span>
+        )}
       </div>
 
-      <div className="crm-box crm-scroll max-h-[40vh]">
-        <table className="crm-sheet">
-          <thead className="sticky top-0 z-10">
-            <tr>
-              <th className="w-8" />
-              <th className="w-8">#</th>
-              <th>SPOC</th>
-              <th>Designation</th>
-              <th>Client</th>
-              <th>Category</th>
-              <th className="text-right">CSR spend</th>
-              <th>Email</th>
-              <th>Sales status</th>
-              <th>Can it go in?</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(list.isLoading || list.isError || !rows.length) && (
+      <div className="crm-box">
+        <div className="crm-scroll" style={{ '--crm-scroll-h': '60vh' } as CSSProperties}>
+          <table className="crm-sheet">
+            <thead>
               <tr>
-                <td colSpan={10} className="py-6 text-center text-muted-foreground">
-                  {list.isLoading
-                    ? 'Loading SPOCs…'
-                    : list.isError
-                      ? `Could not load SPOCs: ${toApiError(list.error).message}`
-                      : 'No SPOCs at this stage for these filters.'}
-                </td>
+                <th className="w-8">
+                  <input
+                    type="checkbox"
+                    aria-label="Select every row on this page"
+                    title="Select every row on this page"
+                    disabled={!pagePickable.length}
+                    checked={pagePickable.length > 0 && pageTicked === pagePickable.length}
+                    ref={el => {
+                      if (el) el.indeterminate = pageTicked > 0 && pageTicked < pagePickable.length;
+                    }}
+                    onChange={e => {
+                      if (e.target.checked) pickMany([...new Set([...selected, ...pagePickable])]);
+                      else {
+                        const off = new Set(pagePickable);
+                        setSel(s => new Set([...s].filter(id => !off.has(id))));
+                      }
+                    }}
+                  />
+                </th>
+                {HEADS.map(h => (
+                  <th key={h}>{h}</th>
+                ))}
               </tr>
-            )}
-            {rows.map((r, i) => {
-              const why = blocks[r.id];
-              return (
-                <tr key={r.id} className={why ? 'opacity-60' : undefined}>
-                  <td>
-                    <input
-                      type="checkbox"
-                      aria-label={`Select ${r.firstName}`}
-                      checked={sel.has(r.id)}
-                      disabled={!!why && !sel.has(r.id)}
-                      onChange={e => toggle(r.id, e.target.checked)}
-                    />
-                  </td>
-                  <td className="text-muted-foreground">{i + 1}</td>
-                  <td className="whitespace-nowrap">
-                    {[r.firstName, r.lastName].filter(Boolean).join(' ')}
-                  </td>
-                  <td>{r.designation}</td>
-                  <td>{r.client.name}</td>
-                  <td>{r.client.company?.category?.label}</td>
-                  <td className="text-right whitespace-nowrap">
-                    {crore(r.client.csr?.latestSpentRs)}
-                  </td>
-                  <td>{r.email}</td>
-                  <td>{r.salesStatus?.label}</td>
-                  <td className={why ? 'text-destructive' : 'text-muted-foreground'}>
-                    {why ?? (check.data ? '✓' : '')}
+            </thead>
+            <tbody>
+              {(list.isLoading || list.isError || !shown.length) && (
+                <tr>
+                  <td colSpan={HEADS.length + 1} className="py-6 text-center text-muted-foreground">
+                    {list.isLoading
+                      ? 'Loading SPOCs…'
+                      : list.isError
+                        ? `Could not load SPOCs: ${toApiError(list.error).message}`
+                        : `No ${stageLabel} SPOCs ${filtered ? 'match these filters' : 'for the current filters'}`}
                   </td>
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
+              )}
+              {pageRows.map((r, i) => {
+                const why = isBlocked(r.id) ? blocks[r.id] : null;
+                const name = [r.firstName, r.lastName].filter(Boolean).join(' ');
+                const c = r.client;
+                return (
+                  <tr key={r.id} className={why ? 'opacity-60' : undefined}>
+                    <td>
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${name}`}
+                        checked={sel.has(r.id) && !why}
+                        disabled={!!why}
+                        title={why ?? undefined}
+                        onChange={e => toggle(r.id, e.target.checked)}
+                      />
+                    </td>
+                    <td className="text-muted-foreground">{offset + i + 1}</td>
+                    <td className="min-w-48">
+                      <Link
+                        href={`/clients/${c.id}`}
+                        target="_blank"
+                        className="font-semibold text-primary hover:underline"
+                      >
+                        {c.name}
+                      </Link>
+                    </td>
+                    <td>{r.erp || '—'}</td>
+                    <td>{c.company?.industry?.label ?? '—'}</td>
+                    <td>{c.company?.category?.label ?? '—'}</td>
+                    <td className="whitespace-nowrap">{moneyCell(c.csr?.authorisedCategory)}</td>
+                    <td className="whitespace-nowrap">{moneyCell(c.csr?.itExpenses)}</td>
+                    <td>{c.locations?.[0]?.state ?? '—'}</td>
+                    <td className="whitespace-nowrap">{crore(c.csr?.latestSpentRs)}</td>
+                    <td className="min-w-40">
+                      <Link
+                        href={`/spocs/${r.id}`}
+                        target="_blank"
+                        className="font-semibold hover:underline"
+                      >
+                        {name}
+                      </Link>
+                      {why && <div className="text-[11px] text-destructive">{why}</div>}
+                    </td>
+                    <td className="min-w-40">{r.designation ?? '—'}</td>
+                    <td className="whitespace-nowrap">
+                      {[r.addedBy?.firstName, r.addedBy?.lastName].filter(Boolean).join(' ') || '—'}
+                    </td>
+                    <td>{[r.city, r.state].filter(Boolean).join(', ') || '—'}</td>
+                    <td>{r.email ?? '—'}</td>
+                    <td className="whitespace-nowrap">{r.phone ?? '—'}</td>
+                    <td className="whitespace-nowrap">
+                      {saved[r.id] ? (
+                        <button
+                          type="button"
+                          className="font-semibold text-emerald-700 hover:underline dark:text-emerald-400"
+                          title="View the saved mails"
+                          onClick={() => setViewSaved(saved[r.id]!)}
+                        >
+                          ✓ saved 📄
+                        </button>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </div>
 
-      {result && (
-        <div
-          className={`space-y-1 rounded-md border p-2 text-xs ${result.campaign ? 'border-emerald-500/40 bg-emerald-500/5' : 'border-destructive/40 bg-destructive/5'}`}
-        >
-          {result.campaign ? (
-            <p>
-              ✅ <b>{result.campaign.name}</b> — {fmtNumber(result.assigned)} SPOCs on{' '}
-              {result.campaign.date} at {result.campaign.time} IST, waiting for approval.{' '}
-              <Link className="underline" href={`/campaigns/${result.campaign.id}`}>
-                Open campaign
-              </Link>
-              {result.perSender && (
-                <span className="text-muted-foreground">
-                  {' '}
-                  ·{' '}
-                  {Object.entries(result.perSender)
-                    .map(([e, n]) => `${e} ${n}`)
-                    .join(' · ')}
-                </span>
-              )}
-            </p>
-          ) : (
-            <p className="font-medium text-destructive">{result.message}</p>
-          )}
-          {result.skipText.length > 0 && <p>Not assigned: {result.skipText.join(' · ')}</p>}
-          {result.reasons.length > 0 && (
-            <>
-              <p className="font-medium">Not taken:</p>
-              <Reasons reasons={result.reasons} />
-            </>
-          )}
+      {shown.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+          <span>
+            Showing {fmtNumber(offset + 1)} to {fmtNumber(offset + pageRows.length)} of{' '}
+            {fmtNumber(shown.length)} SPOCs
+          </span>
+          <label className="inline-flex items-center gap-1.5">
+            Rows
+            <select
+              className="h-7 rounded-md border bg-background px-1"
+              value={size}
+              onChange={e => {
+                setSize(Number(e.target.value));
+                setPage(1);
+              }}
+            >
+              {PAGE_SIZES.map(n => (
+                <option key={n}>{n}</option>
+              ))}
+            </select>
+          </label>
+          <span className="ml-auto flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={cur <= 1}
+              onClick={() => setPage(cur - 1)}
+            >
+              ← Previous
+            </Button>
+            Page {cur} of {pages}
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={cur >= pages}
+              onClick={() => setPage(cur + 1)}
+            >
+              Next →
+            </Button>
+          </span>
         </div>
       )}
 
-      <div className="flex items-center justify-end gap-2">
-        <Button variant="outline" onClick={onClose}>
-          Close
-        </Button>
-        <Button disabled={!canCreate} onClick={() => create.mutate()}>
-          {create.isPending
-            ? 'Creating…'
-            : `Create & assign ${chosen.length ? fmtNumber(chosen.length) : ''} SPOC${chosen.length === 1 ? '' : 's'}`}
-        </Button>
-      </div>
-
       {showBoxes && <SenderMailboxesDialog onClose={() => setShowBoxes(false)} />}
+      {showHistory && <CampaignHistoryDialog onClose={() => setShowHistory(false)} />}
+      {viewSaved && <SavedTemplateView id={viewSaved} onClose={() => setViewSaved(null)} />}
       {preview && (
         <TemplatePreviewDialog
           title={preview.title}

@@ -10,7 +10,7 @@
 
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -54,7 +54,15 @@ const STATUS: Record<string, string> = {
 // #ccPersonalBox): model picker + 🔑 My Claude key + ✨ Generate personalised template + ➕ Add to
 // queue + status + the generation queue. Kept inline (not a dialog) to match CASPA, which the teams
 // are trained on. Mails are written in the background with the person's own Claude key.
-export function InlinePersonalise({ spocIds }: { spocIds: string[] }) {
+export function InlinePersonalise({
+  spocIds,
+  ticked,
+}: {
+  /** the ticked SPOCs that have no saved mails yet — the only ones ever written (and paid for) */
+  spocIds: string[];
+  /** how many are ticked in all */
+  ticked: number;
+}) {
   const qc = useQueryClient();
   const models = useQuery({
     queryKey: ['personal-mails', 'models'],
@@ -100,11 +108,20 @@ export function InlinePersonalise({ spocIds }: { spocIds: string[] }) {
   const active = (counts.queued ?? 0) + (counts.running ?? 0) + (counts.paused ?? 0);
   const done = counts.done ?? 0;
 
+  // a mail set just finished: the list below learns who has saved mails now
+  const seenDone = useRef<number | null>(null);
+  useEffect(() => {
+    if (!q.data) return;
+    if (seenDone.current !== null && done > seenDone.current)
+      void qc.invalidateQueries({ queryKey: ['campaign-assign', 'check'] });
+    seenDone.current = done;
+  }, [q.data, done, qc]);
+
   return (
     <div className="space-y-2 text-xs">
       <div className="flex flex-wrap items-center gap-2">
         <select
-          className="h-8 rounded-md border bg-background px-2"
+          className="h-9 rounded-md border bg-muted/50 px-2.5 text-[13px]"
           value={pick}
           onChange={e => setModel(e.target.value)}
           title="Claude model used to write the emails"
@@ -130,8 +147,11 @@ export function InlinePersonalise({ spocIds }: { spocIds: string[] }) {
               : 'No key of your own yet'
             : ''}
         </span>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
         <Button
           size="sm"
+          className="bg-amber-600 text-white hover:bg-amber-700"
           disabled={queue.isPending || noKey || none}
           onClick={() => queue.mutate(false)}
           title="Write the six mails for the ticked SPOCs that have none yet (your own Claude key)"
@@ -161,7 +181,9 @@ export function InlinePersonalise({ spocIds }: { spocIds: string[] }) {
       )}
       {none && (
         <p className="text-muted-foreground">
-          Tick SPOCs below — the ones without saved mails are the ones generated.
+          {ticked
+            ? 'Every ticked SPOC already has saved mails.'
+            : 'Tick SPOCs below — the ones without saved mails are the ones generated.'}
         </p>
       )}
       {active > 0 && (

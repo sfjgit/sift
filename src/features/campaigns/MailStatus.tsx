@@ -23,7 +23,7 @@ import { PaneShell } from './PaneShell';
 
 /** CASPA's money columns (authorised capital, IT expenses) hold a raw rupee figure as text;
  *  format those as ₹…Cr/L like CASPA, but leave band labels (">400 Cr <500 Cr") untouched. */
-function moneyCell(v: string | null | undefined): string {
+export function moneyCell(v: string | null | undefined): string {
   if (v == null || v === '') return '—';
   return /^\d+$/.test(String(v).trim()) ? crore(v) : v;
 }
@@ -171,6 +171,33 @@ export function MailStatusDialog({
       <StageSpocs params={params} stage={effective} />
       {which && <CoverageClients params={params} which={which} />}
     </PaneShell>
+  );
+}
+
+/** CASPA's four coverage counts beside the tabs, while a campaign is being made */
+export function CoverageChips({ params }: { params: object }) {
+  const q = useQuery({
+    queryKey: ['spocs', 'mail-status', params],
+    queryFn: () => api.get<MailStatusData>('/spocs/mail-status', params),
+  });
+  const c = q.data?.coverage;
+  const chips: [string, number | undefined, string][] = [
+    ['Total Clients', c?.totalClients, 'bg-muted'],
+    ['Total SPOCs', c?.totalSpocs, 'bg-muted'],
+    ['Done Clients', c?.doneClients, 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'],
+    ['Not Done Clients', c?.notDoneClients, 'bg-destructive/10 text-destructive'],
+  ];
+  return (
+    <span className="ml-auto flex flex-wrap items-center gap-4 text-xs font-semibold">
+      {chips.map(([l, n, cls]) => (
+        <span key={l} className="inline-flex items-center gap-1.5">
+          {l}
+          <span className={cn('rounded-full px-2 py-0.5 tabular', cls)}>
+            {q.isError ? '—' : n === undefined ? '…' : fmtNumber(n)}
+          </span>
+        </span>
+      ))}
+    </span>
   );
 }
 

@@ -79,7 +79,7 @@ const ist = (s: string) =>
   });
 const istDay = (s: string) => new Date(s).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
-function SavedTemplateView({ id, onClose }: { id: string; onClose: () => void }) {
+export function SavedTemplateView({ id, onClose }: { id: string; onClose: () => void }) {
   const q = useQuery({
     queryKey: ['saved-templates', 'one', id],
     queryFn: () => api.get<SavedOne>(`/campaigns/saved-templates/${id}`),

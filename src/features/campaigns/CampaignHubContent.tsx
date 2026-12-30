@@ -19,7 +19,7 @@ import { campaignApprovalsApi } from '@/lib/api/endpoints';
 import { CampaignHistoryDialog } from './CampaignHistory';
 import { ChannelPane, LinkedinPane } from './ChannelViews';
 import { CreateAssignDialog } from './CreateAssign';
-import { MailStatusDialog } from './MailStatus';
+import { CoverageChips, MailStatusDialog } from './MailStatus';
 import { MyClaudeKeyDialog } from './MyClaudeKey';
 import { PtplQueuePane } from './PersonalMails';
 import { AutoCampaignPane } from './AutoCampaign';
@@ -175,6 +175,7 @@ export function CampaignHubContent({
             {l}
           </Button>
         ))}
+        {chan === 'email' && tab === 'create' && <CoverageChips params={hubParams} />}
       </div>
 
       {chan === 'email' && (

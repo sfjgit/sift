@@ -34,6 +34,8 @@ export interface AssignReason {
 export interface AssignCheck {
   ok: number;
   blocks: Record<string, string>;
+  /** SPOC id → its saved personalised mail set for this category */
+  saved: Record<string, string>;
   reasons: AssignReason[];
   dateBlocked: string | null;
 }

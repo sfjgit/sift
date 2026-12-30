@@ -18,6 +18,7 @@ import {
 
 export function PaneShell({
   inline,
+  bare,
   className,
   title,
   description,
@@ -25,6 +26,8 @@ export function PaneShell({
   children,
 }: {
   inline?: boolean;
+  /** inline: no heading — the hub's own tab already names the pane */
+  bare?: boolean;
   className?: string;
   title: ReactNode;
   description?: ReactNode;
@@ -34,10 +37,12 @@ export function PaneShell({
   if (inline)
     return (
       <div className="space-y-3">
-        <div>
-          <h3 className="text-sm font-semibold">{title}</h3>
-          {description && <p className="text-xs text-muted-foreground">{description}</p>}
-        </div>
+        {!bare && (
+          <div>
+            <h3 className="text-sm font-semibold">{title}</h3>
+            {description && <p className="text-xs text-muted-foreground">{description}</p>}
+          </div>
+        )}
         {children}
       </div>
     );
