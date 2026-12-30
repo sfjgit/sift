@@ -11,6 +11,7 @@ import { useState } from 'react';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArchiveRestore, Loader2, Pencil, Plus, RotateCcw, Search, Trash2, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useConfirm } from '@/components/common/ConfirmProvider';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Segmented } from '@/components/ui/segmented';
@@ -73,6 +74,7 @@ function RecycleBin() {
   const [category, setCategory] = useState<string | null>(null);
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
+  const confirm = useConfirm();
 
   const cats = useQuery({ queryKey: ['recycle', 'cats'], queryFn: recycleApi.categories });
   const list = useInfiniteQuery({
@@ -190,7 +192,23 @@ function RecycleBin() {
               </div>
               {canRestore && (
                 <div className="flex shrink-0 gap-1.5">
-                  <Button size="sm" variant="outline" disabled={!!busy} onClick={() => run(e.id, () => recycleApi.restore(e.id))}>
+                  <Button size="sm" variant="outline" disabled={!!busy} onClick={async () => {
+                      // putting a deleted thing back is harmless; removing an added one or reverting an edit is not
+                      if (
+                        e.op !== 'DELETE' &&
+                        !(await confirm({
+                          title: e.op === 'CREATE' ? `Remove “${e.label ?? 'this'}” again?` : `Change “${e.label ?? 'this'}” back?`,
+                          description:
+                            e.op === 'CREATE'
+                              ? 'It was added later; removing it puts things back as they were before. This change is itself kept here.'
+                              : 'The fields go back to their earlier values; anything changed since is overwritten. This change is itself kept here.',
+                          destructive: e.op === 'CREATE',
+                          confirmLabel: e.op === 'CREATE' ? 'Remove' : 'Change back',
+                        }))
+                      )
+                        return;
+                      void run(e.id, () => recycleApi.restore(e.id));
+                    }}>
                     {busy === e.id ? <Loader2 className="animate-spin" /> : <RotateCcw />} {e.op === 'DELETE' ? 'Restore' : e.op === 'CREATE' ? 'Remove again' : 'Change back'}
                   </Button>
                   <Button
@@ -198,7 +216,17 @@ function RecycleBin() {
                     variant="ghost"
                     title="Put back everything this one action did"
                     disabled={!!busy}
-                    onClick={() => run(`b-${e.batchId}`, () => recycleApi.undoBatch(e.batchId))}
+                    onClick={async () => {
+                      if (
+                        !(await confirm({
+                          title: 'Undo this whole action?',
+                          description: `Everything this one action by ${e.actor ?? 'someone'} did is put back — every record it added, changed or deleted, not only “${e.label ?? 'this'}”. The undo is itself kept here.`,
+                          confirmLabel: 'Undo action',
+                        }))
+                      )
+                        return;
+                      void run(`b-${e.batchId}`, () => recycleApi.undoBatch(e.batchId));
+                    }}
                   >
                     {busy === `b-${e.batchId}` ? <Loader2 className="animate-spin" /> : <Undo2 />} Undo action
                   </Button>

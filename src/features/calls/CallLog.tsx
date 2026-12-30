@@ -7,6 +7,7 @@
 
 'use client';
 
+import { celebrate } from '@/lib/celebrate';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PhoneCall } from 'lucide-react';
@@ -62,6 +63,7 @@ export function LogCallForm({
     {
       success: 'Call logged',
       onSuccess: () => {
+        celebrate('call');
         setStatus(null);
         setRemarks('');
         setFollowUp('');
@@ -103,7 +105,9 @@ export function LogCallForm({
           className={needsFollowUp && !followUp ? 'border-amber-500' : ''}
         />
         <p className="text-[11px] text-muted-foreground">
-          {needsFollowUp ? 'Follow-up required for this status' : 'Follow-up (optional) → a call task'}
+          {needsFollowUp
+            ? 'Follow-up required for this status'
+            : 'Follow-up (optional) → a call task'}
         </p>
       </div>
       <Button
@@ -118,7 +122,10 @@ export function LogCallForm({
 }
 
 export function CallHistory({ spocId, limit }: { spocId: string; limit?: number }) {
-  const q = useQuery({ queryKey: ['calls', spocId], queryFn: () => callPriorityApi.history(spocId) });
+  const q = useQuery({
+    queryKey: ['calls', spocId],
+    queryFn: () => callPriorityApi.history(spocId),
+  });
   const rows = limit ? (q.data ?? []).slice(0, limit) : (q.data ?? []);
   if (q.isLoading) return <p className="text-xs text-muted-foreground">Loading call history…</p>;
   if (!rows.length) return <p className="text-xs text-muted-foreground">No calls logged yet.</p>;
@@ -143,12 +150,20 @@ export function CallHistory({ spocId, limit }: { spocId: string; limit?: number 
               <td>
                 <Pill tone={callTone(r.status)}>{CALL_STATUS_LABEL[r.status]}</Pill>
               </td>
-              <td className="text-muted-foreground">{r.prevStatus ? CALL_STATUS_LABEL[r.prevStatus] : '—'}</td>
+              <td className="text-muted-foreground">
+                {r.prevStatus ? CALL_STATUS_LABEL[r.prevStatus] : '—'}
+              </td>
               <td className="max-w-md whitespace-pre-wrap">{r.remarks ?? '—'}</td>
-              <td className="whitespace-nowrap">{r.followUpAt ? fmtDateTime(r.followUpAt) : '—'}</td>
+              <td className="whitespace-nowrap">
+                {r.followUpAt ? fmtDateTime(r.followUpAt) : '—'}
+              </td>
               <td className="whitespace-nowrap">{r.calledBy?.name ?? '—'}</td>
               <td className="text-muted-foreground">
-                {r.source === 'IMPORT' ? 'CASPA' : r.source === 'CALL_PRIORITY' ? 'Call priority' : 'Manual'}
+                {r.source === 'IMPORT'
+                  ? 'CASPA'
+                  : r.source === 'CALL_PRIORITY'
+                    ? 'Call priority'
+                    : 'Manual'}
               </td>
             </tr>
           ))}

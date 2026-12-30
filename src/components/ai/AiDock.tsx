@@ -13,6 +13,8 @@
 
 'use client';
 
+import { Input } from '@/components/ui/input';
+import { ProposalFields, cleanCalls, missingFields } from './ProposalFields';
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { Check, Loader2, Maximize2, Sparkles, Undo2, X } from 'lucide-react';
@@ -51,6 +53,7 @@ import { toApiError } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import type { AiActionProposal, AiCanvasResult, AiTurnKind } from '@/types/ai';
 import { useReport } from '@/features/support/ReportProblem';
+import { NewMeetingForm, type MeetingDraft } from '@/features/meetings/MeetingForm';
 
 interface Card {
   prompt: string;
@@ -62,7 +65,14 @@ interface Card {
   /** a failed request: its words, editable */
   edit?: string;
   running?: boolean;
+  /** a meeting form is open in the card and a follow-up ("tomorrow 3 pm") is being read */
+  refining?: boolean;
+  /** what they are typing as the answer to a question */
+  answer?: string;
 }
+
+/** the booking form lives in the card; a typed "yes" never books it */
+const isForm = (p?: AiActionProposal) => p?.type === 'schedule_meeting';
 
 const YES =
   /^(yes|yeah|yep|ok|okay|confirm|confirmed|do it|go ahead|go|sure|proceed|haan|ha|han)( please| do it| go ahead)?$/i;
@@ -102,7 +112,9 @@ const pickOption = (said: string, options: string[]) => {
  */
 const pointTo = (p: { target: string; title: string; body: string }, afterNav: boolean) => {
   const show = () =>
-    useTourStore.getState().point({ id: 'point', target: p.target, title: p.title, body: p.body, optional: true });
+    useTourStore
+      .getState()
+      .point({ id: 'point', target: p.target, title: p.title, body: p.body, optional: true });
   if (afterNav) window.setTimeout(show, 400);
   else show();
 };
@@ -153,36 +165,37 @@ export function AiDock() {
     async (p: AiActionProposal) => {
       setCard(c => (c ? { ...c, running: true } : c));
       try {
-        const r = await runAiAction(p);
+        const r = await runAiAction({ ...p, calls: cleanCalls(p.calls ?? []) });
         setCard(null);
         qc.invalidateQueries();
-        say({ type: 'clarify', message: `Done. ${p.title}.` });
-        toast.success(`Done — ${p.title}`, {
+        const partly = r.error
+          ? ` (${r.done} of ${r.total} — then: ${toApiError(r.error).message})`
+          : '';
+        say({ type: 'clarify', message: `Done. ${p.title}${partly}.` });
+        const undo = () =>
+          void Promise.all(r.batchIds.map(b => recycleApi.undoBatch(b)))
+            .then(us => {
+              qc.invalidateQueries();
+              const failed = us.reduce((n, u) => n + u.failed.length, 0);
+              toast.success(
+                failed ? `Undone (${failed} could not be)` : 'Undone — everything is back as it was'
+              );
+            })
+            .catch(e => toast.error(toApiError(e).message));
+        (r.error ? toast.warning : toast.success)(`Done — ${p.title}${partly}`, {
           duration: 15_000,
-          ...(r.batchId && {
-            action: {
-              label: 'Undo',
-              onClick: () =>
-                void recycleApi
-                  .undoBatch(r.batchId!)
-                  .then(u => {
-                    qc.invalidateQueries();
-                    toast.success(
-                      u.failed.length
-                        ? `Undone (${u.failed.length} could not be)`
-                        : 'Undone — everything is back as it was'
-                    );
-                  })
-                  .catch(e => toast.error(toApiError(e).message)),
-            },
-          }),
+          ...(r.batchIds.length && { action: { label: 'Undo', onClick: undo } }),
         });
+        // a new client / SPOC: open it
+        const newId = typeof r.data?.id === 'string' ? r.data.id : null;
+        if (p.openAfter === 'created' && newId && !r.error)
+          router.push(`/${p.type === 'create_client' ? 'clients' : 'spocs'}/${newId}`);
       } catch (e) {
         setCard(c => (c ? { ...c, running: false } : c));
         toast.error(toApiError(e).message);
       }
     },
-    [qc]
+    [qc, router]
   );
 
   /** answer without opening the workspace; it opens only if the answer is a report */
@@ -191,7 +204,30 @@ export function AiDock() {
       // an action waiting for a yes / no
       const pendingAction = cardRef.current?.proposal;
       if (pendingAction && !cardRef.current?.running) {
-        if (YES.test(said.trim().replace(/[.!]/g, ''))) return void confirmAction(pendingAction);
+        if (isForm(pendingAction) && YES.test(said.trim().replace(/[.!]/g, ''))) {
+          say({
+            type: 'clarify',
+            message: 'Check the form, then press “Book meeting” — I don’t book it on a yes.',
+          });
+          return;
+        }
+        if (YES.test(said.trim().replace(/[.!]/g, ''))) {
+          // a delete is never confirmed by voice or a typed "yes": press the button
+          if (pendingAction.danger) {
+            say({
+              type: 'clarify',
+              message: `Press “${pendingAction.confirmLabel ?? 'Delete'}” to confirm.`,
+            });
+            return;
+          }
+          // the boxes on the card come first: a "yes" can't skip a required one
+          const gaps = missingFields(pendingAction.calls ?? [], pendingAction.fields);
+          if (gaps.length) {
+            say({ type: 'clarify', message: `Fill in ${gaps.join(', ')} on the card first.` });
+            return;
+          }
+          return void confirmAction(pendingAction);
+        }
         if (NO.test(said.trim().replace(/[.!]/g, ''))) {
           setCard(null);
           say({ type: 'clarify', message: 'Cancelled. Nothing was changed.' });
@@ -206,7 +242,10 @@ export function AiDock() {
       const picked = last?.options.length ? pickOption(said, last.options) : null;
       const prompt = picked ?? said;
       const run = ++runRef.current;
-      setCard({ prompt, pending: true });
+      // a booking form is open: keep it (and what they typed in it) while the answer is read
+      const refining = isForm(cardRef.current?.proposal);
+      if (refining) setCard(c => (c ? { ...c, refining: true } : c));
+      else setCard({ prompt, pending: true });
       try {
         const threadId = readActive(area);
         const r = await aiApi.assist({
@@ -244,10 +283,27 @@ export function AiDock() {
           setIncoming(null);
           return setOpen(true);
         }
+        if (r.kind === 'action' && r.proposal && isForm(r.proposal)) {
+          // the form opens with what was understood; what's still missing is asked for —
+          // anything said next refines the same form
+          asked.current = {
+            prompt: last && !picked ? last.prompt : prompt,
+            question: r.message ?? '',
+            options: [],
+          };
+          say({ type: 'clarify', message: spokenOf(r.message) });
+          return setCard(c =>
+            refining && c && isForm(c.proposal)
+              ? { ...c, message: r.message, proposal: r.proposal, refining: false }
+              : { prompt, kind: 'action', message: r.message, proposal: r.proposal }
+          );
+        }
         if (r.kind === 'action' && r.proposal) {
           say({
             type: 'clarify',
-            message: `${r.message ?? r.proposal.title} Say yes to do it, or no.`,
+            message: r.proposal.danger
+              ? `${r.message ?? r.proposal.title}`
+              : `${r.message ?? r.proposal.title} Say yes to do it, or no.`,
           });
           return setCard({ prompt, kind: 'action', message: r.message, proposal: r.proposal });
         }
@@ -327,7 +383,12 @@ export function AiDock() {
         <aside
           role="status"
           aria-label="Assistant answer"
-          className="fixed right-5 bottom-[calc(6rem+var(--mobile-nav-h))] z-[55] flex max-h-[70vh] w-[min(460px,calc(100vw-2.5rem))] flex-col overflow-hidden rounded-xl border bg-card shadow-2xl print:hidden"
+          className={cn(
+            'fixed right-5 bottom-[calc(6rem+var(--mobile-nav-h))] z-[55] flex flex-col overflow-hidden rounded-xl border bg-card shadow-2xl print:hidden',
+            isForm(card.proposal) || card.proposal?.fields?.length
+              ? 'max-h-[85vh] w-[min(600px,calc(100vw-2.5rem))]'
+              : 'max-h-[70vh] w-[min(460px,calc(100vw-2.5rem))]'
+          )}
         >
           <header className="flex shrink-0 items-center gap-2 border-b bg-surface px-3 py-2">
             <Sparkles className="size-4 shrink-0 text-primary" />
@@ -391,8 +452,39 @@ export function AiDock() {
                 </div>
               </form>
             )}
-            {!card.pending && card.proposal && (
-              <div className="mt-3 rounded-lg border border-primary/30 bg-primary/5 p-3">
+            {!card.pending && card.proposal && isForm(card.proposal) && (
+              <div className="mt-3">
+                {card.refining && (
+                  <p className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
+                    <Loader2 className="size-3.5 animate-spin" /> Adding that to the form…
+                  </p>
+                )}
+                <NewMeetingForm
+                  draft={card.proposal.draft as MeetingDraft | undefined}
+                  aiAction
+                  onCreated={r => {
+                    setCard(null);
+                    asked.current = null;
+                    qc.invalidateQueries();
+                    say({ type: 'clarify', message: 'Meeting booked.' });
+                    router.push(`/clients/${r.clientId}`);
+                  }}
+                  onClose={() => {
+                    setCard(null);
+                    asked.current = null;
+                  }}
+                />
+              </div>
+            )}
+            {!card.pending && card.proposal && !isForm(card.proposal) && (
+              <div
+                className={cn(
+                  'mt-3 rounded-lg border p-3',
+                  card.proposal.danger
+                    ? 'border-destructive/40 bg-destructive/5'
+                    : 'border-primary/30 bg-primary/5'
+                )}
+              >
                 <p className="text-[14px] font-semibold">{card.proposal.title}</p>
                 <p className="mt-0.5 text-xs text-muted-foreground">{card.proposal.detail}</p>
                 <ul className="mt-2 space-y-0.5 text-[13px]">
@@ -407,13 +499,33 @@ export function AiDock() {
                     </li>
                   )}
                 </ul>
+                {!!card.proposal.fields?.length && (
+                  <ProposalFields
+                    fields={card.proposal.fields}
+                    calls={card.proposal.calls ?? []}
+                    disabled={card.running}
+                    onChange={calls =>
+                      setCard(c => (c?.proposal ? { ...c, proposal: { ...c.proposal, calls } } : c))
+                    }
+                  />
+                )}
                 <div className="mt-3 flex items-center gap-2">
                   <Button
                     size="sm"
-                    disabled={card.running}
+                    variant={card.proposal.danger ? 'destructive' : 'default'}
+                    disabled={
+                      card.running ||
+                      missingFields(card.proposal.calls ?? [], card.proposal.fields).length > 0
+                    }
+                    title={
+                      missingFields(card.proposal.calls ?? [], card.proposal.fields).length
+                        ? `Fill in: ${missingFields(card.proposal.calls ?? [], card.proposal.fields).join(', ')}`
+                        : undefined
+                    }
                     onClick={() => void confirmAction(card.proposal!)}
                   >
-                    {card.running ? <Loader2 className="animate-spin" /> : <Check />} Yes, do it
+                    {card.running ? <Loader2 className="animate-spin" /> : <Check />}{' '}
+                    {card.proposal.confirmLabel ?? 'Yes, do it'}
                   </Button>
                   <Button
                     size="sm"
@@ -443,15 +555,39 @@ export function AiDock() {
                 ))}
               </div>
             )}
+            {!card.pending && card.kind === 'clarify' && !card.proposal && (
+              <form
+                className="mt-3 flex gap-2"
+                onSubmit={e => {
+                  e.preventDefault();
+                  if (card.answer?.trim()) void quickAsk(card.answer.trim());
+                }}
+              >
+                <Input
+                  autoFocus={!card.options?.length}
+                  value={card.answer ?? ''}
+                  onChange={e => setCard(c => (c ? { ...c, answer: e.target.value } : c))}
+                  placeholder={card.options?.length ? 'Or type your answer…' : 'Type your answer…'}
+                  className="h-9 bg-background text-[14px]"
+                />
+                <Button size="sm" type="submit" disabled={!card.answer?.trim()}>
+                  Send
+                </Button>
+              </form>
+            )}
           </div>
           {!card.pending && (
             <footer className="flex shrink-0 items-center justify-between gap-2 border-t px-3 py-2">
               <span className="text-[11px] text-muted-foreground">
-                {card.kind === 'action'
-                  ? 'Say “yes” to do it, or “no”.'
-                  : card.kind === 'clarify'
-                    ? 'Just answer — or say “the first one”.'
-                    : 'Keep talking, or say “close”.'}
+                {isForm(card.proposal)
+                  ? 'Fill it in, or tell me the rest — “tomorrow 3 pm, online”.'
+                  : card.kind === 'action'
+                    ? card.proposal?.fields?.length
+                      ? 'Fill in the boxes, then press the button.'
+                      : 'Say “yes” to do it, or “no”.'
+                    : card.kind === 'clarify'
+                      ? 'Type your answer above, or pick one.'
+                      : 'Keep talking, or say “close”.'}
               </span>
               <Button
                 size="sm"

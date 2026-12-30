@@ -14,30 +14,10 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { api, toApiError } from '@/lib/api/client';
-import { pipelineApi } from '@/lib/api/endpoints';
 import { fmtDateTime, fmtNumber } from '@/lib/format';
+import { MyClaudeKeyDialog } from './MyClaudeKey';
 
-interface Readiness {
-  notInScope: number;
-  clients: {
-    clientId: string;
-    clientName: string;
-    people: number;
-    spocIds: string[];
-    written: number;
-    reports: number;
-    programmes: number;
-    figures: number;
-  }[];
-}
 interface Models {
   default: string;
   models: { id: string; label: string; inPer1M: number; outPer1M: number }[];
@@ -70,192 +50,134 @@ const STATUS: Record<string, string> = {
   cancelled: 'Cleared',
 };
 
-export function GenerateDialog({ spocIds, onClose }: { spocIds: string[]; onClose: () => void }) {
+// CASPA "Personalised Template (AI)" — inline on Create Campaign (view_spoc_csr_dashboard.php
+// #ccPersonalBox): model picker + 🔑 My Claude key + ✨ Generate personalised template + ➕ Add to
+// queue + status + the generation queue. Kept inline (not a dialog) to match CASPA, which the teams
+// are trained on. Mails are written in the background with the person's own Claude key.
+export function InlinePersonalise({ spocIds }: { spocIds: string[] }) {
   const qc = useQueryClient();
   const models = useQuery({
     queryKey: ['personal-mails', 'models'],
     queryFn: () => api.get<Models>('/personal-mails/models'),
   });
-  const ready = useQuery({
-    queryKey: ['personal-mails', 'readiness', spocIds],
-    queryFn: () => api.post<Readiness>('/personal-mails/readiness', { spocIds }),
-  });
   const key = useQuery({
     queryKey: ['me', 'ai-key'],
     queryFn: () => api.get<{ hasOwn: boolean; masked: string }>('/me/ai-key'),
   });
-  const [model, setModel] = useState('');
-  const [regenerate, setRegenerate] = useState(false);
-  const [started, setStarted] = useState<Set<string>>(new Set());
-  const pick = model || models.data?.default || '';
-  const missing = (ready.data?.clients ?? []).filter(c => !c.programmes && !c.figures);
-
-  const harvest = useMutation({
-    mutationFn: (clientId: string) => pipelineApi.start({ stepKey: 'figures', clientId }),
-    onSuccess: (_r, clientId) => {
-      setStarted(s => new Set(s).add(clientId));
-      toast.success('CSR figures run started — queue the mails once it has finished');
-    },
-    onError: e => toast.error(toApiError(e).message),
+  const q = useQuery({
+    queryKey: ['personal-mails', 'queue'],
+    queryFn: () => api.get<Queue>('/personal-mails/queue'),
+    refetchInterval: 5000,
   });
+  const [model, setModel] = useState('');
+  const [keyOpen, setKeyOpen] = useState(false);
+  const [status, setStatus] = useState<string | null>(null);
+  const pick = model || models.data?.default || '';
+  const noKey = !!key.data && !key.data.hasOwn;
+  const none = spocIds.length === 0;
+
   const queue = useMutation({
-    mutationFn: (allowMissing: boolean) =>
+    mutationFn: (regenerate: boolean) =>
       api.post<{
         queued: number;
         skipped: { notInScope: number; alreadyQueued: number; alreadyWritten: number };
-      }>('/personal-mails/queue', {
-        spocIds,
-        model: pick,
-        allowMissing,
-        regenerate,
-      }),
+      }>('/personal-mails/queue', { spocIds, model: pick, allowMissing: true, regenerate }),
     onSuccess: r => {
       const s = r.skipped;
-      toast.success(
+      const msg =
         `${fmtNumber(r.queued)} queued` +
-          (s.alreadyWritten ? ` · ${s.alreadyWritten} already have mails` : '') +
-          (s.alreadyQueued ? ` · ${s.alreadyQueued} already in the queue` : '') +
-          (s.notInScope ? ` · ${s.notInScope} not yours` : '')
-      );
+        (s.alreadyWritten ? ` · ${s.alreadyWritten} already written` : '') +
+        (s.alreadyQueued ? ` · ${s.alreadyQueued} already in the queue` : '') +
+        (s.notInScope ? ` · ${s.notInScope} not yours` : '');
+      setStatus(msg);
+      toast.success(`${msg} — writing in the background with your Claude key`);
       qc.invalidateQueries({ queryKey: ['personal-mails', 'queue'] });
-      onClose();
     },
     onError: e => toast.error(toApiError(e).message),
   });
 
+  const counts = q.data?.counts ?? {};
+  const active = (counts.queued ?? 0) + (counts.running ?? 0) + (counts.paused ?? 0);
+  const done = counts.done ?? 0;
+
   return (
-    <Dialog open onOpenChange={o => !o && onClose()}>
-      <DialogContent className="sm:max-w-3xl">
-        <DialogHeader>
-          <DialogTitle>✍️ Write personalised mails</DialogTitle>
-          <DialogDescription>
-            Six mails per SPOC (first contact + 5 follow-ups) from what sift has on the client — CSR
-            programmes and figures. Written in the background with your own Claude key; they appear
-            in Templates and in Create &amp; Assign.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="space-y-3 text-xs">
-          {key.data && !key.data.hasOwn && (
-            <p className="rounded-md border border-destructive/40 bg-destructive/5 p-2 text-destructive">
-              You have no Claude key of your own — add it under 🔑 My Claude key first. Mails are
-              written with each person&apos;s own key.
-            </p>
-          )}
-          <div className="flex flex-wrap items-center gap-3">
-            <label className="inline-flex items-center gap-2">
-              Model
-              <select
-                className="h-8 rounded-md border bg-background px-2"
-                value={pick}
-                onChange={e => setModel(e.target.value)}
-              >
-                {(models.data?.models ?? []).map(m => (
-                  <option key={m.id} value={m.id}>
-                    {m.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="inline-flex items-center gap-1">
-              <input
-                type="checkbox"
-                checked={regenerate}
-                onChange={e => setRegenerate(e.target.checked)}
-              />{' '}
-              Write again for SPOCs that already have mails
-            </label>
-          </div>
-          <div className="crm-box crm-scroll max-h-[45vh]">
-            <table className="crm-sheet">
-              <thead className="sticky top-0 z-10">
-                <tr>
-                  <th>Client</th>
-                  <th className="text-right">SPOCs</th>
-                  <th className="text-right">Have mails</th>
-                  <th className="text-right">Reports</th>
-                  <th className="text-right">Programmes</th>
-                  <th className="text-right">CSR figures</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {(ready.isLoading || ready.isError) && (
-                  <tr>
-                    <td colSpan={7} className="py-6 text-center text-muted-foreground">
-                      {ready.isLoading
-                        ? 'Checking what each client has…'
-                        : toApiError(ready.error).message}
-                    </td>
-                  </tr>
-                )}
-                {ready.data?.clients.map(c => {
-                  const gap = !c.programmes && !c.figures;
-                  return (
-                    <tr key={c.clientId} className={gap ? 'bg-amber-500/5' : undefined}>
-                      <td>{c.clientName}</td>
-                      <td className="text-right">{c.people}</td>
-                      <td className="text-right">{c.written || ''}</td>
-                      <td className="text-right">{c.reports || '—'}</td>
-                      <td className="text-right">{c.programmes || '—'}</td>
-                      <td className="text-right">{c.figures || '—'}</td>
-                      <td>
-                        {gap &&
-                          (started.has(c.clientId) ? (
-                            <span className="text-muted-foreground">running…</span>
-                          ) : (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="h-6"
-                              disabled={harvest.isPending}
-                              onClick={() => harvest.mutate(c.clientId)}
-                            >
-                              Run CSR figures
-                            </Button>
-                          ))}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          {!!ready.data?.notInScope && (
-            <p className="text-muted-foreground">
-              {ready.data.notInScope} of the ticked SPOCs are not yours — left out.
-            </p>
-          )}
-          {missing.length > 0 && (
-            <p className="text-amber-700 dark:text-amber-400">
-              {missing.length} client{missing.length === 1 ? ' has' : 's have'} no CSR programmes or
-              figures in sift. Run CSR figures for them and queue afterwards, or continue — their
-              mails are then written without figures (and those SPOCs are skipped unless you
-              continue).
-            </p>
-          )}
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={onClose}>
-              Close
-            </Button>
-            {missing.length > 0 && (
-              <Button
-                variant="outline"
-                disabled={queue.isPending || !key.data?.hasOwn}
-                onClick={() => queue.mutate(true)}
-              >
-                Continue without them
-              </Button>
-            )}
-            <Button
-              disabled={queue.isPending || !key.data?.hasOwn || !ready.data?.clients.length}
-              onClick={() => queue.mutate(false)}
-            >
-              Queue {fmtNumber(spocIds.length)} SPOC{spocIds.length === 1 ? '' : 's'}
-            </Button>
-          </div>
+    <div className="space-y-2 text-xs">
+      <div className="flex flex-wrap items-center gap-2">
+        <select
+          className="h-8 rounded-md border bg-background px-2"
+          value={pick}
+          onChange={e => setModel(e.target.value)}
+          title="Claude model used to write the emails"
+        >
+          {(models.data?.models ?? []).map(m => (
+            <option key={m.id} value={m.id}>
+              {m.label}
+            </option>
+          ))}
+        </select>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => setKeyOpen(true)}
+          title="Add or change your own Claude API key (saved for your login)"
+        >
+          🔑 My Claude key
+        </Button>
+        <span className="text-muted-foreground">
+          {key.data
+            ? key.data.hasOwn
+              ? `Using your key ${key.data.masked}`
+              : 'No key of your own yet'
+            : ''}
+        </span>
+        <Button
+          size="sm"
+          disabled={queue.isPending || noKey || none}
+          onClick={() => queue.mutate(false)}
+          title="Write the six mails for the ticked SPOCs that have none yet (your own Claude key)"
+        >
+          ✨ Generate personalised template
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={queue.isPending || noKey || none}
+          onClick={() => queue.mutate(true)}
+          title="Queue the ticked SPOCs, re-writing any that already have mails — runs in the background and carries on after a refresh."
+        >
+          ➕ Add to queue
+        </Button>
+        <span className="cc-gen-status text-muted-foreground">
+          {status ??
+            (active || done
+              ? `Queue: ${fmtNumber(active)} waiting/writing${done ? ` · ${fmtNumber(done)} done` : ''}`
+              : 'Not generated yet')}
+        </span>
+      </div>
+      {noKey && (
+        <p className="text-destructive">
+          Add your own Claude key first — mails are written with your key.
+        </p>
+      )}
+      {none && (
+        <p className="text-muted-foreground">
+          Tick SPOCs below — the ones without saved mails are the ones generated.
+        </p>
+      )}
+      {active > 0 && (
+        <div className="rounded-md border bg-muted/30 p-2">
+          <PtplQueuePane />
         </div>
-      </DialogContent>
-    </Dialog>
+      )}
+      {keyOpen && (
+        <MyClaudeKeyDialog
+          onClose={() => {
+            setKeyOpen(false);
+            void key.refetch();
+          }}
+        />
+      )}
+    </div>
   );
 }
 

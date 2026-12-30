@@ -8,6 +8,7 @@
 
 'use client';
 
+import { clientRelevance } from '@/features/clients/relevance';
 import { useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { UserAvatar } from '@/components/common/UserAvatar';
@@ -179,6 +180,7 @@ function GovtFields({
 }
 
 export function ClientInfo({ client }: { client: ClientDetail }) {
+  const rel = clientRelevance(client);
   const { can } = usePermissions();
   const qc = useQueryClient();
   const [assigning, setAssigning] = useState(false);
@@ -428,38 +430,66 @@ export function ClientInfo({ client }: { client: ClientDetail }) {
         </>
       )}
 
-      <Heading hint="the client's part in CSR">CSR profile</Heading>
-      <FieldGrid>
-        <InlinePick
-          label="CSR role"
-          value={client.csr?.csrRole?.id ?? null}
-          display={client.csr?.csrRole?.label}
-          canEdit={canEdit}
-          onSave={v => save({ csrRoleId: v })}
-          render={p => <LookupPicker type="CSR_ROLE" {...p} />}
-        />
-        <InlineText
-          label="Foundation name"
-          value={client.foundationName}
-          canEdit={canEdit}
-          onSave={text('foundationName')}
-        />
-        <InlineText
-          label="Foundation website"
-          type="url"
-          value={client.foundationWebsite}
-          display={
-            client.foundationWebsite
-              ? link(
-                  client.foundationWebsite,
-                  hostOf(client.foundationWebsite) ?? client.foundationWebsite
-                )
-              : undefined
-          }
-          canEdit={canEdit}
-          onSave={url('foundationWebsite')}
-        />
-      </FieldGrid>
+      {rel.institution && client.institution && (
+        <>
+          <Heading hint="from the institution's records">Institution</Heading>
+          <FieldGrid>
+            <Read
+              label="Institute type"
+              value={client.institution.instituteType?.label ?? client.institution.typeDetail}
+            />
+            <Read label="Affiliating university" value={client.institution.affiliatingUniversity} />
+            <Read label="NAAC grade" value={client.institution.naacGrade} />
+            <Read label="UGC status" value={client.institution.ugcStatus} />
+            <Read
+              label="Accreditations"
+              value={client.institution.accreditations.join(', ') || undefined}
+            />
+            <Read label="Year founded" value={client.institution.yearFounded ?? undefined} />
+            <Read label="AISHE code" value={client.institution.aisheCode} />
+            <Read label="Levels" value={client.institution.levels} />
+            <Read label="Streams" value={client.institution.streams} wide />
+          </FieldGrid>
+        </>
+      )}
+
+      {/* CSR is a company thing — no CSR boxes on a university or a ministry (relevance.ts) */}
+      {rel.csr && (
+        <>
+          <Heading hint="the client's part in CSR">CSR profile</Heading>
+          <FieldGrid>
+            <InlinePick
+              label="CSR role"
+              value={client.csr?.csrRole?.id ?? null}
+              display={client.csr?.csrRole?.label}
+              canEdit={canEdit}
+              onSave={v => save({ csrRoleId: v })}
+              render={p => <LookupPicker type="CSR_ROLE" {...p} />}
+            />
+            <InlineText
+              label="Foundation name"
+              value={client.foundationName}
+              canEdit={canEdit}
+              onSave={text('foundationName')}
+            />
+            <InlineText
+              label="Foundation website"
+              type="url"
+              value={client.foundationWebsite}
+              display={
+                client.foundationWebsite
+                  ? link(
+                      client.foundationWebsite,
+                      hostOf(client.foundationWebsite) ?? client.foundationWebsite
+                    )
+                  : undefined
+              }
+              canEdit={canEdit}
+              onSave={url('foundationWebsite')}
+            />
+          </FieldGrid>
+        </>
+      )}
 
       {(client.govt ||
         client.entityType === 'GOVERNMENT' ||
@@ -504,11 +534,13 @@ export function ClientInfo({ client }: { client: ClientDetail }) {
             </span>
           </div>
         </FieldRow>
-        <FieldRow label="CSR eligible">
-          <div className="py-0.5">
-            <CsrEligibleToggle client={client as never} canEdit={canEdit} />
-          </div>
-        </FieldRow>
+        {rel.csr && (
+          <FieldRow label="CSR eligible">
+            <div className="py-0.5">
+              <CsrEligibleToggle client={client as never} canEdit={canEdit} />
+            </div>
+          </FieldRow>
+        )}
         <FieldRow label="Projects">
           <div className="py-0.5">
             <ProjectTags
@@ -521,7 +553,7 @@ export function ClientInfo({ client }: { client: ClientDetail }) {
         </FieldRow>
       </FieldGrid>
 
-      {client.csrFinancials !== undefined && (
+      {rel.csr && client.csrFinancials !== undefined && (
         <>
           <Heading hint="from CSR figures & programmes">Financials</Heading>
           <FieldGrid>

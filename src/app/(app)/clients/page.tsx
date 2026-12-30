@@ -80,11 +80,25 @@ function ClientsPage() {
     layoutVersion: CLIENT_LAYOUT_VERSION,
   });
   const [statsOpen, toggleStats] = usePageStats('clients');
+  // "Missing" only sends gaps a client can have — a SPOC gap (email, phone) arriving from another
+  // page or an old link is dropped instead of failing the whole list (ticket #12)
+  const known = (f: Record<string, unknown>) => {
+    const out: Record<string, unknown> = { ...f };
+    const def = clientFilters.find(d => d.key === 'missing');
+    const allowed = def && 'options' in def ? def.options.map(o => o.value) : null;
+    const v = out.missing;
+    if (allowed && typeof v === 'string') {
+      const ok = v.split(',').filter(x => allowed.includes(x));
+      if (ok.length) out.missing = ok.join(',');
+      else delete out.missing;
+    }
+    return out;
+  };
   const statsParams = useMemo(
-    () => ({ search: table.state.search || undefined, ...table.state.filters }),
+    () => known({ search: table.state.search || undefined, ...table.state.filters }) as ListParams,
     [table.state.search, table.state.filters]
   );
-  const query = clientHooks.useList(table.params);
+  const query = clientHooks.useList(known(table.params) as typeof table.params);
   const [assigning, setAssigning] = useState<{ rows: ClientListItem[]; clear?: () => void } | null>(
     null
   );
@@ -186,15 +200,7 @@ function ClientsPage() {
         }),
         { defaults: view.columns, clientLabel: view.noun }
       ),
-    [
-      rowActions,
-      runHandler,
-      techCategories,
-      documentTypes,
-      canEditClients,
-      projectLabels,
-      view,
-    ]
+    [rowActions, runHandler, techCategories, documentTypes, canEditClients, projectLabels, view]
   );
   const defaultOrder = useMemo(() => [...view.columns], [view]);
   const { hidden: roleHidden } = useHiddenColumns('clients');
@@ -209,7 +215,11 @@ function ClientsPage() {
           if (id === '__actions' || c.meta?.locked) return c;
           const mine =
             view.groups.includes(columnGroupOf(id)) &&
-            !(id.startsWith('doc_') && view.documents && !view.documents.includes(id.slice(4)));
+            !(
+              id.startsWith('doc_') &&
+              ((view.documents && !view.documents.includes(id.slice(4))) ||
+                view.hiddenDocuments?.includes(id.slice(4)))
+            );
           return mine ? c : { ...c, meta: { ...c.meta, otherView: true, defaultHidden: true } };
         }),
     [allColumns, roleHidden, view]
@@ -237,6 +247,7 @@ function ClientsPage() {
               params={statsParams}
               filters={table.state.filters as Record<string, string>}
               setFilter={table.actions.setFilter}
+              groups={view.groups}
             />
           )
         }

@@ -17,9 +17,16 @@ import type { ReactNode } from 'react';
 import { LeadBadge } from '@/features/spocs/LeadMark';
 import { fmtDateTime, fmtNumber } from '@/lib/format';
 import { MessageLogCell, CalendlyLine, ReachCell } from '@/features/campaigns/MessageLog';
+import {
+  ProgrammeCount,
+  ClientCampaignsCount,
+  MailHistoryButton,
+  WaHistoryButton,
+} from './CountCells';
 import { Pill } from '@/components/common/badges';
 import { CALL_STATUS_LABEL, callTone } from '@/types/callPriority';
 import type { Spoc } from '@/types/crm';
+import type { HeaderFilter } from '@/components/data-table/types';
 
 /** the grid columns the server can order by — must match the API's sortBy enum */
 export type SpocSort =
@@ -71,6 +78,8 @@ export interface SpocColumn {
   className?: string;
   /** set when the cell can be typed into in place */
   edit?: ColumnEdit;
+  /** CASPA's per-column filter under the heading (needs the table's headerFilters) */
+  headerFilter?: HeaderFilter;
 }
 
 /** the current value of an editable field, always as a string the input can hold */
@@ -116,6 +125,7 @@ export const ALL_COLUMNS: SpocColumn[] = [
     className: 'max-w-[11rem] truncate',
     cell: s => muted(s.designation),
     edit: { fields: ['designation'], width: 'w-[12rem]' },
+    headerFilter: { type: 'text', key: 'designation', placeholder: 'Designation contains…' },
   },
   {
     key: 'department', label: 'Department', group: 'SPOC',
@@ -126,14 +136,17 @@ export const ALL_COLUMNS: SpocColumn[] = [
     key: 'seniority', label: 'Seniority', group: 'SPOC',
     cell: s => muted(s.seniority),
     edit: { fields: ['seniority'], width: 'w-[9rem]' },
+    headerFilter: { type: 'values', key: 'seniority', facet: 'seniority' },
   },
   {
     key: 'roleCategory', label: 'Role category', group: 'SPOC',
     cell: s => muted(s.roleCategory?.label ?? null),
+    headerFilter: { type: 'values', key: 'roleCategoryId', facet: 'roleCategoryId' },
   },
   {
     key: 'decisionAuthority', label: 'Decision authority', group: 'SPOC',
     cell: s => muted(s.decisionAuthority?.label ?? null),
+    headerFilter: { type: 'values', key: 'decisionAuthorityId', facet: 'decisionAuthorityId' },
   },
   {
     key: 'totalExp', label: 'Total exp', group: 'SPOC',
@@ -143,16 +156,18 @@ export const ALL_COLUMNS: SpocColumn[] = [
   // ── how to reach them ──
   {
     key: 'email', label: 'Email', group: 'Contact', sort: 'email',
-    className: 'max-w-[14rem]',
-    // CASPA L21587: ✓/✗ "a campaign mail was delivered" + "N campaign mails ›" under the address
+    className: 'min-w-[19rem]',
+    // CASPA L21587: ✓/✗ "a campaign mail was delivered" + "N campaign mails ›" — on one line beside the address
     cell: s => (
-      <div className="min-w-0">
+      <div className="flex min-w-0 items-center gap-2">
         {s.email ? (
-          <a href={`mailto:${s.email}`} className="block truncate hover:text-primary" data-no-row-click title={s.email}>
+          <a href={`mailto:${s.email}`} className="min-w-0 flex-1 truncate hover:text-primary" data-no-row-click title={s.email}>
             {s.email}
           </a>
-        ) : dash}
-        <div data-no-row-click>
+        ) : (
+          <span className="flex-1">{dash}</span>
+        )}
+        <div data-no-row-click data-own-popup className="shrink-0 whitespace-nowrap">
           <ReachCell spocId={s.id} spocName={fullName(s)} reach={s.reach} channel="EMAIL" />
         </div>
       </div>
@@ -161,17 +176,29 @@ export const ALL_COLUMNS: SpocColumn[] = [
   },
   {
     key: 'phone', label: 'Mobile', group: 'Contact', sort: 'phone',
-    className: 'whitespace-nowrap',
-    // CASPA: ✓/✗ "WhatsApp sent" + "💬 N WhatsApp msgs ›" under the number
+    className: 'min-w-[12rem] whitespace-nowrap',
+    // CASPA: ✓/✗ "WhatsApp sent" + "💬 N WhatsApp msgs ›" — on one line beside the number
     cell: s => (
-      <div>
-        {s.phone ? (
-          <a href={`tel:${s.phone}`} className="hover:text-primary" data-no-row-click>
-            {s.phone}
-          </a>
-        ) : dash}
-        <div data-no-row-click>
-          <ReachCell spocId={s.id} spocName={fullName(s)} reach={s.reach} channel="WHATSAPP" />
+      <div className="min-w-0">
+        <div className="flex items-center gap-2">
+          {s.phone ? (
+            <a href={`tel:${s.phone}`} className="hover:text-primary" data-no-row-click>
+              {s.phone}
+            </a>
+          ) : (
+            dash
+          )}
+          <div data-no-row-click data-own-popup className="shrink-0">
+            <ReachCell
+              spocId={s.id}
+              spocName={fullName(s)}
+              reach={s.reach}
+              channel="WHATSAPP"
+              who={{ designation: s.designation, client: s.client?.name, phone: s.phone }}
+            />
+          </div>
+        </div>
+        <div data-no-row-click data-own-popup>
           <CalendlyLine meet={s.reach?.meet} />
         </div>
       </div>
@@ -198,21 +225,25 @@ export const ALL_COLUMNS: SpocColumn[] = [
     key: 'state', label: 'State', group: 'Contact', sort: 'state',
     cell: s => muted(s.state),
     edit: { fields: ['state'], width: 'w-[10rem]' },
+    headerFilter: { type: 'values', key: 'state', facet: 'state' },
   },
   {
     key: 'district', label: 'District', group: 'Contact',
     cell: s => muted(s.district),
     edit: { fields: ['district'], width: 'w-[10rem]' },
+    headerFilter: { type: 'values', key: 'district', facet: 'district' },
   },
   {
     key: 'city', label: 'City', group: 'Contact',
     cell: s => muted(s.city),
     edit: { fields: ['city'], width: 'w-[10rem]' },
+    headerFilter: { type: 'values', key: 'city', facet: 'city' },
   },
   {
     key: 'pincode', label: 'Pincode', group: 'Contact',
     className: 'tabular', cell: s => muted(s.pincode),
     edit: { fields: ['pincode'], width: 'w-[6rem]' },
+    headerFilter: { type: 'text', key: 'pincode', placeholder: 'PIN…' },
   },
   {
     // CASPA "Distance (km)" — from our nearest office
@@ -234,15 +265,18 @@ export const ALL_COLUMNS: SpocColumn[] = [
     key: 'industry', label: 'Industry', group: 'Client',
     className: 'max-w-[11rem] truncate',
     cell: s => muted(s.client.company?.industry?.label ?? null),
+    headerFilter: { type: 'values', key: 'industryId', facet: 'industryId' },
   },
   {
     key: 'category', label: 'Category', group: 'Client',
     className: 'max-w-[10rem] truncate',
     cell: s => muted(s.client.company?.category?.label ?? null),
+    headerFilter: { type: 'values', key: 'clientCategoryId', facet: 'clientCategoryId' },
   },
   {
     key: 'empSize', label: 'Emp size', group: 'Client',
     cell: s => muted(s.client.company?.employeeSize?.label ?? null),
+    headerFilter: { type: 'values', key: 'employeeSizeId', facet: 'employeeSizeId' },
   },
   {
     key: 'group', label: 'Group', group: 'Client',
@@ -275,7 +309,7 @@ export const ALL_COLUMNS: SpocColumn[] = [
         ? <span title={s.client.csr.latestFy ?? ''}>{crore(s.client.csr.latestSpentRs)}</span>
         : dash,
   },
-  { key: 'csrFy', label: 'CSR FY', group: 'Client', cell: s => muted(s.client.csr?.latestFy ?? null) },
+  { key: 'csrFy', label: 'CSR FY', group: 'Client', cell: s => muted(s.client.csr?.latestFy ?? null), headerFilter: { type: 'values', key: 'csrFy', facet: 'csrFy' } },
   // CASPA's other client columns (tbl_csr), as CASPA wrote them
   { key: 'csrCategory', label: 'CSR category', group: 'Client', className: 'whitespace-nowrap', cell: s => muted(s.client.csr?.caspaCsrCategory ?? null) },
   { key: 'authorisedCategory', label: 'Authorised category', group: 'Client', className: 'whitespace-nowrap', cell: s => muted(s.client.csr?.authorisedCategory ?? null) },
@@ -285,11 +319,11 @@ export const ALL_COLUMNS: SpocColumn[] = [
   { key: 'clientPincode', label: 'Client pincode', group: 'Client', className: 'tabular', cell: s => muted(s.client.locations?.[0]?.pincode ?? null) },
   {
     key: 'skilling', label: 'Skilling programs', group: 'Client', className: 'tabular text-right',
-    cell: s => (s.programs?.skilling ? <span title="Skilling programmes on file (client page → CSR)">{s.programs.skilling}</span> : dash),
+    cell: s => <ProgrammeCount clientId={s.client.id} clientName={s.client.name} kind="skilling" count={s.programs?.skilling ?? 0} />,
   },
   {
     key: 'placement', label: 'Placement execution', group: 'Client', className: 'tabular text-right',
-    cell: s => (s.programs?.placement ? <span title="Placement execution entries on file (client page → CSR)">{s.programs.placement}</span> : dash),
+    cell: s => <ProgrammeCount clientId={s.client.id} clientName={s.client.name} kind="placement" count={s.programs?.placement ?? 0} />,
   },
 
   // ── where it stands commercially ──
@@ -302,10 +336,12 @@ export const ALL_COLUMNS: SpocColumn[] = [
     key: 'salesStatus', label: 'Sales status', group: 'Sales',
     // opens the status history (CASPA activity pop-up, Sales Status tab)
     cell: s => (s.salesStatus?.label ? <ActivityCell spocId={s.id} tab="status">{s.salesStatus.label}</ActivityCell> : dash),
+    headerFilter: { type: 'values', key: 'salesStatusId', facet: 'salesStatusId' },
   },
   {
     key: 'handler', label: 'SPOC by', group: 'Sales',
     cell: s => muted([s.handler?.firstName, s.handler?.lastName].filter(Boolean).join(' ') || null),
+    headerFilter: { type: 'values', key: 'handlerId', facet: 'handlerId' },
   },
   {
     key: 'businessUnit', label: 'Business unit', group: 'Sales',
@@ -337,7 +373,11 @@ export const ALL_COLUMNS: SpocColumn[] = [
     cell: s => {
       const r = s.reach;
       if (!r?.mails) return dash;
-      return <span title={r.mailReplied ? 'Replied' : r.mailDelivered ? 'Delivered' : 'Sent, not confirmed delivered'}>✉️ {r.mails}{r.mailReplied ? ' ↩' : r.mailDelivered ? ' ✓' : ''}</span>;
+      return (
+        <MailHistoryButton spocId={s.id} spocName={fullName(s)}>
+          <span title={r.mailReplied ? 'Replied' : r.mailDelivered ? 'Delivered' : 'Sent, not confirmed delivered'}>✉️ {r.mails}{r.mailReplied ? ' ↩' : r.mailDelivered ? ' ✓' : ''}</span>
+        </MailHistoryButton>
+      );
     },
   },
   {
@@ -345,17 +385,21 @@ export const ALL_COLUMNS: SpocColumn[] = [
     key: 'whatsapp', label: 'WhatsApp', group: 'Sales', className: 'tabular whitespace-nowrap',
     cell: s => {
       const r = s.reach;
-      if (!r?.wa) return <span className="text-[12px] text-muted-foreground">Not sent</span>;
-      return <span title={r.waReplied ? 'Replied' : r.waSent ? 'Sent' : 'Failed'}>💬 {r.wa}{r.waReplied ? ' ↩' : r.waSent ? ' ✓' : ' ✗'}</span>;
+      if (!r?.wa) return <span data-no-row-click className="text-[12px] text-muted-foreground">Not sent</span>;
+      return (
+        <WaHistoryButton spocId={s.id} spocName={fullName(s)} who={{ designation: s.designation, client: s.client?.name, phone: s.phone }}>
+          <span title={r.waReplied ? 'Replied' : r.waSent ? 'Sent' : 'Failed'}>💬 {r.wa}{r.waReplied ? ' ↩' : r.waSent ? ' ✓' : ' ✗'}</span>
+        </WaHistoryButton>
+      );
     },
   },
   {
     key: 'clientCampaigns', label: 'Client campaigns', group: 'Sales', className: 'tabular text-right',
-    cell: s => (s.campaignsRun?.client ? <span title="Campaigns that reached anyone at this client">{s.campaignsRun.client}</span> : dash),
+    cell: s => <ClientCampaignsCount clientId={s.client.id} clientName={s.client.name} count={s.campaignsRun?.client ?? 0} />,
   },
   {
     key: 'spocCampaigns', label: 'SPOC campaigns', group: 'Sales', className: 'tabular text-right',
-    cell: s => (s.campaignsRun?.spoc ? <span title="Campaigns that reached this SPOC">{s.campaignsRun.spoc}</span> : dash),
+    cell: s => <MessageLogCell spocId={s.id} spocName={fullName(s)} count={s.campaignsRun?.spoc ?? 0} />,
   },
   {
     // CASPA "Assigned Sales": who the CLIENT is assigned to now (SPOC by is the SPOC's owner)
@@ -411,6 +455,7 @@ export const ALL_COLUMNS: SpocColumn[] = [
     key: 'erp', label: 'ERP', group: 'Sales',
     cell: s => muted(s.erp),
     edit: { fields: ['erp'], width: 'w-[10rem]' },
+    headerFilter: { type: 'text', key: 'erp', placeholder: 'ERP contains…' },
   },
 
   // ── can we trust the row ──
@@ -423,7 +468,7 @@ export const ALL_COLUMNS: SpocColumn[] = [
     className: 'tabular',
     cell: s => (s.validationScore === null ? dash : <span>{s.validationScore}</span>),
   },
-  { key: 'source', label: 'Source', group: 'Data quality', cell: s => muted(s.source?.label ?? null) },
+  { key: 'source', label: 'Source', group: 'Data quality', cell: s => muted(s.source?.label ?? null), headerFilter: { type: 'values', key: 'sourceId', facet: 'sourceId' } },
   {
     key: 'approval', label: 'Approval', group: 'Data quality',
     cell: s => muted(s.approvalStatus ?? null),
@@ -441,6 +486,21 @@ export const ALL_COLUMNS: SpocColumn[] = [
 ];
 
 export const COLUMN_BY_KEY = new Map(ALL_COLUMNS.map(c => [c.key, c]));
+
+/**
+ * Relevance (25 Dec 2026): the clients-list group a client column belongs to. A view whose
+ * business unit + service line has no such group (B2I, B2G, KaaS / TaaS / OEM … — see
+ * clients/businessViews.ts resolveView) folds the column under "From other views".
+ */
+export const COLUMN_TOPIC: Record<string, string> = {
+  industry: 'Company', category: 'Company', empSize: 'Company', group: 'Company', listed: 'Company', yearInc: 'Company',
+  revenue: 'Company financials', itExpenses: 'Company financials',
+  csrSpent: 'CSR', csrFy: 'CSR', csrCategory: 'CSR', authorisedCategory: 'CSR', csrEligible: 'CSR',
+  skilling: 'CSR', placement: 'CSR',
+};
+/** does this column belong to the view with these groups (none given = every view) */
+export const fitsView = (key: string, groups?: readonly string[]) =>
+  !groups || !COLUMN_TOPIC[key] || groups.includes(COLUMN_TOPIC[key]!);
 
 /** what the roster opens with — CASPA's default spread, in its order */
 export const DEFAULT_COLUMNS = [

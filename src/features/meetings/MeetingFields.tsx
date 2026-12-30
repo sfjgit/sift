@@ -170,13 +170,21 @@ export function MeetingFields({
               clearable
             />
           </Field>
-          {form.mode === 'virtual' && (
-            <Field label="Meeting link" htmlFor="mf-link" required className="sm:col-span-2">
+          {form.mode && (
+            <Field
+              label={form.mode === 'virtual' ? 'Meeting link' : 'Where'}
+              htmlFor="mf-link"
+              className="sm:col-span-2"
+            >
               <Input
                 id="mf-link"
                 value={form.link}
                 onChange={e => set('link', e.target.value)}
-                placeholder="https://…"
+                placeholder={
+                  form.mode === 'virtual'
+                    ? 'https://… (or add it later)'
+                    : 'The address, if it isn’t their usual office'
+                }
               />
             </Field>
           )}
@@ -471,11 +479,7 @@ export function MeetingFields({
                   disabled={files.busy || locating}
                   onClick={files.onSelfie}
                 >
-                  {files.busy || locating ? (
-                    <Loader2 className="animate-spin" />
-                  ) : (
-                    <Camera />
-                  )}
+                  {files.busy || locating ? <Loader2 className="animate-spin" /> : <Camera />}
                   Take selfie &amp; location
                 </Button>
               </div>

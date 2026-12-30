@@ -10,6 +10,7 @@
 
 'use client';
 
+import { clientRelevance } from '@/features/clients/relevance';
 import { ClientReport } from '@/features/clients/detail/ClientReport';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -32,10 +33,6 @@ import {
   Mail,
   MapPin,
   Megaphone,
-  ListTodo,
-  MessageCircle,
-  MessageSquareText,
-  Phone,
   Plus,
   Star,
   Users,
@@ -70,6 +67,7 @@ import { tourTarget } from '@/features/tour/tour.constants';
 import { useTour } from '@/features/tour/useTour';
 import { clientDetailTour } from '@/features/tour/tours/catalog';
 import { clientHooks, spocHooks } from '@/hooks/queries';
+import { LogBar } from '@/features/work/LogBar';
 import { WorkPanel, useWorkTasks, type ComposeMode } from '@/features/work/WorkPanel';
 import { spocsApi } from '@/lib/api/endpoints';
 import { fullName } from '@/lib/format';
@@ -223,7 +221,7 @@ function Section({
     <section
       id={`section-${def.id}`}
       className={cn(
-        'scroll-mt-4 overflow-hidden rounded-xl border bg-card shadow-card transition-shadow print:break-inside-auto print:border-0 print:shadow-none',
+        'scroll-mt-16 overflow-hidden rounded-xl border bg-card shadow-card transition-shadow print:break-inside-auto print:border-0 print:shadow-none',
         open && 'border-l-[3px] border-l-primary',
         // the PDF holds the sections that are open
         !open && 'print:hidden'
@@ -301,6 +299,8 @@ function ClientPage() {
   const openTasks = workTasks.filter(t => t.status !== 'DONE').length;
   const meetingCount = workTasks.filter(t => t.kind === 'MEETING').length;
   const [compose, setCompose] = useState<ComposeMode>('comment');
+  /** the Log / add bar's Meeting → the Meetings section opens its booking form */
+  const [bookSignal, setBookSignal] = useState(0);
   // the client's SPOCs, so a comment / call / task can be tagged to one of them
   const canSeeSpocs = can('spocs.read');
   const { data: spocPage } = useQuery({
@@ -313,6 +313,7 @@ function ClientPage() {
     [spocPage]
   );
 
+  const relevance = useMemo(() => (client ? clientRelevance(client) : null), [client]);
   const sections: SectionDef[] = useMemo(
     () =>
       client
@@ -344,6 +345,8 @@ function ClientPage() {
               count: client.csrPrograms?.length,
               hint: 'Attachments by year, programmes, add & import',
               steps: ['figures'],
+              // a university or ministry has no CSR spend — see relevance.ts
+              hidden: !relevance?.csr,
             },
             {
               id: 'csr',
@@ -351,6 +354,7 @@ function ClientPage() {
               icon: IndianRupee,
               count: client.csrFinancials?.length,
               hint: 'CSR spend per year and company financials',
+              hidden: !relevance?.csr,
             },
             {
               id: 'reports',
@@ -415,7 +419,7 @@ function ClientPage() {
             },
           ]
         : [],
-    [client, can, openTasks, meetingCount, showEngine]
+    [client, relevance, can, openTasks, meetingCount, showEngine]
   );
 
   const toggle = useCallback(
@@ -534,7 +538,7 @@ function ClientPage() {
     meetings: (
       <>
         {/* booking is on the list itself now — no jump to another tab to start one */}
-        <MeetingsList clientId={client.id} clientName={client.name} />
+        <MeetingsList clientId={client.id} clientName={client.name} bookSignal={bookSignal} />
         <SectionComments client={client} section="meetings" />
       </>
     ),
@@ -565,7 +569,8 @@ function ClientPage() {
     <div className="space-y-4 pb-[20vh]">
       {/* view mode: the report only (it carries the name, status …) — one Edit button above it */}
       {reporting ? (
-        <div className="flex justify-end print:hidden">
+        <div className="flex items-center justify-between gap-3 print:hidden">
+          <Breadcrumbs crumbs={[{ label: 'Clients', href: '/clients' }, { label: client.name }]} />
           <RecordToolbar
             canEdit={can('clients.update')}
             pdfName={`${client.name} – Client report`}
@@ -582,34 +587,28 @@ function ClientPage() {
         </>
       )}
 
-      {/* quick log: opens the composer on that tab */}
-      {!reporting && !editingData && can('client_notes.create') && (
-        <div className="flex flex-wrap items-center gap-2 print:hidden">
+      {/* the one Log / add bar — pinned while you scroll; it opens the composer under Activity & tasks
+          (view mode too — daily work never needs Edit) */}
+      {!editingData && can('client_notes.create') && (
+        <div
+          className="sticky top-0 z-30 -mx-1 flex flex-wrap items-center gap-2 bg-background/95 px-1 py-2 backdrop-blur print:hidden"
+          {...tourTarget('client-note')}
+        >
           <span className="text-xs font-medium text-muted-foreground">Log / add</span>
-          <div className="flex overflow-hidden rounded-lg border bg-card">
-            {(
-              [
-                ['call', 'Call', Phone],
-                ['email', 'Email', Mail],
-                ['whatsapp', 'WhatsApp', MessageCircle],
-                ['comment', 'Comment', MessageSquareText],
-                ['meeting', 'Meeting', CalendarClock],
-                ['task', 'Task', ListTodo],
-              ] as const
-            ).map(([m, label, Icon]) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => {
-                  setCompose(m);
-                  jumpTo('activity');
-                }}
-                className="inline-flex items-center gap-1.5 border-r px-3 py-1.5 text-[13px] font-medium text-muted-foreground last:border-r-0 hover:bg-muted hover:text-foreground"
-              >
-                <Icon className="size-3.5" /> {label}
-              </button>
-            ))}
-          </div>
+          <LogBar
+            mode={compose}
+            onPick={m => {
+              // Meeting → the Meetings section (the one place to book); the rest → Activity & tasks
+              if (m === 'meeting') {
+                setBookSignal(n => n + 1);
+                // used once: a later re-open of the section must not open booking again
+                setTimeout(() => setBookSignal(0), 1500);
+                return jumpTo('meetings');
+              }
+              setCompose(m);
+              jumpTo('activity');
+            }}
+          />
         </div>
       )}
 
@@ -617,7 +616,7 @@ function ClientPage() {
         {/* left rail: jump to a section (opens it if closed) */}
         <nav
           className={cn(
-            'hidden self-start lg:sticky lg:top-4 lg:block print:hidden',
+            'hidden self-start lg:sticky lg:top-16 lg:block print:hidden',
             !!record && 'lg:hidden'
           )}
         >
@@ -650,7 +649,11 @@ function ClientPage() {
         </nav>
 
         <div className="min-w-0 space-y-3" {...tourTarget('client-tabs')}>
-          {reporting && <ClientReport client={client} />}
+          {reporting && (
+            <div {...tourTarget('client-header')}>
+              <ClientReport client={client} />
+            </div>
+          )}
           {visible.map(d => (
             <Section
               key={d.id}

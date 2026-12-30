@@ -27,13 +27,9 @@ import {
   Handshake,
   BadgeCheck,
   Briefcase,
-  CalendarClock,
   IdCard,
   IndianRupee,
-  ListTodo,
   MapPin,
-  MessageCircle,
-  MessageSquareText,
   Building2,
   CheckCircle2,
   CircleDashed,
@@ -60,6 +56,7 @@ import {
   Route,
 } from 'lucide-react';
 import { CallHistory, LogCallForm } from '@/features/calls/CallLog';
+import { LogBar } from '@/features/work/LogBar';
 import { SpocJourneyView } from '@/features/journey/Journey';
 import { CALL_STATUS_LABEL } from '@/types/callPriority';
 import { toast } from 'sonner';
@@ -161,7 +158,7 @@ function Block({
   // edit mode: only the data blocks (work — activity, drafts, quality, runs — is in view mode)
   if (record?.editing && !REPORTED_BLOCKS.has(id)) return null;
   return (
-    <section id={`b-${id}`} className="scroll-mt-4 rounded-xl border bg-card shadow-card">
+    <section id={`b-${id}`} className="scroll-mt-16 rounded-xl border bg-card shadow-card">
       <header className="flex items-center gap-2.5 border-b px-4 py-2.5">
         <span className="flex size-7 items-center justify-center rounded-md bg-primary/10 text-primary">
           <Icon className="size-4" />
@@ -376,10 +373,20 @@ function SpocPage() {
 
   const openTasks = (useWorkTasks(clientId, id).data ?? []).filter(t => t.status !== 'DONE').length;
   const [compose, setCompose] = useState<ComposeMode>('comment');
-  /** header buttons: open the composer on that tab */
+  const [bookSignal, setBookSignal] = useState(0);
+  /** the pinned Log / add bar: each button goes to the one place that thing is entered —
+   *  Call → the Calls section (CASPA's call status form), Meeting → Meetings (booking opens there),
+   *  Comment / Email / Task → the Activity & tasks box (CASPA's activity pop-up: comments, tasks, emails) */
   const startCompose = (m: ComposeMode) => {
+    const go = (b: string) =>
+      document.getElementById(`b-${b}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (m === 'call') return go('calls');
+    if (m === 'meeting') {
+      setBookSignal(n => n + 1);
+      return go('meetings');
+    }
     setCompose(m);
-    document.getElementById('b-activity')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    go('activity');
   };
 
   const decide = useAction((decision: SpocApprovalStatus) => spocsApi.decide([id], decision), {
@@ -479,14 +486,55 @@ function SpocPage() {
     },
   ];
 
+  /** daily work on this SPOC — in view mode too, never behind Edit */
+  const workButtons = (
+    <>
+      {seeActivity && can('client_notes.create') && <LogBar mode={compose} onPick={startCompose} />}
+      {can('spocs.approve') && spoc.isActive && spoc.approvalStatus !== 'APPROVED' && (
+        <Button size="sm" disabled={decide.isPending} onClick={() => decide.mutate('APPROVED')}>
+          <BadgeCheck /> Approve
+        </Button>
+      )}
+      {can('spocs.approve') && spoc.isActive && spoc.approvalStatus === 'PENDING' && (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={decide.isPending}
+          onClick={() => decide.mutate('REJECTED')}
+        >
+          <CircleSlash /> Reject
+        </Button>
+      )}
+      {can('spocs.assign') && spoc.isActive && (
+        <Button variant="outline" size="sm" onClick={() => setAssigning(true)}>
+          <ArrowRightLeft /> Reassign
+        </Button>
+      )}
+    </>
+  );
+  const crumbs = (
+    <Breadcrumbs
+      crumbs={[
+        { label: 'SPOCs', href: '/spocs' },
+        { label: spoc.client.name, href: `/clients/${spoc.client.id}` },
+        { label: fullName(spoc) },
+      ]}
+    />
+  );
+
   return (
     <div className="space-y-3">
       {reporting ? (
-        <div className="flex justify-end print:hidden">
-          <RecordToolbar
-            canEdit={can('spocs.update')}
-            pdfName={`${fullName(spoc)} (${spoc.client.name}) – SPOC report`}
-          />
+        // pinned while you scroll: the log buttons are always one click away
+        <div className="sticky top-0 z-30 -mx-1 flex flex-wrap items-center justify-between gap-3 bg-background/95 px-1 py-2 backdrop-blur print:hidden">
+          {crumbs}
+          <div className="flex flex-wrap items-center gap-2">
+            {workButtons}
+            <RecordToolbar
+              canEdit={can('spocs.update')}
+              pdfName={`${fullName(spoc)} (${spoc.client.name}) – SPOC report`}
+            />
+          </div>
         </div>
       ) : record?.editing ? (
         // edit mode: one slim bar — the SPOC, More (approve / reassign / deactivate), Cancel / Save
@@ -628,54 +676,7 @@ function SpocPage() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                {seeActivity && can('client_notes.create') && (
-                  <div className="flex overflow-hidden rounded-lg border">
-                    {(
-                      [
-                        ['call', 'Call', Phone],
-                        ['email', 'Email', Mail],
-                        ['whatsapp', 'WhatsApp', MessageCircle],
-                        ['comment', 'Comment', MessageSquareText],
-                        ['meeting', 'Meeting', CalendarClock],
-                        ['task', 'Task', ListTodo],
-                      ] as const
-                    ).map(([m, label, Icon]) => (
-                      <button
-                        key={m}
-                        type="button"
-                        title={`Log / add: ${label}`}
-                        onClick={() => startCompose(m)}
-                        className="inline-flex items-center gap-1.5 border-r px-2.5 py-1.5 text-[13px] font-medium text-muted-foreground last:border-r-0 hover:bg-muted hover:text-foreground"
-                      >
-                        <Icon className="size-3.5" /> {label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {can('spocs.approve') && spoc.isActive && spoc.approvalStatus !== 'APPROVED' && (
-                  <Button
-                    size="sm"
-                    disabled={decide.isPending}
-                    onClick={() => decide.mutate('APPROVED')}
-                  >
-                    <BadgeCheck /> Approve
-                  </Button>
-                )}
-                {can('spocs.approve') && spoc.isActive && spoc.approvalStatus === 'PENDING' && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={decide.isPending}
-                    onClick={() => decide.mutate('REJECTED')}
-                  >
-                    <CircleSlash /> Reject
-                  </Button>
-                )}
-                {can('spocs.assign') && spoc.isActive && (
-                  <Button variant="outline" size="sm" onClick={() => setAssigning(true)}>
-                    <ArrowRightLeft /> Reassign
-                  </Button>
-                )}
+                {workButtons}
                 {/* Download PDF + Edit (the page turns into a form), or Cancel / Save while editing */}
                 <RecordToolbar
                   canEdit={can('spocs.update')}
@@ -789,6 +790,7 @@ function SpocPage() {
                 notes={spocNotes}
                 mode={compose}
                 onModeChange={setCompose}
+                salesStatusId={spoc.salesStatus?.id ?? null}
               />
             </Block>
           )}
@@ -803,6 +805,7 @@ function SpocPage() {
             icon={PhoneCall}
             {...(spoc.callStatus && { count: CALL_STATUS_LABEL[spoc.callStatus] })}
           >
+            {/* the one place to log a call (CASPA call_priority_save) + its history */}
             <div className="space-y-3">
               {can('spocs.update') && (
                 <LogCallForm spocId={spoc.id} salesStatusId={spoc.salesStatus?.id ?? null} />
@@ -817,6 +820,7 @@ function SpocPage() {
               spocName={fullName(spoc)}
               clientId={spoc.client.id}
               clientName={spoc.client.name}
+              bookSignal={bookSignal}
             />
           </Block>
 

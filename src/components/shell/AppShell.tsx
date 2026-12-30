@@ -12,6 +12,7 @@
 
 'use client';
 
+import { MustRead } from '@/components/shell/MustRead';
 import {
   useEffect,
   useState,
@@ -53,6 +54,7 @@ import { NotificationsPopover } from './Notifications';
 import { WaitingAlert } from './WaitingAlert';
 import { PinToggle, SidebarContent } from './Sidebar';
 import { HelpMenu, ReportBugButton, QuickAddMenu, ShortcutsLayer, UserMenu } from './TopbarMenus';
+import { TodayMeter } from './TodayMeter';
 import { announceLayoutChange, useAutoHideDesktop, useEdgeReveal } from './useEdgeReveal';
 import { useMeetingReminders } from '@/features/meetings/useMeetingReminders';
 
@@ -317,6 +319,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <ReportBugButton />
                 <HelpMenu />
               </span>
+              <TodayMeter />
               <WaitingAlert />
               <NotificationsPopover />
               {autoHide && (
@@ -346,6 +349,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       <VoiceAssistant />
       <AiDock />
       <SupportRoot />
+      {/* must-read notices (can't be skipped) + unread notifications once per login */}
+      <MustRead />
       <CopyGuard />
       <ScreenGuard />
       <ShortcutsLayer />

@@ -33,7 +33,7 @@
 
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
 import { Check, Pencil, X, Lock, Loader2 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -60,11 +60,7 @@ export const editLocked = (s: Spoc, edit: ColumnEdit, isSuperAdmin: boolean) =>
  * every spoc list query keeps them all honest; the alternative — invalidating —
  * would refetch the page under the user and lose their place.
  */
-const patchCachedRow = (
-  qc: ReturnType<typeof useQueryClient>,
-  id: string,
-  patch: EditPatch
-) => {
+const patchCachedRow = (qc: ReturnType<typeof useQueryClient>, id: string, patch: EditPatch) => {
   qc.setQueriesData<Paginated<Spoc>>({ queryKey: spocHooks.keys.all }, old => {
     if (!old?.data?.some(r => r.id === id)) return old;
     // the cast is the firstName guard in save(): the patch never blanks it
@@ -93,6 +89,7 @@ export function InlineCell({
 }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [tip, setTip] = useState(false);
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<string[]>([]);
   const first = useRef<HTMLInputElement>(null);
@@ -108,7 +105,9 @@ export function InlineCell({
     const el = first.current;
     if (!el) return;
     el.focus();
-    el.setSelectionRange(el.value.length, el.value.length);
+    // email / number boxes have no caret position to set — the browser throws (ticket #10)
+    if (['text', 'search', 'tel', 'url', 'password'].includes(el.type))
+      el.setSelectionRange(el.value.length, el.value.length);
   }, [open]);
 
   if (!canEdit) return <>{children}</>;
@@ -204,9 +203,7 @@ export function InlineCell({
             disabled={busy}
             placeholder={edit.hints?.[i] ?? labelOf(f)}
             aria-label={edit.hints?.[i] ?? labelOf(f)}
-            onChange={ev =>
-              setDraft(d => d.map((v, j) => (j === i ? ev.target.value : v)))
-            }
+            onChange={ev => setDraft(d => d.map((v, j) => (j === i ? ev.target.value : v)))}
             className={cn('h-7 px-1.5 text-sm', edit.width ?? 'w-[10rem]')}
           />
         ))}
@@ -237,9 +234,24 @@ export function InlineCell({
   }
 
   if (locked) {
+    const notTheValue = (e: SyntheticEvent<HTMLElement>) =>
+      !e.currentTarget.contains(e.target as Node) ||
+      !!(e.target as Element).closest?.('[data-own-popup]');
     return (
-      <Tooltip>
-        <TooltipTrigger asChild>
+      <Tooltip open={tip} onOpenChange={setTip}>
+        <TooltipTrigger
+          asChild
+          // the lock hint is about the value: not over the WhatsApp / mail marks under it, and not
+          // for focus or pointer moves inside the pop-up those marks open (a portal: React still
+          // bubbles its events here) - else the hint floats over that pop-up and eats its Esc
+          onPointerMove={e => {
+            if (notTheValue(e)) {
+              e.preventDefault();
+              setTip(false);
+            }
+          }}
+          onFocus={e => notTheValue(e) && e.preventDefault()}
+        >
           <span className="group/cell inline-flex items-center gap-1">
             {children}
             <Lock className="h-3 w-3 shrink-0 opacity-0 transition-opacity group-hover/cell:opacity-40" />

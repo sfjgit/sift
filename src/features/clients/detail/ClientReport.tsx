@@ -27,6 +27,7 @@ import { GOVT_LEVEL, OWNERSHIP, PRIORITY } from '@/features/clients/detail/Clien
 import { spocHooks } from '@/hooks/queries';
 import { fmtDate, fmtInr, fmtNumber, fullName, hostOf } from '@/lib/format';
 import type { ClientDetail, Spoc } from '@/types/crm';
+import { clientRelevance } from '@/features/clients/relevance';
 
 const cr = (v?: string | number | null) => {
   if (v === null || v === undefined || v === '') return null;
@@ -70,13 +71,17 @@ export function ClientReport({ client: c }: { client: ClientDetail }) {
   const branches = c.locations.filter(l => l.isActive !== false);
   const status = CLIENT_STATUS[c.status];
 
-  const total = 5;
+  // a university or a ministry has no CSR pages (it has no CSR spend) — see relevance.ts
+  const rel = clientRelevance(c);
+  const total = rel.csr ? 5 : 3;
   const page = { total, kicker: 'Client report', running: c.name };
+  const nOf = (n: number) => (rel.csr || n < 2 ? n : n - 2);
+  const inst = c.institution;
 
   return (
     <ReportDoc>
       {/* ── 1. profile */}
-      <ReportPage n={1} title={c.govt ? 'Body profile' : 'Company profile'} {...page}>
+      <ReportPage n={1} title={rel.profileTitle} {...page}>
         <ReportCover
           title={c.name}
           subtitle={[c.shortName, c.industry?.label].filter(Boolean).join(' · ') || undefined}
@@ -107,11 +112,15 @@ export function ClientReport({ client: c }: { client: ClientDetail }) {
         />
         <ReportFigures
           items={[
-            {
-              label: 'CSR spent',
-              value: cr(c.csrSpentRs),
-              note: c.csrFy ? `FY ${c.csrFy}` : undefined,
-            },
+            rel.csr
+              ? {
+                  label: 'CSR spent',
+                  value: cr(c.csrSpentRs),
+                  note: c.csrFy ? `FY ${c.csrFy}` : undefined,
+                }
+              : inst
+                ? { label: 'NAAC grade', value: inst.naacGrade }
+                : { label: 'Service lines', value: (c.serviceLines ?? []).length || null },
             c.govt && !c.hasCompany
               ? { label: 'Tier', value: c.govt.level ? GOVT_LEVEL[c.govt.level] : null }
               : {
@@ -203,6 +212,26 @@ export function ClientReport({ client: c }: { client: ClientDetail }) {
             />
           </ReportSection>
         )}
+        {rel.institution && inst && (
+          <ReportSection title="Institution details">
+            <ReportKV
+              rows={[
+                ['Institute type', inst.instituteType?.label ?? inst.typeDetail],
+                ['Affiliating university', inst.affiliatingUniversity],
+                ['NAAC grade', inst.naacGrade],
+                ['UGC status', inst.ugcStatus],
+                ['Accreditations', inst.accreditations.join(', ') || null],
+                ['Year founded', inst.yearFounded],
+                ['Autonomous', inst.isAutonomous == null ? null : inst.isAutonomous ? 'Yes' : 'No'],
+                ['AISHE code', inst.aisheCode],
+                ['AICTE id', inst.aicteId],
+                ['Levels', inst.levels],
+                ['Streams', inst.streams],
+                ['Setting', inst.setting],
+              ]}
+            />
+          </ReportSection>
+        )}
         <ReportSection title="Head office">
           <ReportKV
             rows={[
@@ -217,185 +246,197 @@ export function ClientReport({ client: c }: { client: ClientDetail }) {
         </ReportSection>
         <ReportSection title="Ownership">
           <ReportKV
-            rows={[
-              ['Business unit', c.businessUnit?.name],
-              ['Service lines', (c.serviceLines ?? []).map(s => s.serviceLine.name).join(', ')],
-              ['Assigned to', assigned.map(a => fullName(a.user)).join(', ')],
-              ['Key account of', (c.keyAccounts ?? []).map(k => fullName(k.user)).join(', ')],
-              ['CSR eligible', yesNo(c.csrEligible)],
-              ['CSR role', c.csr?.csrRole?.label],
-              ['Status', status.label],
+            rows={(
               [
-                'Added',
-                c.createdBy
-                  ? `${fullName(c.createdBy)} · ${fmtDate(c.createdAt)}`
-                  : fmtDate(c.createdAt),
-              ],
-              [
-                'Approved',
-                c.approvedBy ? `${fullName(c.approvedBy)} · ${fmtDate(c.approvedAt)}` : null,
-              ],
-              ['Last updated', fmtDate(c.updatedAt)],
-            ]}
+                ['Business unit', c.businessUnit?.name],
+                ['Service lines', (c.serviceLines ?? []).map(s => s.serviceLine.name).join(', ')],
+                ['Assigned to', assigned.map(a => fullName(a.user)).join(', ')],
+                ['Key account of', (c.keyAccounts ?? []).map(k => fullName(k.user)).join(', ')],
+                rel.csr && ['CSR eligible', yesNo(c.csrEligible)],
+                rel.csr && ['CSR role', c.csr?.csrRole?.label],
+                ['Status', status.label],
+                [
+                  'Added',
+                  c.createdBy
+                    ? `${fullName(c.createdBy)} · ${fmtDate(c.createdAt)}`
+                    : fmtDate(c.createdAt),
+                ],
+                [
+                  'Approved',
+                  c.approvedBy ? `${fullName(c.approvedBy)} · ${fmtDate(c.approvedAt)}` : null,
+                ],
+                ['Last updated', fmtDate(c.updatedAt)],
+              ] as ([string, React.ReactNode] | false)[]
+            ).filter((r): r is [string, React.ReactNode] => !!r)}
           />
         </ReportSection>
       </ReportPage>
 
-      {/* ── 2. CSR & financials */}
-      <ReportPage n={2} title="CSR & financials" {...page}>
-        {c.csrFinancials === undefined ? (
-          <ReportEmpty>Financial figures are not visible for your role.</ReportEmpty>
-        ) : (
-          <>
-            <ReportFigures
-              items={[
-                {
-                  label: 'CSR obligation',
-                  value: cr(latestCsr?.obligationRs),
-                  note: latestCsr && `FY ${latestCsr.fy}`,
-                },
-                {
-                  label: 'CSR fund',
-                  value: cr(latestCsr?.budgetRs),
-                  note: latestCsr && `FY ${latestCsr.fy}`,
-                },
-                {
-                  label: 'CSR spent',
-                  value: cr(latestCsr?.spentRs),
-                  note: latestCsr && `FY ${latestCsr.fy}`,
-                },
-                {
-                  label: 'Revenue',
-                  value: cr(latestCorp?.revenueRs),
-                  note: latestCorp && `FY ${latestCorp.fy}`,
-                },
-              ]}
-            />
-            <ReportSection title="CSR by financial year" note="₹, as filed">
-              <ReportTable
-                rows={csr}
-                rowKey={r => r.id}
-                empty="No CSR figures recorded."
-                columns={[
-                  { label: 'FY', value: r => <b>{r.fy}</b> },
+      {/* ── 2. CSR & financials — only where CSR applies */}
+      {rel.csr && (
+        <ReportPage n={2} title="CSR & financials" {...page}>
+          {c.csrFinancials === undefined ? (
+            <ReportEmpty>Financial figures are not visible for your role.</ReportEmpty>
+          ) : (
+            <>
+              <ReportFigures
+                items={[
                   {
-                    label: 'Obligation (2%)',
-                    value: r => r.obligationRs && fmtInr(r.obligationRs),
-                    align: 'right',
+                    label: 'CSR obligation',
+                    value: cr(latestCsr?.obligationRs),
+                    note: latestCsr && `FY ${latestCsr.fy}`,
                   },
                   {
                     label: 'CSR fund',
-                    value: r => r.budgetRs && fmtInr(r.budgetRs),
-                    align: 'right',
+                    value: cr(latestCsr?.budgetRs),
+                    note: latestCsr && `FY ${latestCsr.fy}`,
                   },
-                  { label: 'Spent', value: r => r.spentRs && fmtInr(r.spentRs), align: 'right' },
                   {
-                    label: 'Unspent',
-                    value: r => r.unspentRs && fmtInr(r.unspentRs),
-                    align: 'right',
+                    label: 'CSR spent',
+                    value: cr(latestCsr?.spentRs),
+                    note: latestCsr && `FY ${latestCsr.fy}`,
                   },
-                ]}
-              />
-            </ReportSection>
-            <ReportSection title="Company financials by financial year" note="₹">
-              <ReportTable
-                rows={corp}
-                rowKey={r => r.id}
-                empty="No company financials recorded."
-                columns={[
-                  { label: 'FY', value: r => <b>{r.fy}</b> },
                   {
                     label: 'Revenue',
-                    value: r => r.revenueRs && fmtInr(r.revenueRs),
-                    align: 'right',
-                  },
-                  {
-                    label: 'Net profit',
-                    value: r => r.netProfitRs && fmtInr(r.netProfitRs),
-                    align: 'right',
-                  },
-                  {
-                    label: 'Net worth',
-                    value: r => r.netWorthRs && fmtInr(r.netWorthRs),
-                    align: 'right',
-                  },
-                  {
-                    label: 'Paid-up capital',
-                    value: r => r.paidUpCapitalRs && fmtInr(r.paidUpCapitalRs),
-                    align: 'right',
-                  },
-                  {
-                    label: 'Authorised capital',
-                    value: r => r.authorisedCapitalRs && fmtInr(r.authorisedCapitalRs),
-                    align: 'right',
+                    value: cr(latestCorp?.revenueRs),
+                    note: latestCorp && `FY ${latestCorp.fy}`,
                   },
                 ]}
               />
-            </ReportSection>
-          </>
-        )}
-      </ReportPage>
+              <ReportSection title="CSR by financial year" note="₹, as filed">
+                <ReportTable
+                  rows={csr}
+                  rowKey={r => r.id}
+                  empty="No CSR figures recorded."
+                  columns={[
+                    { label: 'FY', value: r => <b>{r.fy}</b> },
+                    {
+                      label: 'Obligation (2%)',
+                      value: r => r.obligationRs && fmtInr(r.obligationRs),
+                      align: 'right',
+                    },
+                    {
+                      label: 'CSR fund',
+                      value: r => r.budgetRs && fmtInr(r.budgetRs),
+                      align: 'right',
+                    },
+                    { label: 'Spent', value: r => r.spentRs && fmtInr(r.spentRs), align: 'right' },
+                    {
+                      label: 'Unspent',
+                      value: r => r.unspentRs && fmtInr(r.unspentRs),
+                      align: 'right',
+                    },
+                  ]}
+                />
+              </ReportSection>
+              <ReportSection title="Company financials by financial year" note="₹">
+                <ReportTable
+                  rows={corp}
+                  rowKey={r => r.id}
+                  empty="No company financials recorded."
+                  columns={[
+                    { label: 'FY', value: r => <b>{r.fy}</b> },
+                    {
+                      label: 'Revenue',
+                      value: r => r.revenueRs && fmtInr(r.revenueRs),
+                      align: 'right',
+                    },
+                    {
+                      label: 'Net profit',
+                      value: r => r.netProfitRs && fmtInr(r.netProfitRs),
+                      align: 'right',
+                    },
+                    {
+                      label: 'Net worth',
+                      value: r => r.netWorthRs && fmtInr(r.netWorthRs),
+                      align: 'right',
+                    },
+                    {
+                      label: 'Paid-up capital',
+                      value: r => r.paidUpCapitalRs && fmtInr(r.paidUpCapitalRs),
+                      align: 'right',
+                    },
+                    {
+                      label: 'Authorised capital',
+                      value: r => r.authorisedCapitalRs && fmtInr(r.authorisedCapitalRs),
+                      align: 'right',
+                    },
+                  ]}
+                />
+              </ReportSection>
+            </>
+          )}
+        </ReportPage>
+      )}
 
       {/* ── 3. programmes */}
-      <ReportPage n={3} title="CSR programmes" {...page}>
-        {c.csrPrograms === undefined ? (
-          <ReportEmpty>CSR programmes are not visible for your role.</ReportEmpty>
-        ) : (
-          <>
-            <ReportText>
-              {programs.length
-                ? `${programs.length} programme${programs.length === 1 ? '' : 's'} from the annual CSR reports${
-                    sum(programs.map(p => p.spentRs)) !== null
-                      ? `, ${cr(sum(programs.map(p => p.spentRs)))} spent in total`
-                      : ''
-                  }.`
-                : 'No programmes recorded yet.'}
-            </ReportText>
-            <ReportSection title="Programmes" note="newest year first">
-              <ReportTable
-                rows={programs}
-                rowKey={r => r.id}
-                columns={[
-                  { label: 'FY', value: r => r.fy },
-                  {
-                    label: 'Programme',
-                    grow: true,
-                    value: r => (
-                      <>
-                        <b>{r.name}</b>
-                        {(r.sectors.length > 0 || r.sectorText) && (
-                          <span className="block text-[11.5px] text-[#627d98]">
-                            {r.sectors.map(s => s.sector.label).join(', ') || r.sectorText}
-                          </span>
-                        )}
-                      </>
-                    ),
-                  },
-                  {
-                    label: 'Where',
-                    value: r =>
-                      [
-                        ...new Set(
-                          r.locations.map(l => (l.district ? `${l.district}, ${l.state}` : l.state))
-                        ),
-                      ].join('; ') || r.locationNote,
-                  },
-                  {
-                    label: 'Agency',
-                    value: r =>
-                      r.agency?.name ?? (r.mode ? r.mode.toLowerCase().replace(/_/g, ' ') : null),
-                  },
-                  { label: 'Budget', value: r => r.budgetRs && fmtInr(r.budgetRs), align: 'right' },
-                  { label: 'Spent', value: r => r.spentRs && fmtInr(r.spentRs), align: 'right' },
-                ]}
-              />
-            </ReportSection>
-          </>
-        )}
-      </ReportPage>
+      {rel.csr && (
+        <ReportPage n={3} title="CSR programmes" {...page}>
+          {c.csrPrograms === undefined ? (
+            <ReportEmpty>CSR programmes are not visible for your role.</ReportEmpty>
+          ) : (
+            <>
+              <ReportText>
+                {programs.length
+                  ? `${programs.length} programme${programs.length === 1 ? '' : 's'} from the annual CSR reports${
+                      sum(programs.map(p => p.spentRs)) !== null
+                        ? `, ${cr(sum(programs.map(p => p.spentRs)))} spent in total`
+                        : ''
+                    }.`
+                  : 'No programmes recorded yet.'}
+              </ReportText>
+              <ReportSection title="Programmes" note="newest year first">
+                <ReportTable
+                  rows={programs}
+                  rowKey={r => r.id}
+                  columns={[
+                    { label: 'FY', value: r => r.fy },
+                    {
+                      label: 'Programme',
+                      grow: true,
+                      value: r => (
+                        <>
+                          <b>{r.name}</b>
+                          {(r.sectors.length > 0 || r.sectorText) && (
+                            <span className="block text-[11.5px] text-[#627d98]">
+                              {r.sectors.map(s => s.sector.label).join(', ') || r.sectorText}
+                            </span>
+                          )}
+                        </>
+                      ),
+                    },
+                    {
+                      label: 'Where',
+                      value: r =>
+                        [
+                          ...new Set(
+                            r.locations.map(l =>
+                              l.district ? `${l.district}, ${l.state}` : l.state
+                            )
+                          ),
+                        ].join('; ') || r.locationNote,
+                    },
+                    {
+                      label: 'Agency',
+                      value: r =>
+                        r.agency?.name ?? (r.mode ? r.mode.toLowerCase().replace(/_/g, ' ') : null),
+                    },
+                    {
+                      label: 'Budget',
+                      value: r => r.budgetRs && fmtInr(r.budgetRs),
+                      align: 'right',
+                    },
+                    { label: 'Spent', value: r => r.spentRs && fmtInr(r.spentRs), align: 'right' },
+                  ]}
+                />
+              </ReportSection>
+            </>
+          )}
+        </ReportPage>
+      )}
 
       {/* ── 4. offices & technology */}
-      <ReportPage n={4} title="Offices & technology" {...page}>
+      <ReportPage n={nOf(4)} title="Offices & technology" {...page}>
         <ReportSection title="Offices" note={`${branches.length} on file`}>
           <ReportTable
             rows={[...branches].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary))}
@@ -432,7 +473,7 @@ export function ClientReport({ client: c }: { client: ClientDetail }) {
       </ReportPage>
 
       {/* ── 5. people & documents */}
-      <ReportPage n={5} title="People & documents" {...page}>
+      <ReportPage n={nOf(5)} title="People & documents" {...page}>
         {can('spocs.read') && (
           <ReportSection
             title="SPOCs"

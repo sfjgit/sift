@@ -72,7 +72,17 @@ export function useUrlState<T extends Record<string, UrlValue>>(defaults: T): Ur
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const qs = params.toString();
+  const liveQs = params.toString();
+
+  // A page can stay mounted while the address belongs to something else: the Dashboard under a
+  // full-screen pop-up (/spocs/…, 26 Dec). It must not read that address as "all my filters were
+  // cleared" (it re-queried everything and re-applied its defaults ONTO the pop-up's URL —
+  // /spocs/…?desig=__priority__), so while away it keeps the slice it had and writes nothing.
+  const [home] = useState(pathname);
+  const away = pathname !== home;
+  const [kept, setKept] = useState(liveQs);
+  if (!away && kept !== liveQs) setKept(liveQs);
+  const qs = away ? kept : liveQs;
 
   // frozen on first render: the defaults are read once, so a caller passing an inline object
   // cannot make the slice shift under the screen
@@ -97,29 +107,30 @@ export function useUrlState<T extends Record<string, UrlValue>>(defaults: T): Ur
         else next.set(k, enc);
       }
       const s = next.toString();
-      return s ? `${pathname}?${s}` : pathname;
+      return s ? `${home}?${s}` : home;
     },
-    [qs, pathname, dflt]
+    [qs, home, dflt]
   );
 
   const set = useCallback(
     (patch: Partial<T>, opts?: { push?: boolean }) => {
+      if (away) return; // not our address right now
       const url = build(patch);
       if (opts?.push) router.push(url, { scroll: false });
       else router.replace(url, { scroll: false });
     },
-    [build, router]
+    [build, router, away]
   );
 
   const reset = useCallback(() => {
-    router.replace(pathname, { scroll: false });
-  }, [router, pathname]);
+    if (!away) router.replace(home, { scroll: false });
+  }, [router, home, away]);
 
   return {
     state,
     set,
     hrefWith: build,
     reset,
-    href: qs ? `${pathname}?${qs}` : pathname,
+    href: qs ? `${home}?${qs}` : home,
   };
 }

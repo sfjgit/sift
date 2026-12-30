@@ -308,7 +308,7 @@ export const AREAS: Area[] = [
       {
         title: 'Activity & tasks',
         description:
-          'Comments, calls, emails, WhatsApp, meetings and tasks in one panel with history filters.',
+          'Comments, calls, emails, meetings and tasks in one panel with history filters.',
         status: 'done',
         where: '/clients/[id]',
       },

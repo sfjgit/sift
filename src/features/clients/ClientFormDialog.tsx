@@ -421,58 +421,61 @@ export function ClientFormDialog({
           </FormGrid>
         </FormSection>
       )}
-      <FormSection
-        title="CSR profile"
-        hint="Only if the client does CSR — figures and programmes are added on the client page."
-      >
-        <FormGrid>
-          <PickerField
-            form={form}
-            name="csrRoleId"
-            label="CSR role"
-            render={p => (
-              <LookupPicker
-                type="CSR_ROLE"
-                placeholder="Donor / agency / foundation"
-                clearable
-                {...p}
-              />
-            )}
-          />
-          <Field label="CSR eligible" htmlFor="csrEligible">
-            <Controller
-              control={form.control}
-              name="csrEligible"
-              render={({ field }) => (
-                <Segmented<string>
-                  value={field.value}
-                  onChange={field.onChange}
-                  options={[
-                    { value: '', label: 'Not marked' },
-                    { value: 'yes', label: 'Yes' },
-                    { value: 'no', label: 'No' },
-                  ]}
-                  className="self-start"
+      {/* CSR is a company thing (relevance.ts); an existing CSR record keeps its fields */}
+      {(entityType === 'COMPANY' || client?.isCsr) && (
+        <FormSection
+          title="CSR profile"
+          hint="Only if the client does CSR — figures and programmes are added on the client page."
+        >
+          <FormGrid>
+            <PickerField
+              form={form}
+              name="csrRoleId"
+              label="CSR role"
+              render={p => (
+                <LookupPicker
+                  type="CSR_ROLE"
+                  placeholder="Donor / agency / foundation"
+                  clearable
+                  {...p}
                 />
               )}
             />
-          </Field>
-        </FormGrid>
-        <FormGrid>
-          <TextField
-            form={form}
-            name="foundationName"
-            label="Foundation"
-            placeholder="e.g. Tata Steel Foundation"
-          />
-          <TextField
-            form={form}
-            name="foundationWebsite"
-            label="Foundation website"
-            inputMode="url"
-          />
-        </FormGrid>
-      </FormSection>
+            <Field label="CSR eligible" htmlFor="csrEligible">
+              <Controller
+                control={form.control}
+                name="csrEligible"
+                render={({ field }) => (
+                  <Segmented<string>
+                    value={field.value}
+                    onChange={field.onChange}
+                    options={[
+                      { value: '', label: 'Not marked' },
+                      { value: 'yes', label: 'Yes' },
+                      { value: 'no', label: 'No' },
+                    ]}
+                    className="self-start"
+                  />
+                )}
+              />
+            </Field>
+          </FormGrid>
+          <FormGrid>
+            <TextField
+              form={form}
+              name="foundationName"
+              label="Foundation"
+              placeholder="e.g. Tata Steel Foundation"
+            />
+            <TextField
+              form={form}
+              name="foundationWebsite"
+              label="Foundation website"
+              inputMode="url"
+            />
+          </FormGrid>
+        </FormSection>
+      )}
       {entityType === 'GOVERNMENT' && (
         <FormSection title="Government body" hint="Tier, type, ministry and how they buy.">
           <FormGrid>

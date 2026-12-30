@@ -21,9 +21,25 @@ import { useMeetingList } from '@/features/meetings/queries';
 import { usePermissions } from '@/features/auth/usePermissions';
 import { fmtDateTime, fmtInr, fullName } from '@/lib/format';
 
-export function MeetingsList({ clientId, clientName }: { clientId: string; clientName: string }) {
+export function MeetingsList({
+  clientId,
+  clientName,
+  bookSignal,
+}: {
+  clientId: string;
+  clientName: string;
+  /** bumped by the page's Log / add bar → "Meeting": opens the booking form here */
+  bookSignal?: number;
+}) {
   const { can, isSuperAdmin } = usePermissions();
-  const [booking, setBooking] = useState(false);
+  // opened from the bar while this section was closed → it mounts with the signal already set
+  const [booking, setBooking] = useState(() => (bookSignal ?? 0) > 0);
+  // the page's Log / add bar → "Meeting" opens booking right here (the one place to book)
+  const [seenSignal, setSeenSignal] = useState(bookSignal ?? 0);
+  if ((bookSignal ?? 0) !== seenSignal) {
+    setSeenSignal(bookSignal ?? 0);
+    if (bookSignal) setBooking(true);
+  }
   const [open, setOpen] = useState<string | null>(null);
 
   const q = useMeetingList(

@@ -9,7 +9,7 @@
 
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft, Paperclip } from 'lucide-react';
 import { Pill, type Tone } from '@/components/common/badges';
 import { PageTitle } from '@/components/common/PageHeader';
 import { StatCard } from '@/components/common/StatCard';
@@ -123,12 +123,35 @@ function CampaignDetailPage() {
           {c.messages.length} stage{c.messages.length === 1 ? '' : 's'}
         </Pill>
         {c.campaignNo && <Pill tone="neutral">{c.campaignNo}</Pill>}
+        {/* CSR coverage track (CASPA outreach_track) */}
+        {c.outreachTrack && (
+          <Pill tone="info">{c.outreachTrack === 'SKILLING' ? 'Skilling' : 'Placement'}</Pill>
+        )}
       </div>
       <p className="text-xs text-muted-foreground">
         By {fullName(c.createdBy)}
         {c.scheduledAt ? ` · scheduled ${fmtDateTime(c.scheduledAt)}` : ''}
         {c.dispatchedAt ? ` · sent ${fmtDateTime(c.dispatchedAt)}` : ''}
       </p>
+      {/* the brochure / deck sent with the mail (CASPA attachment_path); the file lives in S3 / n8n */}
+      {c.attachmentPath && (
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Paperclip className="size-3.5 shrink-0" />
+          <span>Attachment:</span>
+          {/^https?:\/\//i.test(c.attachmentPath) ? (
+            <a
+              href={c.attachmentPath}
+              target="_blank"
+              rel="noreferrer"
+              className="truncate font-medium text-primary hover:underline"
+            >
+              {c.attachmentPath}
+            </a>
+          ) : (
+            <span className="truncate font-medium text-foreground">{c.attachmentPath}</span>
+          )}
+        </p>
+      )}
       <ApprovalPanel campaignId={c.id} channel={c.channel} creatorId={c.createdBy.id} />
 
       {/* the results — every number from the provider's webhooks */}

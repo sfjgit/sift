@@ -134,6 +134,10 @@ const mmss = (ms: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 
+// Listen from the moment this module loads, not from an effect: React runs a page's effects
+// before the shell's, so a page's first requests (often the one that failed) were missed.
+if (typeof window !== 'undefined') installRecorder(http);
+
 export function SupportRoot() {
   const pathname = usePathname();
   useEffect(() => installRecorder(http), []);

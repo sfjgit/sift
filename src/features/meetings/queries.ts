@@ -46,8 +46,15 @@ export const useMeetingOptions = () =>
 /** book it and fill it in with one save — no bare task left behind if you stop half way */
 export function useCreateMeeting() {
   return useAction(
-    (body: MeetingInput & { title: string; spocId?: string | null; clientId?: string }) =>
-      meetingsApi.create(body),
+    ({
+      _ai,
+      ...body
+    }: MeetingInput & {
+      title: string;
+      spocId?: string | null;
+      clientId?: string;
+      _ai?: boolean;
+    }) => meetingsApi.create(body, { ai: _ai }),
     { invalidate: [meetingKeys.all, keyAccountKeys.all, ['work-tasks'], ['client-activity']] }
   );
 }
@@ -66,7 +73,10 @@ export const useKeyAccountStats = (params: ListParams) =>
   useQuery({ queryKey: keyAccountKeys.stats(params), queryFn: () => keyAccountsApi.stats(params) });
 
 export const useKeyAccountAnalytics = (params: ListParams) =>
-  useQuery({ queryKey: keyAccountKeys.analytics(params), queryFn: () => keyAccountsApi.analytics(params) });
+  useQuery({
+    queryKey: keyAccountKeys.analytics(params),
+    queryFn: () => keyAccountsApi.analytics(params),
+  });
 
 /** everything a saved meeting touches: itself, the client's work list, the Meetings page */
 const touched = (clientId: string, taskId: string) => [

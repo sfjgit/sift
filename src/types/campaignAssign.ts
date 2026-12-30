@@ -59,6 +59,10 @@ export interface AssignBody {
   templateType?: 'generic' | 'personal';
   templateId?: string;
   messages?: { stage: string; subject?: string; body: string }[];
+  /** CSR coverage track (CASPA outreach_track) */
+  outreachTrack?: 'SKILLING' | 'PLACEMENT';
+  /** path to a file sent with the mail (brochure / deck) */
+  attachmentPath?: string;
 }
 
 /** E5: a sender mailbox (CASPA tbl_domain_data) — no password in sift */

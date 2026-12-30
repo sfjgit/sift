@@ -31,7 +31,7 @@ import type {
   AssignReason,
   AssignResult,
 } from '@/types/campaignAssign';
-import { GenerateDialog } from './PersonalMails';
+import { InlinePersonalise } from './PersonalMails';
 import { SenderMailboxesDialog } from './SenderMailboxes';
 import { STAGE_LABEL, TemplatePreviewDialog, type PreviewStage } from './TemplatePreview';
 import { PaneShell } from './PaneShell';
@@ -234,6 +234,9 @@ export function CreateAssignDialog({
   const [stage, setStage] = useState(preset ? 'all' : 'fresh');
   const [pickedDate, setPickedDate] = useState('');
   const [time, setTime] = useState('');
+  // CASPA outreach_track (CSR coverage) + attachment_path (a brochure / deck sent with the mail)
+  const [outreachTrack, setOutreachTrack] = useState<'' | 'SKILLING' | 'PLACEMENT'>('');
+  const [attachmentPath, setAttachmentPath] = useState('');
   const [mode, setMode] = useState<AssignMode>(preset ? 'personal' : 'template');
   const [templateType, setTemplateType] = useState<'generic' | 'personal'>(
     preset ? 'personal' : 'generic'
@@ -255,7 +258,6 @@ export function CreateAssignDialog({
   const [showInfo, setShowInfo] = useState(false);
   const [showBoxes, setShowBoxes] = useState(false);
   const [result, setResult] = useState<AssignResult | null>(null);
-  const [genFor, setGenFor] = useState<string[] | null>(null);
   const [fileWarnings, setFileWarnings] = useState<string[]>([]);
   const parseFile = useMutation({
     mutationFn: (f: File) => campaignAssignApi.parseFile(f),
@@ -389,6 +391,8 @@ export function CreateAssignDialog({
         mode,
         templateType,
         ...(time && { time }),
+        ...(category === 'CSR' && outreachTrack && { outreachTrack }),
+        ...(attachmentPath.trim() && { attachmentPath: attachmentPath.trim() }),
         ...(mode === 'template' && { templateId }),
         ...(mode === 'manual' && {
           messages: Object.entries(manual)
@@ -498,6 +502,32 @@ export function CreateAssignDialog({
               : `Auto: ${meta.data?.autoTime ?? '…'} (after the last ${category} campaign that day)`}
           </span>
         </label>
+        {category === 'CSR' && (
+          <label className="space-y-1">
+            <span className="font-medium">Coverage track</span>
+            <select
+              className="h-8 w-full rounded-md border bg-background px-2"
+              value={outreachTrack}
+              onChange={e => setOutreachTrack(e.target.value as '' | 'SKILLING' | 'PLACEMENT')}
+            >
+              <option value="">— none —</option>
+              <option value="SKILLING">Skilling</option>
+              <option value="PLACEMENT">Placement</option>
+            </select>
+          </label>
+        )}
+        <label className="space-y-1">
+          <span className="font-medium">Attachment</span>
+          <Input
+            className="h-8"
+            placeholder="Brochure / deck URL or path"
+            value={attachmentPath}
+            onChange={e => setAttachmentPath(e.target.value)}
+          />
+          <span className="block text-muted-foreground">
+            Sent with the mail. The file lives in S3 / n8n — paste its path or link.
+          </span>
+        </label>
       </div>
 
       {(category === 'KaaS' || category === 'TaaS') && !preset && (
@@ -593,21 +623,23 @@ export function CreateAssignDialog({
           </div>
         )}
         {mode === 'personal' && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="space-y-2">
             <p className="text-muted-foreground">
               Each SPOC gets the six mails saved for them under {category} (🗂 Saved Templates).
               SPOCs without them are marked below and not taken.
             </p>
-            {category === 'CSR' && needMails.length > 0 && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setGenFor(needMails.slice(0, 50))}
-                title="Write the six mails for SPOCs that have none yet (your own Claude key)"
-              >
-                ✍️ Write mails for {Math.min(needMails.length, 50)} SPOC
-                {needMails.length === 1 ? '' : 's'} without them
-              </Button>
+            {category === 'CSR' ? (
+              <div className="rounded-md border p-2">
+                <div className="mb-1.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                  Personalised template <span className="normal-case">(AI)</span>
+                </div>
+                <InlinePersonalise spocIds={needMails.slice(0, 50)} />
+              </div>
+            ) : (
+              <p className="text-muted-foreground">
+                Personalised AI mails are written for CSR only — switch the category to CSR to
+                generate them.
+              </p>
             )}
           </div>
         )}
@@ -942,7 +974,6 @@ export function CreateAssignDialog({
       </div>
 
       {showBoxes && <SenderMailboxesDialog onClose={() => setShowBoxes(false)} />}
-      {genFor && <GenerateDialog spocIds={genFor} onClose={() => setGenFor(null)} />}
       {preview && (
         <TemplatePreviewDialog
           title={preview.title}

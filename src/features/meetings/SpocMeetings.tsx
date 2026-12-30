@@ -64,8 +64,11 @@ export function SpocMeetings({
   spocName,
   clientId,
   clientName,
+  bookSignal,
 }: {
   spocId: string;
+  /** bumped by the page's Log / add bar → "Meeting": opens the booking form here */
+  bookSignal?: number;
   /** shown in the picker, which is already answered on this page */
   spocName?: string;
   clientId: string;
@@ -74,6 +77,12 @@ export function SpocMeetings({
   const { can } = usePermissions();
   const [open, setOpen] = useState<string | null>(null);
   const [booking, setBooking] = useState(false);
+  // the page's Log / add bar → "Meeting" opens booking right here (the one place to book)
+  const [seenSignal, setSeenSignal] = useState(bookSignal ?? 0);
+  if ((bookSignal ?? 0) !== seenSignal) {
+    setSeenSignal(bookSignal ?? 0);
+    if (bookSignal) setBooking(true);
+  }
   const q = useMeetingList(
     useMemo(
       () => ({

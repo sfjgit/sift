@@ -432,6 +432,19 @@ function YesNo({
   );
 }
 
+/** which clients-list view group a client filter belongs to (relevance, 25 Dec 2026) */
+const FILTER_TOPIC: Partial<Record<string, string>> = {
+  industryId: 'Company',
+  clientCategoryId: 'Company',
+  subCategory: 'Company',
+  employeeSizeId: 'Company',
+  yrIn: 'Company',
+  listed: 'Company',
+  groupName: 'Company',
+  csrFy: 'CSR',
+  csrCategory: 'CSR',
+};
+
 export function FilterPanel({
   value,
   onChange,
@@ -440,6 +453,7 @@ export function FilterPanel({
   open: openProp,
   onOpenChange,
   focusKey,
+  viewGroups,
 }: {
   value: FilterValues;
   onChange: (patch: Partial<FilterValues>) => void;
@@ -452,6 +466,9 @@ export function FilterPanel({
   onOpenChange?: (open: boolean) => void;
   /** the filter (a FilterValues key) to scroll to and highlight */
   focusKey?: string | null;
+  /** the business unit + service line view's groups (clients/businessViews.ts): a company or
+   *  CSR filter that can't apply there is not offered — unless it is already on */
+  viewGroups?: readonly string[];
 }) {
   const [openSelf, setOpenSelf] = useState(false);
   const open = openProp ?? openSelf;
@@ -725,10 +742,16 @@ export function FilterPanel({
       return Array.isArray(x) ? x.length > 0 : !!x;
     });
   const needle = find.trim().toLowerCase();
+  const fits = (i: Item) =>
+    !viewGroups ||
+    isOn(i) ||
+    i.keys.every(k => !FILTER_TOPIC[k] || viewGroups.includes(FILTER_TOPIC[k]!));
   const shown = groups
     .map(g => ({
       ...g,
-      items: g.items.filter(i => !needle || `${g.title} ${i.label}`.toLowerCase().includes(needle)),
+      items: g.items.filter(
+        i => fits(i) && (!needle || `${g.title} ${i.label}`.toLowerCase().includes(needle))
+      ),
     }))
     .filter(g => g.items.length);
   const slug = (t: string) => `wf-g-${t.replace(/[^a-z]+/gi, '-').toLowerCase()}`;

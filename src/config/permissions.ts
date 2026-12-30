@@ -166,7 +166,7 @@ export const MODULES = {
     group: 'Insights',
     order: 22,
     description:
-      'Read-only AI: Command mode opens pages for you, Canvas builds reports. It can never change data, for any role.',
+      'Command mode opens pages for you and, when you say an instruction, proposes the change — only what your other permissions allow; you confirm it and can undo it. Canvas builds read-only reports.',
     actions: {
       command_use: { label: 'Use command mode', scoped: false },
       canvas_use: { label: 'Use AI Canvas (beta)', scoped: false, requires: ['reports.read'] },
@@ -298,6 +298,19 @@ export const MODULES = {
     actions: {
       manage: { label: 'See all tickets, triage, assign, ask to reproduce', scoped: false },
       diagnose: { label: 'Run the AI diagnosis', scoped: false, requires: ['support.manage'] },
+    },
+  },
+  notices: {
+    label: 'Notices',
+    group: 'Administration',
+    order: 35.9,
+    description:
+      'Everyone receives notices. This grant is for sending them — a must-read notice opens at the person’s next login and stays until they press “Got it”.',
+    actions: {
+      send: {
+        label: 'Send notices (incl. must-read) to people, a team, a role or everyone',
+        scoped: false,
+      },
     },
   },
   help: {

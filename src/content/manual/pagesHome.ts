@@ -981,7 +981,7 @@ export const HOME_PAGES: ManualPage[] = [
         does: 'Shows only the chosen sales people.',
       },
       {
-        label: 'Service line (BU)',
+        label: 'Service line',
         does: 'Shows only SPOCs of the chosen service lines.',
       },
       {

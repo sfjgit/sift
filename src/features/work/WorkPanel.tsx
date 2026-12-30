@@ -3,7 +3,7 @@
 //
 // "Activity & tasks" for a client or one SPOC (CASPA's Comments / Add Call /
 // Email / Meeting / Notes tabs, as one panel):
-//  1. composer — pick what you did or plan: Comment · Call · Email · WhatsApp ·
+//  1. composer — pick what you did or plan: Comment · Call · Email ·
 //     Meeting · Task. Everything is typed and saved right here, no dialogs.
 //  2. open work — tasks, calls to make and meetings not done yet; start them or
 //     close them with a note (a meeting's minutes).
@@ -20,7 +20,6 @@ import {
   Check,
   ListTodo,
   Mail,
-  MessageCircle,
   MessageSquareText,
   Pencil,
   Phone,
@@ -37,6 +36,9 @@ import { Combobox } from '@/components/pickers/Combobox';
 import { UserPicker } from '@/components/pickers/pickers';
 import { ActivityTimeline } from '@/features/activity/ActivityTimeline';
 import { MeetingForm, NewMeetingForm } from '@/features/meetings/MeetingForm';
+import { LogCallForm } from '@/features/calls/CallLog';
+import { celebrate } from '@/lib/celebrate';
+import { HelpTip, logHelp } from './LogBar';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { usePermissions } from '@/features/auth/usePermissions';
 import { clientHooks, spocHooks } from '@/hooks/queries';
@@ -45,24 +47,25 @@ import { SECTION_LABEL } from '@/features/clients/detail/SectionComments';
 import type { ApiError } from '@/lib/api/client';
 import { fmtDateTime, fmtRelative, fullName } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import type {
-  ClientActivity,
-  ClientNote,
-  InteractionChannel,
-  WorkTask,
-  WorkTaskKind,
-} from '@/types/crm';
+import type { ClientActivity, ClientNote, WorkTask, WorkTaskKind } from '@/types/crm';
 
-export type ComposeMode = 'comment' | 'call' | 'email' | 'whatsapp' | 'meeting' | 'task';
+export type ComposeMode = 'comment' | 'call' | 'email' | 'meeting' | 'task';
 
 const MODES: { key: ComposeMode; label: string; icon: LucideIcon }[] = [
   { key: 'comment', label: 'Comment', icon: MessageSquareText },
   { key: 'call', label: 'Call', icon: Phone },
   { key: 'email', label: 'Email', icon: Mail },
-  { key: 'whatsapp', label: 'WhatsApp', icon: MessageCircle },
   { key: 'meeting', label: 'Meeting', icon: CalendarClock },
   { key: 'task', label: 'Task', icon: ListTodo },
 ];
+
+const COMPOSE_TITLE: Record<ComposeMode, string> = {
+  comment: 'Add a comment',
+  call: 'Log a call',
+  email: 'Log an email you sent',
+  meeting: 'Book a meeting',
+  task: 'Add a task',
+};
 
 const KIND: Record<
   WorkTaskKind,
@@ -244,6 +247,7 @@ function TaskRow({
     try {
       await fn();
       if (ok) toast.success(ok);
+      if (closing && !(task.kind === 'CALL' && task.spoc)) celebrate('task');
       onChanged();
       setClosing(false);
       setNote('');
@@ -310,7 +314,26 @@ function TaskRow({
               {task.closeNote}
             </p>
           )}
-          {closing && (
+          {closing && task.kind === 'CALL' && task.spoc && (
+            // a call reminder is done when the call is logged — the same call status form, then closed
+            <div className="mt-2 space-y-2 rounded-lg border bg-surface p-2.5">
+              <LogCallForm
+                spocId={task.spoc.id}
+                onSaved={() =>
+                  run(() =>
+                    clientsApi.updateTask(clientId, task.id, {
+                      status: 'DONE',
+                      closeNote: 'Call logged — see Call history',
+                    })
+                  )
+                }
+              />
+              <Button size="xs" variant="ghost" onClick={() => setClosing(false)}>
+                Cancel
+              </Button>
+            </div>
+          )}
+          {closing && !(task.kind === 'CALL' && task.spoc) && (
             <div className="mt-2 space-y-2">
               <Textarea
                 autoFocus
@@ -371,7 +394,17 @@ function TaskRow({
               </Button>
             )}
             {!done && (
-              <Button size="xs" variant="outline" disabled={busy} onClick={() => setClosing(true)}>
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={busy}
+                onClick={() =>
+                  // a meeting is closed in its own form (status Completed + minutes → the lead approves)
+                  task.kind === 'MEETING' && onOpenMeeting
+                    ? onOpenMeeting(task.id)
+                    : setClosing(true)
+                }
+              >
                 <Check /> {k.doneLabel}
               </Button>
             )}
@@ -554,6 +587,7 @@ export function WorkPanel({
   spocs,
   mode,
   onModeChange,
+  salesStatusId,
 }: {
   clientId: string;
   /** set on a SPOC's page: everything is about (and filtered to) that SPOC */
@@ -564,6 +598,8 @@ export function WorkPanel({
   spocs?: { id: string; name: string }[];
   mode: ComposeMode;
   onModeChange: (m: ComposeMode) => void;
+  /** SPOC page: the SPOC's sales status, prefilled in the call form */
+  salesStatusId?: string | null;
 }) {
   const qc = useQueryClient();
   const { user } = useAuth();
@@ -582,10 +618,11 @@ export function WorkPanel({
   const [text, setText] = useState('');
   const [title, setTitle] = useState('');
   const [when, setWhen] = useState('');
-  const [connected, setConnected] = useState<boolean | null>(null);
   const [assigneeId, setAssigneeId] = useState<string | null>(null);
   const [about, setAbout] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** bumps on each save — the composer glows once */
+  const [savedTick, setSavedTick] = useState(0);
   const [filter, setFilter] = useState<'all' | Bucket>('all');
   const [showDone, setShowDone] = useState(false);
   const [showAll, setShowAll] = useState(false);
@@ -608,31 +645,16 @@ export function WorkPanel({
       if (!note) return;
       job = () => clientsApi.addNote(clientId, note, target);
       ok = 'Comment added';
-    } else if (mode === 'email' || mode === 'whatsapp') {
-      const channel: InteractionChannel = mode === 'email' ? 'EMAIL' : 'WHATSAPP';
+    } else if (mode === 'email') {
+      // an email is to a person: CASPA's "Email Sent" mark on the SPOC, counted on SPOC Activity
+      if (!target) return toast.error('Pick who you emailed');
       job = () =>
-        clientsApi.logInteraction(clientId, { spocId: target, channel, note: note || null });
-      ok = mode === 'email' ? 'Email logged' : 'WhatsApp logged';
-    } else if (mode === 'call') {
-      if (connected === null && !note && !when)
-        return toast.error('Say if the call connected, or add a note');
-      job = async () => {
-        if (connected !== null || note)
-          await clientsApi.logInteraction(clientId, {
-            spocId: target,
-            channel: 'CALL',
-            note: note || null,
-            ...(connected !== null && { connected }),
-          });
-        if (when)
-          await clientsApi.createTask(clientId, {
-            spocId: target,
-            kind: 'CALL',
-            title: title.trim() || 'Follow-up call',
-            dueAt: toIso(when),
-          });
-      };
-      ok = when ? 'Call saved — follow-up added' : 'Call logged';
+        clientsApi.logInteraction(clientId, {
+          spocId: target,
+          channel: 'EMAIL',
+          note: note || null,
+        });
+      ok = 'Email logged';
     } else {
       // task only — a meeting is written by NewMeetingForm above, whole, in one save
       if (!title.trim()) return toast.error('Say what needs doing');
@@ -651,10 +673,11 @@ export function WorkPanel({
     try {
       await job();
       toast.success(ok);
+      celebrate(mode === 'email' ? 'email' : mode === 'task' ? 'task' : 'comment');
+      setSavedTick(t => t + 1);
       setText('');
       setTitle('');
       setWhen('');
-      setConnected(null);
       setAssigneeId(null);
       refresh();
     } catch (e) {
@@ -687,7 +710,6 @@ export function WorkPanel({
     comment: 'Write a comment… (date & time are saved automatically)',
     call: 'What was said on the call?',
     email: 'What did you send? (subject, attachment…) — optional',
-    whatsapp: 'What did you send on WhatsApp? — optional',
     meeting: 'Agenda, meeting link, who is joining… — optional',
     task: 'Details — optional',
   };
@@ -695,7 +717,6 @@ export function WorkPanel({
     comment: 'Post comment',
     call: 'Save call',
     email: 'Log email sent',
-    whatsapp: 'Log WhatsApp sent',
     meeting: 'Add meeting',
     task: 'Add task',
   };
@@ -704,23 +725,30 @@ export function WorkPanel({
     <div className="space-y-5 py-3">
       {/* 1 ── composer */}
       {canWork && (
-        <div className="rounded-lg border bg-surface">
-          <div className="flex flex-wrap items-center gap-1 border-b px-2 py-1.5">
-            {MODES.map(m => (
+        <div
+          key={savedTick}
+          className={cn('rounded-lg border bg-surface', savedTick > 0 && 'animate-saved-glow')}
+        >
+          {/* no tabs here: the page's pinned Log / add bar picks what to log (one place per action) */}
+          <div className="flex flex-wrap items-center gap-1.5 border-b px-3 py-1.5">
+            {(() => {
+              const m = MODES.find(x => x.key === mode) ?? MODES[0];
+              return (
+                <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-primary">
+                  <m.icon className="size-3.5" /> {COMPOSE_TITLE[m.key]}
+                </span>
+              );
+            })()}
+            <HelpTip text={logHelp(mode)} />
+            {mode !== 'comment' && (
               <button
-                key={m.key}
                 type="button"
-                onClick={() => onModeChange(m.key)}
-                className={cn(
-                  'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[13px] font-medium',
-                  mode === m.key
-                    ? 'bg-card text-primary shadow-sm ring-1 ring-border'
-                    : 'text-muted-foreground hover:bg-card/60 hover:text-foreground'
-                )}
+                onClick={() => onModeChange('comment')}
+                className="text-xs text-muted-foreground hover:text-foreground hover:underline"
               >
-                <m.icon className="size-3.5" /> {m.label}
+                Cancel
               </button>
-            ))}
+            )}
             {spocs && spocs.length > 0 && (
               <div className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground">
                 About
@@ -737,7 +765,45 @@ export function WorkPanel({
           </div>
 
           {/* a meeting is not a title and a date — it is the meeting. One step, one save. */}
-          {mode === 'meeting' ? (
+          {/* a call with a SPOC (SPOC page, or About = a SPOC on the client page): CASPA's call status
+              form — the SPOC's call row, read by SPOC Activity, Call priority and the call history.
+              With no SPOC picked yet the composer first asks who (above). */}
+          {(mode === 'call' || mode === 'email') && !target ? (
+            // calls and emails are with a person — they count on that SPOC (SPOC Activity, Call priority)
+            <div className="flex flex-wrap items-center gap-2 p-3 text-sm">
+              {spocs && spocs.length > 0 ? (
+                <>
+                  <span className="font-medium">
+                    {mode === 'call' ? 'Who did you call?' : 'Who did you email?'}
+                  </span>
+                  <Combobox
+                    size="sm"
+                    className="w-64 bg-card"
+                    value={about}
+                    onChange={setAbout}
+                    placeholder="Pick the SPOC"
+                    options={spocs.map(s => ({ value: s.id, label: s.name }))}
+                  />
+                </>
+              ) : (
+                <span className="text-muted-foreground">
+                  Calls and emails are logged on a SPOC — add this client&apos;s SPOC first.
+                </span>
+              )}
+            </div>
+          ) : mode === 'call' && target ? (
+            <div className="p-3">
+              <LogCallForm
+                key={target}
+                spocId={target}
+                salesStatusId={spocId ? salesStatusId : undefined}
+                onSaved={() => {
+                  refresh();
+                  setSavedTick(t => t + 1);
+                }}
+              />
+            </div>
+          ) : mode === 'meeting' ? (
             <div className="p-3">
               <NewMeetingForm
                 clientId={clientId}
@@ -783,48 +849,6 @@ export function WorkPanel({
                       className="bg-card"
                     />
                   </div>
-                </div>
-              )}
-
-              {mode === 'call' && (
-                <div className="flex flex-wrap items-end gap-x-5 gap-y-2.5">
-                  <div>
-                    <span className={fieldLabel}>Did it connect?</span>
-                    <div className="flex gap-1.5">
-                      <Chip
-                        on={connected === true}
-                        onClick={() => setConnected(connected === true ? null : true)}
-                      >
-                        Connected
-                      </Chip>
-                      <Chip
-                        on={connected === false}
-                        onClick={() => setConnected(connected === false ? null : false)}
-                      >
-                        Not connected
-                      </Chip>
-                    </div>
-                  </div>
-                  <div>
-                    <label className={fieldLabel}>Call again on (optional)</label>
-                    <Input
-                      type="datetime-local"
-                      value={when}
-                      onChange={e => setWhen(e.target.value)}
-                      className="h-8 w-52 bg-card"
-                    />
-                  </div>
-                  {when && (
-                    <div className="min-w-48 flex-1">
-                      <label className={fieldLabel}>Follow-up is about</label>
-                      <Input
-                        value={title}
-                        onChange={e => setTitle(e.target.value)}
-                        placeholder="Follow-up call"
-                        className="h-8 bg-card"
-                      />
-                    </div>
-                  )}
                 </div>
               )}
 

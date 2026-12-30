@@ -52,7 +52,7 @@ import { launchTour } from '@/features/help/launchTour';
 import { getTour } from '@/features/tour/tours';
 import { MANUAL, type ManualControl, type ManualEntry } from '@/content/manual';
 import { PLAYBOOKS, personaFor, type PlaybookStep } from '@/content/manual/playbooks';
-import { capabilitiesFor, SCOPE_PLAIN } from './capabilities';
+import { aiActionsFor, capabilitiesFor, SCOPE_PLAIN } from './capabilities';
 import { cn } from '@/lib/utils';
 
 type Tab = 'mine' | 'all';
@@ -118,6 +118,8 @@ export function ManualView() {
   });
   const book = PLAYBOOKS[persona];
   const caps = useMemo(() => capabilitiesFor(can, scopeOf), [can, scopeOf]);
+  const aiOn = isSuperAdmin || can('ai_assistant.command_use');
+  const aiActions = aiActionsFor(can, isSuperAdmin);
   const myPages = MANUAL.filter(m => m.route !== '*' && !m.route.includes('[') && allowed(m));
 
   const q = search.trim().toLowerCase();
@@ -330,6 +332,44 @@ export function ManualView() {
                   </p>
                 )}
               </>
+            )}
+          </section>
+
+          {/* the assistant does it for you — only what the role allows */}
+          <section>
+            <SectionTitle
+              icon={Sparkles}
+              title="Ask the assistant to do it for you"
+              sub="Type it in the AI box as an instruction. It shows you exactly what will change; nothing happens until you confirm, and Undo puts it back."
+            />
+            {!aiOn ? (
+              <p className="rounded-xl border bg-card p-4 text-[14px] text-muted-foreground">
+                The AI assistant isn’t switched on for your role. {book.askFor}
+              </p>
+            ) : aiActions.length === 0 ? (
+              <p className="rounded-xl border bg-card p-4 text-[14px] text-muted-foreground">
+                Your role can’t change records, so the assistant finds pages and answers questions
+                for you.
+              </p>
+            ) : (
+              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                {aiActions.map(a => (
+                  <div key={a.does} className="rounded-xl border bg-card p-3.5">
+                    <p className="flex items-start gap-1.5 text-[14px] font-medium">
+                      <Check className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+                      {a.does}
+                    </p>
+                    <p className="mt-1 pl-5.5 text-[13px] text-muted-foreground">Say {a.say}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+            {aiOn && (
+              <p className="mt-2 text-[13px] text-muted-foreground">
+                It never sends emails or WhatsApps, approves anything or runs the pipeline — do
+                those on their pages. Deletes need a button press, not a typed “yes”. You can undo
+                your own change for an hour.
+              </p>
             )}
           </section>
 

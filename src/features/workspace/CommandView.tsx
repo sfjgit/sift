@@ -20,6 +20,7 @@
 
 'use client';
 
+import { resolveView } from '@/features/clients/businessViews';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { CALL_STATUS_LABEL, type CallStatus } from '@/types/callPriority';
@@ -34,6 +35,7 @@ import {
   CheckCheck,
   ContactRound,
   Eye,
+  EyeOff,
   History,
   Megaphone,
   Pencil,
@@ -44,8 +46,7 @@ import {
   Target,
   TrendingUp,
   UserPlus,
-  PanelTopClose,
-  PanelTopOpen,
+  SlidersHorizontal,
   Maximize2,
   Minimize2,
   Bookmark,
@@ -72,6 +73,7 @@ import {
   Compass,
   IndianRupee,
 } from 'lucide-react';
+import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Button } from '@/components/ui/button';
 import {
@@ -89,6 +91,7 @@ import { Panel } from '@/components/common/Panel';
 import { DataTable, useTableState } from '@/components/data-table';
 import { fetchAllPages } from '@/lib/api/resource';
 import { SPOC_GRID_ORDER, spocGridColumns } from './spocGrid';
+import { SUMMARY_ORDER, summaryGridColumns } from './clientSummaryGrid';
 import { EmptyState } from '@/components/common/states';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -106,7 +109,7 @@ import {
 } from '@/components/data-table/RowMenu';
 import { usePermissions } from '@/features/auth/usePermissions';
 import { useMasters, spocHooks } from '@/hooks/queries';
-import { WhatsAppSendDialog } from '@/features/whatsapp/WhatsAppSendDialog';
+import { WhatsAppContactDialog } from '@/features/whatsapp/WhatsAppContactDialog';
 import { ClientHistoryDialog, SpocJourneyDialog } from '@/features/journey/Journey';
 import {
   ClientProgrammesDialog,
@@ -135,7 +138,7 @@ import {
   type SpocColumn,
   type SpocSort,
 } from './columns';
-import { ColumnChooser, WS_ACCESS_TABLE } from './ColumnChooser';
+import { WS_ACCESS_TABLE } from './ColumnChooser';
 import { useHiddenColumns } from '@/features/columnAccess/useHiddenColumns';
 import {
   DES_PRIORITY_TOKEN,
@@ -145,10 +148,12 @@ import {
   type FilterValues,
 } from './FilterPanel';
 import { useAuth } from '@/features/auth/AuthProvider';
+import { WS_DEFAULTS, spocParamsFromState } from './params';
 import { IdListFilter } from './IdListFilter';
 import { MailStatusDialog, mailStageLabel } from '@/features/campaigns/MailStatus';
 import { CreateAssignDialog } from '@/features/campaigns/CreateAssign';
 import { CampaignHubDialog } from '@/features/campaigns/CampaignHub';
+import type { WaTab } from '@/features/campaigns/WhatsAppTabs';
 import { CampaignHistoryDialog } from '@/features/campaigns/CampaignHistory';
 import { SenderReportDialog } from '@/features/campaigns/SenderReport';
 import { SavedTemplatesDialog } from '@/features/campaigns/SavedTemplates';
@@ -194,96 +199,11 @@ interface Sort {
   by: SpocSort;
   dir: SortDir;
 }
-const DEFAULT_SORT: Sort = { by: 'createdAt', dir: 'desc' };
-
 const PAGE_SIZES = [25, 50, 100] as const;
 
-/**
- * The whole slice, as it appears in the address bar. Only values that differ from these are
- * written, so a default screen has a bare /workspace URL and a working one reads like
- *   /workspace?owner=all&missing=email&sortBy=firstName&page=3
- *
- * Module level on purpose: useUrlState reads it once, and a default that moves is a bug.
- *   owner / view  '' = not chosen; permission and the ownership probe decide
- *   sel           key of the selection basket (src/lib/nav/context.ts), restored on Back
- */
-const WS_DEFAULTS = {
-  owner: '',
-  view: '',
-  bu: null as string | null,
-  sl: null as string | null,
-  mark: 'none',
-  seg: '',
-  missing: [] as string[],
-  has: [] as string[],
-  anyGap: false,
-  dupEmail: false,
-  dupMobile: false,
-  worked: '',
-  wa: '',
-  // CASPA's Programs (clients) chips: skilling:has / skilling:no / placement:has / placement:no
-  prog: [] as string[],
-  state: [] as string[],
-  cols: [] as string[],
-  // the filter panel's own slice (CASPA's f_* set) — see FilterPanel.tsx
-  industryId: [] as string[],
-  clientCategoryId: [] as string[],
-  employeeSizeId: [] as string[],
-  csrFy: [] as string[],
-  groupName: '',
-  listed: '',
-  district: [] as string[],
-  city: [] as string[],
-  pincode: '',
-  designation: '',
-  seniority: [] as string[],
-  roleCategoryId: [] as string[],
-  decisionAuthorityId: [] as string[],
-  orgTypeId: [] as string[],
-  revenueBandId: [] as string[],
-  sourceId: [] as string[],
-  salesStatusId: [] as string[],
-  erp: '',
-  handlerId: [] as string[],
-  assignedTo: [] as string[],
-  callStatus: [] as string[],
-  reached: [] as string[],
-  csrCategory: [] as string[],
-  cState: [] as string[],
-  cDistrict: [] as string[],
-  cPincode: [] as string[],
-  cCountry: [] as string[],
-  region: [] as string[],
-  implementingState: [] as string[],
-  subCategory: [] as string[],
-  yrIn: [] as string[],
-  technologyType: [] as string[],
-  internshipType: [] as string[],
-  sector: [] as string[],
-  subSector: [] as string[],
-  distance: [] as string[],
-  tech: [] as string[],
-  desig: [] as string[],
-  // CASPA's uploaded client / SPOC id list (a SpocIdList id)
-  idset: '',
-  // CASPA's WhatsApp filter: status / message / sent between (see WhatsAppFilter.tsx)
-  // CASPA Mail Status chip (E2): fresh | s0…s5
-  mailStage: '',
-  waSt: '',
-  waM: '',
-  waDf: '',
-  waDt: '',
-  // '1' once a developer clears the priority-designation default, so a reload keeps it cleared
-  desAll: '',
-  modFrom: '',
-  modTo: '',
-  q: '',
-  sortBy: DEFAULT_SORT.by as string,
-  sortDir: DEFAULT_SORT.dir as string,
-  limit: 50,
-  page: 1,
-  sel: '',
-};
+// WS_DEFAULTS (the URL slice) + DEFAULT_SORT + spocParamsFromState now live in ./params so a
+// real page (e.g. /campaigns) can read the same dashboard filters from the URL and build the
+// same query params. One source of truth — see params.ts.
 
 /**
  * CASPA's chip row. Its rules, kept exactly:
@@ -530,6 +450,7 @@ export function CommandView() {
     name: string;
     designation: string | null;
     client: string;
+    phone: string | null;
   } | null>(null);
   useEffect(() => {
     if (!tableFull) return;
@@ -716,25 +637,12 @@ export function CommandView() {
   // each breakdown panel remembers which field it is showing (CASPA's several "SPOCs by …" bars)
   const [brkA, setBrkA] = useState<BrkField>('category');
   const [brkB, setBrkB] = useState<BrkField>('state');
-  // "Focus table": fold the stats (pills, chips, cards, breakdowns, charts) away so the
-  // table is right there, not pushed down the page. Remembered.
-  const [focus, setFocus] = useState(() => {
-    try {
-      return localStorage.getItem('ws:focus') === '1';
-    } catch {
-      return false;
-    }
-  });
-  const toggleFocus = () => {
-    setFocus(f => {
-      try {
-        localStorage.setItem('ws:focus', f ? '0' : '1');
-      } catch {
-        /* not remembered */
-      }
-      return !f;
-    });
-  };
+  // Two separate folds (user, 26 Dec: "hiding stats doesn't mean hide controls"):
+  //  • Controls — segment tabs, funnel pills, quick filters, approvals / campaigns
+  //  • Stats    — the figure cards and the charts & breakdowns under them
+  // The top toolbar (view · owner · unit · line · search · Filters · Views) never folds.
+  const [controls, toggleControls] = useRemembered('ws:controls', true);
+  const [stats, toggleStats] = useRemembered('ws:stats', true);
   const worked = u.worked;
   const wa = u.wa;
   const prog = u.prog;
@@ -765,6 +673,12 @@ export function CommandView() {
   const grid = useTableState('dashboard-spocs', [], {
     syncUrl: false,
     sort: u.sortBy ? { id: u.sortBy, desc: u.sortDir === 'desc' } : null,
+    limit: 50,
+  });
+  // the Clients view's own grid state (CASPA Summary): most SPOCs first
+  const cgrid = useTableState('dashboard-clients', [], {
+    syncUrl: false,
+    sort: { id: 'spocs', desc: true },
     limit: 50,
   });
   const chips: Chips = useMemo(
@@ -865,12 +779,25 @@ export function CommandView() {
   const bus = useMasters('business-units').data ?? [];
   const sls = useMasters('service-lines').data ?? [];
 
-  // CASPA (L17921): for developers (usertype 35) on the Enterprise BU (= sift's CSR, L935) or none —
+  // CASPA (L17921): for developers (usertype 35) on the Enterprise BU (= sift's B2B, user-confirmed
+  // mapping 21 Dec — CSR is a SERVICE LINE, never a BU) or none —
   // the Designation filter starts on "Priority designations (P1–P4)". Only a default: they can
   // untick it, tick others beside it, or clear it (then desAll=1 keeps it cleared).
   const { user } = useAuth();
-  const buName = buId ? bus.find(b => b.id === buId)?.name : undefined;
-  const prioDefault = user?.caspaUserType === 35 && (!buId || buName === 'CSR');
+  const bu = buId ? bus.find(b => b.id === buId) : undefined;
+  // relevance: the columns of this business unit + service line, as the clients list has them
+  const slPicked = slId ? sls.find(x => x.id === slId) : undefined;
+  const buCode = (['B2B', 'B2G', 'B2I'] as const).find(c => c === bu?.code || c === bu?.name);
+  const viewGroups = useMemo(
+    () =>
+      resolveView(
+        buCode ?? 'ALL',
+        slPicked?.code ? { code: slPicked.code, name: slPicked.name } : null
+      ).groups,
+    [buCode, slPicked?.code, slPicked?.name]
+  );
+  const prioDefault =
+    user?.caspaUserType === 35 && (!buId || bu?.code === 'B2B' || bu?.name === 'B2B');
   // CASPA: the id upload is for admins and usertype 35 only
   const canIdList = isSuperAdmin || user?.caspaUserType === 35;
   useEffect(() => {
@@ -910,67 +837,21 @@ export function CommandView() {
   const owner: Owner = ownerPick ?? (isSuperAdmin || ownsNothing ? 'all' : 'me');
 
   // ── records: the SPOC slice (owner + BU + SL + the active pill) ──
+  // The one mapping of the URL slice → query params lives in ./params (spocParamsFromState) so a
+  // real page can build the exact same params. We pass the resolved owner + the grid's paging,
+  // order and per-column header filters.
   const spocParams = useMemo(
-    () => ({
-      handledBy: owner === 'all' ? undefined : owner,
-      businessUnitId: buId || undefined,
-      serviceLineId: slId || undefined,
-      leadStage:
-        mark === 'premql' ? 'PRE_MQL' : mark === 'mql' ? 'MQL' : mark === 'sql' ? 'SQL' : undefined,
-      callPriority: mark === 'call' ? 'true' : undefined,
-      // chips: `any` is its own mode, so it replaces the specific gaps
-      // the API takes these as CSV (validator.ts `csv()` splits on commas)
-      missing: chips.anyGap ? 'any' : chips.missing.length ? chips.missing.join(',') : undefined,
-      has: chips.has.length ? chips.has.join(',') : undefined,
-      duplicateEmail: chips.dupEmail ? 'true' : undefined,
-      duplicateMobile: chips.dupMobile ? 'true' : undefined,
-      worked: worked || undefined,
-      wa: wa || undefined,
-      prog: prog.length ? prog.join(',') : undefined,
-      segment: seg || undefined,
-      idset: u.idset || undefined,
-      mailStage: u.mailStage || undefined,
-      waSt: u.waSt || undefined,
-      waM: u.waM || undefined,
-      waDf: u.waDf || undefined,
-      waDt: u.waDt || undefined,
-      // the panel's fields: arrays go as CSV, blanks are left out entirely
-      ...Object.fromEntries(
-        Object.entries(filters)
-          .map(([k, v]) => [
-            k,
-            Array.isArray(v) ? (v.length ? v.join(',') : undefined) : v || undefined,
-          ])
-          .filter(([, v]) => v !== undefined)
-      ),
-      search: search || undefined,
-      page: grid.state.page,
-      limit: grid.state.limit,
-      sortBy: grid.state.sort?.id,
-      sortDir: grid.state.sort ? (grid.state.sort.desc ? 'desc' : 'asc') : undefined,
-    }),
-    [
-      owner,
-      buId,
-      slId,
-      mark,
-      search,
-      chips,
-      worked,
-      wa,
-      prog,
-      seg,
-      u.idset,
-      u.mailStage,
-      u.waSt,
-      u.waM,
-      u.waDf,
-      u.waDt,
-      filters,
-      grid.state.page,
-      grid.state.limit,
-      grid.state.sort,
-    ]
+    () =>
+      spocParamsFromState(u, {
+        owner,
+        headerFilters: grid.state.filters,
+        search,
+        page: grid.state.page,
+        limit: grid.state.limit,
+        sortBy: grid.state.sort?.id,
+        sortDir: grid.state.sort ? (grid.state.sort.desc ? 'desc' : 'asc') : undefined,
+      }),
+    [u, owner, search, grid.state.filters, grid.state.page, grid.state.limit, grid.state.sort]
   );
   // CASPA's WhatsApp filter: hidden until "💬 WhatsApp filter", open while any of it is set
   const [waOpen, setWaOpen] = useState(false);
@@ -983,16 +864,51 @@ export function CommandView() {
     for (const k of ['page', 'limit', 'sortBy', 'sortDir']) delete rest[k];
     return rest;
   }, [spocParams]);
+  // CASPA's filter-under-the-heading on the roster: each column's dropdown/box reads its values from
+  // /spocs/facet (the same faceted source as the filter panel), scoped to THIS slice — the backend
+  // drops the column being faceted, so each list shows the values still reachable under the rest.
+  // `params` carries the popover's own value-search (q), so it wins over the base slice.
+  const spocHeaderFilters = useMemo(
+    () => ({
+      facets: (field: string, params: ListParams) =>
+        spocsApi.facet({ ...(facetParams as ListParams), ...params, key: field }),
+    }),
+    [facetParams]
+  );
   // a new slice starts the grid at page 1 (and its scroll list over)
   const sliceKey = JSON.stringify(facetParams);
   const lastSlice = useRef(sliceKey);
   const gridActions = grid.actions;
+  const cgridActions = cgrid.actions;
   useEffect(() => {
     if (lastSlice.current === sliceKey) return;
     lastSlice.current = sliceKey;
     gridActions.setPage(1);
-  }, [sliceKey, gridActions]);
+    cgridActions.setPage(1);
+  }, [sliceKey, gridActions, cgridActions]);
   const spocList = spocHooks.useList(spocParams, { enabled: view === 'spocs' && canSpocs });
+  // Paint-first: the roster renders from spocList at once; the per-row enrichment (campaign/WhatsApp
+  // ticks, Calendly, assigned sales, comments, tasks, CASPA ids, programs, campaigns-run) is fetched
+  // for just the visible ids and merged in a beat later. Every such column is optional on the row, so
+  // the table is fully usable before this lands — it only fills those cells.
+  const spocRowIds = useMemo(() => spocList.data?.data.map(r => r.id) ?? [], [spocList.data]);
+  const spocExtras = useQuery({
+    queryKey: ['spocs', 'row-extras', spocRowIds],
+    queryFn: () => spocsApi.rowExtras(spocRowIds),
+    enabled: view === 'spocs' && spocRowIds.length > 0,
+    staleTime: 60_000,
+  });
+  const spocListMerged = useMemo(() => {
+    const ex = spocExtras.data;
+    if (!spocList.data || !ex) return spocList;
+    return {
+      ...spocList,
+      data: {
+        ...spocList.data,
+        data: spocList.data.data.map(r => (ex[r.id] ? { ...r, ...ex[r.id] } : r)),
+      },
+    };
+  }, [spocList, spocExtras.data]);
   const [exporting, setExporting] = useState(false);
   const [coverage, setCoverage] = useState(false);
   const [csrList, setCsrList] = useState(false);
@@ -1009,7 +925,7 @@ export function CommandView() {
   // E1 📣 Campaigns hub (CASPA campaignOverlay). ?hub=wa-approvals (the 🔔 waiting popup) opens it on 💬 WhatsApp → ✅ Approvals
   const hubReq = useSearchParams().get('hub');
   const [hubOpen, setHubOpen] = useState(hubReq === 'wa-approvals');
-  const [hubWa, setHubWa] = useState<'approvals' | undefined>(
+  const [hubWa, setHubWa] = useState<WaTab | undefined>(
     hubReq === 'wa-approvals' ? 'approvals' : undefined
   );
   const [hubReqSeen, setHubReqSeen] = useState(hubReq);
@@ -1037,11 +953,19 @@ export function CommandView() {
     dir: 'desc',
   });
   const clientSumParams = useMemo(() => {
-    const { sortBy: _b, sortDir: _d, ...rest } = spocParams;
+    const { sortBy: _b, sortDir: _d, page: _p, limit: _l, ...rest } = spocParams;
     void _b;
     void _d;
-    return { ...rest, sortBy: csort.by, sortDir: csort.dir };
-  }, [spocParams, csort]);
+    void _p;
+    void _l;
+    return {
+      ...rest,
+      page: cgrid.state.page,
+      limit: cgrid.state.limit,
+      sortBy: (cgrid.state.sort?.id as ClientSummarySort | undefined) ?? csort.by,
+      sortDir: cgrid.state.sort ? (cgrid.state.sort.desc ? 'desc' : 'asc') : csort.dir,
+    };
+  }, [spocParams, csort, cgrid.state.page, cgrid.state.limit, cgrid.state.sort]);
   const clientList = useQuery({
     queryKey: ['spocs', 'client-summary', clientSumParams],
     queryFn: () => spocsApi.clientSummary(clientSumParams),
@@ -1124,6 +1048,18 @@ export function CommandView() {
     return rest;
   }, [drillParams]);
   const segFiltered = !!filterQs || !!buId || !!slId || owner !== 'all';
+
+  // the Leads board + Call priority open from the funnel buttons; carry the dashboard's owner and
+  // its whole filter slice (panel filters + BU + SL + segment) so the board shows the same count
+  // the button did — "every filter moves every number", in the pop-up too
+  const leadsHref = (tab: string) => {
+    const sp = new URLSearchParams(filterQs);
+    if (buId) sp.set('businessUnitId', buId);
+    if (slId) sp.set('serviceLineId', slId);
+    if (seg) sp.set('segment', seg);
+    const f = sp.toString();
+    return `/leads?tab=${tab}&owner=${owner}${f ? `&f=${encodeURIComponent(f)}` : ''}`;
+  };
   const segCounts = useQuery({
     queryKey: ['spocs', 'segments', segParams],
     queryFn: () => spocsApi.segments(segParams),
@@ -1139,7 +1075,6 @@ export function CommandView() {
     (view === 'spocs' ? spocList.data?.meta.pages : clientList.data?.meta.pages) ?? 1
   );
 
-  const toggle = (m: Mark) => setMark(mark === m ? 'none' : m);
   const onSort = (key: SpocSort) =>
     setSlice({ sortBy: key, sortDir: sort.by === key && sort.dir === 'asc' ? 'desc' : 'asc' });
   const slice = [buId && `businessUnitId=${buId}`, slId && `serviceLineId=${slId}`]
@@ -1200,9 +1135,10 @@ export function CommandView() {
         onSelect: () =>
           setWaFor({
             id: s.id,
-            name: s.firstName,
+            name: `${s.firstName} ${s.lastName ?? ''}`.trim(),
             designation: s.designation ?? null,
             client: s.client.name,
+            phone: s.phone ?? null,
           }),
       },
     can('spocs.update') && {
@@ -1265,6 +1201,7 @@ export function CommandView() {
         canEdit: canEditSpocs,
         isSuperAdmin,
         roleHidden,
+        groups: viewGroups,
         // an edit can move a gap chip (a blank e-mail just got filled), so the counts are
         // refreshed — never the list, which InlineCell patches in place (page and ticks survive)
         onEdited: () => void qc.invalidateQueries({ queryKey: ['coverage'] }),
@@ -1275,7 +1212,7 @@ export function CommandView() {
           />
         ),
       }),
-    [canEditSpocs, isSuperAdmin, roleHidden, qc]
+    [canEditSpocs, isSuperAdmin, roleHidden, viewGroups, qc]
   );
   // the dashboard's basket keeps the ticks (survives paging and Back; its bar acts on them)
   const basketOf = (r: Spoc): BasketRow => ({
@@ -1318,6 +1255,42 @@ export function CommandView() {
       onSelect: () => router.push(`/clients/${c.id}?edit=1`),
     },
   ];
+  const clientMenuRef = useRef(clientMenu);
+  useEffect(() => {
+    clientMenuRef.current = clientMenu;
+  });
+  // Skilling / Placement counts open the client's programmes
+  const [progFor, setProgFor] = useState<{
+    id: string;
+    name: string;
+    kind: 'skilling' | 'placement';
+  } | null>(null);
+  const summaryRows = clientList.data?.rows;
+  const summaryAvailable = clientList.data?.available;
+  const summaryColumns = useMemo(
+    () =>
+      summaryGridColumns({
+        available: summaryAvailable,
+        showCapital: (summaryRows ?? []).some(
+          r => r.authorisedCapitalRs != null || r.authorisedCategory != null
+        ),
+        maxSpocs: (summaryRows ?? []).reduce((m, r) => Math.max(m, r.spocs), 0),
+        onProgrammes: (r, kind) => setProgFor({ id: r.id, name: r.name, kind }),
+        groups: viewGroups,
+        actions: r => (
+          <RowActionsButton items={menuItems(clientMenuRef.current, r)} label={r.name} />
+        ),
+      }),
+    [summaryRows, summaryAvailable, viewGroups]
+  );
+  // the summary answers { rows, totals }; the grid reads { data, meta }
+  const summaryQuery = {
+    data: clientList.data ? { data: clientList.data.rows, meta: clientList.data.meta } : undefined,
+    isLoading: clientList.isLoading,
+    isFetching: clientList.isFetching,
+    error: clientList.error,
+    refetch: clientList.refetch,
+  };
 
   // the buttons over the records (both views)
   const tableActions = (
@@ -1350,6 +1323,19 @@ export function CommandView() {
           <Download /> {exporting ? 'Exporting…' : 'Export'}
         </Button>
       )}
+      {/* CASPA's 💬 WhatsApp Pre-Campaign button: the hub straight on WhatsApp Status */}
+      <Button
+        size="sm"
+        variant="outline"
+        title="WhatsApp Pre-Campaign: who was messaged, results, create, templates, approvals, report"
+        className="border-emerald-200 text-[#128C7E] hover:bg-emerald-50 dark:border-emerald-900 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
+        onClick={() => {
+          setHubWa('status');
+          setHubOpen(true);
+        }}
+      >
+        <WhatsAppIcon /> WhatsApp
+      </Button>
       {/* CASPA's campaign + report buttons, folded into two menus (24 Dec declutter) */}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -1398,7 +1384,7 @@ export function CommandView() {
           </DropdownMenuItem>
           {(isSuperAdmin || user?.caspaUserType === 8) && (
             <DropdownMenuItem asChild>
-              <Link href="/sales-review">
+              <Link href="/sales-review" scroll={false}>
                 <TrendingUp /> Sales report
               </Link>
             </DropdownMenuItem>
@@ -1439,17 +1425,6 @@ export function CommandView() {
           <Download /> {exporting ? 'Exporting…' : 'Export summary'}
         </Button>
       )}
-      {view === 'clients' && (
-        <Button
-          variant="outline"
-          size="icon-sm"
-          onClick={() => setTableFull(f => !f)}
-          aria-label={tableFull ? 'Exit full screen' : 'Full screen'}
-          title={tableFull ? 'Exit full screen (Esc)' : 'Full screen'}
-        >
-          {tableFull ? <Minimize2 /> : <Maximize2 />}
-        </Button>
-      )}
     </div>
   );
 
@@ -1457,7 +1432,7 @@ export function CommandView() {
     // the whole slice scrolls (the stats above can be tall); the table takes its natural
     // height and its header sticks to the top of this scroll area
     // overflow-x-hidden: a wide table must scroll inside its own box, never drag the cards with it
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-x-hidden overflow-y-auto">
+    <div className="flex min-w-0 flex-col gap-3 overflow-x-clip">
       {/* ── toolbar: records view · who · unit · line · search ── */}
       <div className="flex flex-wrap items-center gap-2" {...tourTarget('ws-toolbar')}>
         <Segmented
@@ -1508,6 +1483,7 @@ export function CommandView() {
           open={filterDlg.open}
           onOpenChange={open => setFilterDlg(d => ({ ...d, open, ...(!open && { focus: null }) }))}
           focusKey={filterDlg.focus}
+          viewGroups={viewGroups}
           idList={
             canIdList ? (
               <IdListFilter value={u.idset} onChange={idset => setSlice({ idset })} />
@@ -1515,19 +1491,33 @@ export function CommandView() {
           }
         />
         <SavedViews current={u} onApply={setU} />
-        <Button
-          variant={focus ? 'default' : 'outline'}
-          size="sm"
-          onClick={toggleFocus}
-          title={
-            focus
-              ? 'Show the cards, breakdowns and charts again'
-              : 'Hide everything above — bring the table up'
-          }
+        <div
+          className="flex items-center rounded-lg border p-0.5"
+          role="group"
+          aria-label="Show or hide"
         >
-          {focus ? <PanelTopOpen /> : <PanelTopClose />}
-          {focus ? 'Show stats' : 'Focus table'}
-        </Button>
+          <FoldButton
+            on={controls}
+            onClick={toggleControls}
+            icon={SlidersHorizontal}
+            label="Controls"
+            title="Segments, Call priority / MQL / SQL, Quick filters, Approvals, Campaigns"
+          />
+          <FoldButton
+            on={stats}
+            onClick={toggleStats}
+            icon={BarChart3}
+            label="Stats"
+            title="The number cards, and the charts & breakdowns under them"
+          />
+        </div>
+        {/* with the controls folded, the two numbers that matter stay in sight */}
+        {!controls && (
+          <div className="flex items-center gap-3">
+            <Figure2 label="Total" value={scope.data?.total} loading={scope.isLoading} />
+            <Figure2 label="Filtered" value={total} loading={list.isLoading} />
+          </div>
+        )}
       </div>
 
       {/* ── what the panel is currently narrowing to, and the way out of it ── */}
@@ -1611,7 +1601,7 @@ export function CommandView() {
       )}
 
       {/* ── CASPA's segment tabs, and the TOTAL / FILTERED pair beside them ── */}
-      {
+      {controls && (
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Segment">
             {SEGMENTS.filter(t => t.value !== 'itexp' || isSuperAdmin).map(t => {
@@ -1659,9 +1649,9 @@ export function CommandView() {
             />
           </div>
         </div>
-      }
+      )}
 
-      {!focus && (
+      {controls && (
         <>
           {/* ── action pills: funnel filters (live counts) + the CASPA surfaces ── */}
           <div
@@ -1676,8 +1666,8 @@ export function CommandView() {
               count={d?.funnel.callPriority}
               loading={summary.isLoading}
               active={mark === 'call'}
-              onClick={() => toggle('call')}
-              tone="warning"
+              onClick={() => router.push('/call-priority', { scroll: false })}
+              colour="rose"
             />
             <Pill
               label={owner === 'me' ? 'My Pre-MQL' : 'Pre-MQL'}
@@ -1685,8 +1675,8 @@ export function CommandView() {
               count={d?.funnel.preMql}
               loading={summary.isLoading}
               active={mark === 'premql'}
-              onClick={() => toggle('premql')}
-              tone="info"
+              onClick={() => router.push(leadsHref('pre'), { scroll: false })}
+              colour="fuchsia"
             />
             <Pill
               label={owner === 'me' ? 'My MQL' : 'MQL'}
@@ -1694,8 +1684,8 @@ export function CommandView() {
               count={d?.funnel.mql}
               loading={summary.isLoading}
               active={mark === 'mql'}
-              onClick={() => toggle('mql')}
-              tone="info"
+              onClick={() => router.push(leadsHref('mql'), { scroll: false })}
+              colour="orange"
             />
             <Pill
               label={owner === 'me' ? 'My SQL' : 'SQL'}
@@ -1703,8 +1693,8 @@ export function CommandView() {
               count={d?.funnel.sql}
               loading={summary.isLoading}
               active={mark === 'sql'}
-              onClick={() => toggle('sql')}
-              tone="success"
+              onClick={() => router.push(leadsHref('sql'), { scroll: false })}
+              colour="emerald"
             />
             {mark !== 'none' && (
               <Button variant="ghost" size="sm" onClick={() => setMark('none')}>
@@ -1841,7 +1831,10 @@ export function CommandView() {
                       onClick={() => setWaOpen(o => !o)}
                       title="Show / hide the WhatsApp filter: status, message, sent dates"
                     >
-                      💬 WhatsApp filter {showWaRow ? '▾' : '▸'}
+                      <WhatsAppIcon className="text-[#25D366]" /> WhatsApp filter
+                      <ChevronDown
+                        className={cn('transition-transform', showWaRow && 'rotate-180')}
+                      />
                     </Button>
                   </div>
                 }
@@ -1897,7 +1890,7 @@ export function CommandView() {
                       onClick={() => setCoverage(true)}
                       title="CASPA Programs coverage: every CSR-list client with / without Skilling or Placement, with download"
                     >
-                      🎯 Coverage list
+                      <Target className="text-violet-600" /> Coverage list
                     </Button>
                     <Button
                       variant="ghost"
@@ -1905,7 +1898,7 @@ export function CommandView() {
                       onClick={() => setSpocSummaryOpen(true)}
                       title="CASPA SPOC Summary: SPOCs per designation or role, with email / mobile / LinkedIn gaps, with download"
                     >
-                      📊 SPOC Summary
+                      <BarChart3 className="text-sky-600" /> SPOC Summary
                     </Button>
 
                     <span className="mx-1 h-4 w-px bg-border" aria-hidden />
@@ -1964,15 +1957,50 @@ export function CommandView() {
               </button>
             ))}
 
-            {/* the rest of CASPA's toolbar — real surfaces we already have */}
-            <Button asChild variant="outline" size="sm" title="Approvals queue">
-              <Link href="/spoc-releases">
+            {/* the rest of CASPA's toolbar: each opens full screen over the Dashboard (the
+                pages are intercepted in dashboard/@modal), like CASPA's overlays */}
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              title="Campaign approvals: waiting for me, created by me, all (CASPA Approvals)"
+              className="border-teal-200 text-teal-700 hover:bg-teal-50 dark:border-teal-900 dark:text-teal-300"
+            >
+              <Link href="/campaign-approvals" scroll={false}>
                 <CheckCheck /> Approvals
               </Link>
             </Button>
-            <Button asChild variant="outline" size="sm" title="Email & WhatsApp campaigns">
-              <Link href="/campaigns">
-                <Megaphone /> Campaigns
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              title="Calls, meetings and follow-ups logged against SPOCs"
+              className="border-sky-200 text-sky-700 hover:bg-sky-50 dark:border-sky-900 dark:text-sky-300"
+            >
+              <Link href="/spoc-activity" scroll={false}>
+                <Activity /> SPOC activity
+              </Link>
+            </Button>
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              title="Clients and SPOCs per category - click a number for those records"
+              className="border-indigo-200 text-indigo-700 hover:bg-indigo-50 dark:border-indigo-900 dark:text-indigo-300"
+            >
+              <Link href="/category-report" scroll={false}>
+                <BarChart3 /> Category report
+              </Link>
+            </Button>
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              title="Every email & WhatsApp campaign, one row each"
+              className="border-violet-200 text-violet-700 hover:bg-violet-50 dark:border-violet-900 dark:text-violet-300"
+            >
+              <Link href={`/campaigns${slice ? `?${slice}` : ''}`}>
+                <Megaphone /> Campaign list
               </Link>
             </Button>
 
@@ -2000,7 +2028,11 @@ export function CommandView() {
               />
             </div>
           )}
+        </>
+      )}
 
+      {stats && (
+        <>
           {/* ── headline cards (every number opens those records), then CASPA's breakdown cards ── */}
           <div
             className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5 2xl:grid-cols-9"
@@ -2022,7 +2054,7 @@ export function CommandView() {
               href={hrefWith({ view: 'clients', page: 1 })}
             />
             <Figure
-              label="Clients without SPOC"
+              label="No SPOC"
               value={d?.clients.withoutSpoc}
               loading={summary.isLoading}
               sub="no SPOC in this view"
@@ -2059,7 +2091,7 @@ export function CommandView() {
             />
             {/* SL2 — CASPA's assignment + call-status cards (getAssignEmpStats / getCallStatusStats) */}
             <Figure
-              label="Assigned clients"
+              label="Assigned"
               value={d?.assignment?.clientsAssigned}
               loading={summary.isLoading}
               tone="success"
@@ -2068,7 +2100,7 @@ export function CommandView() {
               subTitle={`Counted on the clients that have a SPOC in this view (CASPA's rule) — ${fmtNumber(d?.assignment?.spocsAssigned ?? 0)} SPOCs on assigned clients`}
             />
             <Figure
-              label="Call status set"
+              label="Called"
               value={d?.callStatus?.withStatus}
               loading={summary.isLoading}
               tone="info"
@@ -2215,7 +2247,7 @@ export function CommandView() {
         <DataTable<Spoc>
           id="dashboard-spocs"
           table={grid}
-          query={spocList}
+          query={spocListMerged}
           columns={gridColumns}
           defaultColumnOrder={SPOC_GRID_ORDER}
           columnAccess={{ table: WS_ACCESS_TABLE, columns: gridColumns }}
@@ -2223,6 +2255,7 @@ export function CommandView() {
           rowLabel={s => [s.firstName, s.lastName].filter(Boolean).join(' ')}
           rowHref={s => `/spocs/${s.id}`}
           searchable={false}
+          headerFilters={spocHeaderFilters}
           title="SPOCs"
           titleHint="Every SPOC in this slice — right-click a row for its actions, click a heading to sort, Columns to choose and arrange"
           actions={tableActions}
@@ -2242,60 +2275,67 @@ export function CommandView() {
           }}
         />
       ) : (
-        <Panel
+        <DataTable<ClientSummaryRow>
+          id="dashboard-clients"
+          table={cgrid}
+          query={summaryQuery}
+          columns={summaryColumns}
+          defaultColumnOrder={SUMMARY_ORDER}
+          rowMenu={clientMenu}
+          rowLabel={r => r.name}
+          rowHref={r => `/clients/${r.id}`}
+          searchable={false}
           title="Clients"
-          description={
-            list.isLoading
-              ? 'Loading…'
-              : `${fmtNumber(total)} clients · ${fmtNumber(clientList.data?.totals.spocs ?? 0)} SPOCs in this slice, grouped by client · click a header to sort`
-          }
+          titleHint="CASPA's Summary: every client of this slice with its SPOC and reach counts — click a heading to sort"
           actions={tableActions}
-          className={cn(
-            'flex min-w-0 flex-col',
-            tableFull && 'fixed inset-0 z-50 m-0 min-h-0 flex-1 rounded-none bg-background p-3'
-          )}
-          // the sheet scrolls in its own box both ways (header sticks, columns slide under it);
-          // the page around it stays put
-          bodyClassName={
-            tableFull
-              ? 'min-h-0 flex-1 overflow-auto p-0'
-              : 'max-h-[calc(100svh-9rem)] overflow-auto p-0'
+          resetKey={sliceKey}
+          banner={
+            clientList.data?.totals && (
+              <p className="flex flex-wrap gap-x-4 gap-y-1 px-1 text-xs text-muted-foreground">
+                <span className="font-semibold text-foreground">
+                  All · {fmtNumber(clientList.data.totals.clients)} clients
+                </span>
+                <span>{fmtNumber(clientList.data.totals.spocs)} SPOCs</span>
+                <span>{fmtNumber(clientList.data.totals.withEmail)} with email</span>
+                <span>{fmtNumber(clientList.data.totals.withMobile)} with mobile</span>
+                <span>{fmtNumber(clientList.data.totals.withBoth)} with both</span>
+                <span>{fmtNumber(clientList.data.totals.campaigns)} campaigns</span>
+                <span>{fmtNumber(clientList.data.totals.whatsapp)} WhatsApp</span>
+              </p>
+            )
           }
-        >
-          {list.isLoading ? (
-            <div className="space-y-2 p-3">
-              {Array.from({ length: 8 }).map((_, i) => (
-                <Skeleton key={i} className="h-9 w-full" />
-              ))}
-            </div>
-          ) : !shown ? (
-            <EmptyState
-              compact
-              title="Nothing in this slice"
-              description={
-                mark !== 'none'
-                  ? 'No rows match this mark here. Clear the filter, or widen the owner to Everyone.'
-                  : chipsActive(chips)
-                    ? 'No rows match these chips. Clear them, or widen the owner to Everyone.'
-                    : 'Nothing for this owner, business unit or service line.'
-              }
-            />
-          ) : (
-            <ClientSummaryTable
-              rows={clientList.data?.rows ?? []}
-              totals={clientList.data?.totals}
-              menu={clientMenu}
-              sort={csort}
-              onSort={onClientSort}
-              showCapital={(clientList.data?.rows ?? []).some(
-                r => r.authorisedCapitalRs != null || r.authorisedCategory != null
-              )}
-              available={clientList.data?.available}
-            />
-          )}
-        </Panel>
+          fetchAll={async p => {
+            const out: ClientSummaryRow[] = [];
+            for (let pg = 1; pg <= 500; pg++) {
+              const d = await spocsApi.clientSummary({
+                ...clientSumParams,
+                ...p,
+                page: pg,
+                limit: 100,
+              });
+              out.push(...d.rows);
+              if (pg >= d.meta.pages) break;
+            }
+            return out;
+          }}
+          exportName="dashboard-clients"
+          savedViews
+          empty={{
+            title: 'Nothing in this slice',
+            description:
+              'No client has a SPOC under these filters. Clear a filter, or widen the owner to Everyone.',
+          }}
+        />
       )}
 
+      {progFor && (
+        <ClientProgrammesDialog
+          clientId={progFor.id}
+          name={progFor.name}
+          initial={progFor.kind}
+          onClose={() => setProgFor(null)}
+        />
+      )}
       {coverage && (
         <ProgrammeClientsDialog
           canDownload={isSuperAdmin || can('clients.assign')}
@@ -2394,22 +2434,13 @@ export function CommandView() {
         />
       )}
       {waFor && (
-        <WhatsAppSendDialog
-          spocIds={[waFor.id]}
-          preview={{ name: waFor.name, designation: waFor.designation, client: waFor.client }}
+        <WhatsAppContactDialog
+          spocId={waFor.id}
+          name={waFor.name}
+          designation={waFor.designation}
+          client={waFor.client}
+          phone={waFor.phone}
           onClose={() => setWaFor(null)}
-        />
-      )}
-      {view === 'clients' && shown > 0 && (
-        <Pager
-          page={page}
-          pages={pages}
-          total={total}
-          limit={limit}
-          shown={shown}
-          busy={list.isFetching}
-          onPage={setPage}
-          onLimit={setLimit}
         />
       )}
     </div>
@@ -2483,149 +2514,6 @@ function RowContext({ items, children }: { items: RowMenuItem[]; children: React
   );
 }
 
-function SpocTable({
-  rows,
-  cols,
-  menu,
-  canEdit,
-  isSuperAdmin,
-  onEdited,
-  sort,
-  onSort,
-  picked,
-  onToggleRow,
-  onTogglePage,
-  onReorder,
-}: {
-  rows: Spoc[];
-  cols: SpocColumn[];
-  menu: RowMenu<Spoc>;
-  canEdit: boolean;
-  /** a filled value is a super admin's to change; an empty one is anyone's to fill */
-  isSuperAdmin: boolean;
-  onEdited: () => void;
-  sort: Sort;
-  onSort: (key: SpocSort) => void;
-  picked: Map<string, BasketRow>;
-  onToggleRow: (s: Spoc) => void;
-  onTogglePage: (rows: Spoc[]) => void;
-  /** drag a header onto another to reorder the shown columns */
-  onReorder?: (from: string, to: string) => void;
-}) {
-  const router = useRouter();
-  const onThisPage = rows.filter(r => picked.has(r.id)).length;
-  const allOn = rows.length > 0 && onThisPage === rows.length;
-  const dragKey = useRef<string | null>(null);
-  const [overKey, setOverKey] = useState<string | null>(null);
-  const dragProps = (key: string) =>
-    onReorder
-      ? {
-          draggable: true,
-          onDragStart: (e: React.DragEvent) => {
-            dragKey.current = key;
-            e.dataTransfer.effectAllowed = 'move';
-          },
-          onDragOver: (e: React.DragEvent) => {
-            e.preventDefault();
-            if (overKey !== key) setOverKey(key);
-          },
-          onDragLeave: () => setOverKey(o => (o === key ? null : o)),
-          onDrop: (e: React.DragEvent) => {
-            e.preventDefault();
-            if (dragKey.current) onReorder(dragKey.current, key);
-            dragKey.current = null;
-            setOverKey(null);
-          },
-          'data-over': overKey === key || undefined,
-          className: 'cursor-grab data-[over]:bg-primary/10',
-          title: 'Drag to reorder',
-        }
-      : {};
-  return (
-    <table className="crm-sheet w-full">
-      <thead className="sticky top-0 z-10 bg-background">
-        <tr>
-          <th scope="col" className="w-9">
-            <Checkbox
-              checked={allOn ? true : onThisPage > 0 ? 'indeterminate' : false}
-              onCheckedChange={() => onTogglePage(rows)}
-              aria-label={allOn ? 'Clear this page' : 'Select this page'}
-            />
-          </th>
-          {cols.map(c =>
-            c.sort ? (
-              <SortHeader
-                key={c.key}
-                col={c.sort}
-                label={c.label}
-                sort={sort}
-                onSort={onSort}
-                headerProps={dragProps(c.key)}
-              />
-            ) : (
-              <th key={c.key} scope="col" {...dragProps(c.key)}>
-                {c.label}
-              </th>
-            )
-          )}
-          <th scope="col" className="w-10" aria-label="Actions" />
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map(s => {
-          const items = menuItems(menu, s);
-          const name = [s.firstName, s.lastName].filter(Boolean).join(' ') || '—';
-          return (
-            <RowContext key={s.id} items={items}>
-              <tr
-                className={cn(
-                  'cursor-default hover:bg-muted/50',
-                  picked.has(s.id) && 'bg-primary/5'
-                )}
-                onDoubleClick={() => router.push(`/spocs/${s.id}`)}
-              >
-                <td data-no-row-click>
-                  <Checkbox
-                    checked={picked.has(s.id)}
-                    onCheckedChange={() => onToggleRow(s)}
-                    aria-label={`Select ${name}`}
-                  />
-                </td>
-                {cols.map(c => (
-                  <td key={c.key} className={c.className}>
-                    {c.edit ? (
-                      <InlineCell
-                        spoc={s}
-                        edit={c.edit}
-                        canEdit={canEdit}
-                        isSuperAdmin={isSuperAdmin}
-                        onSaved={onEdited}
-                      >
-                        {c.cell(s)}
-                      </InlineCell>
-                    ) : (
-                      c.cell(s)
-                    )}
-                    {/* the lead column doubles as the hint that the row has actions */}
-                    {c.key === 'lead' && s.leadStage === 'NONE' && !s.callPriority && (
-                      <span className="text-xs text-muted-foreground">
-                        {canEdit ? 'right-click →' : ''}
-                      </span>
-                    )}
-                  </td>
-                ))}
-                <td className="text-right">
-                  <RowActionsButton items={items} label={name} />
-                </td>
-              </tr>
-            </RowContext>
-          );
-        })}
-      </tbody>
-    </table>
-  );
-}
-
 const TEXT_SORTS = new Set<ClientSummarySort>([
   'clientId',
   'sales',
@@ -2673,304 +2561,8 @@ const SUMMARY_COLS: { key: ClientSummarySort; label: string; num?: boolean; titl
   { key: 'placement', label: 'Placement', num: true, title: 'Placement executions on record' },
 ];
 
-function ClientSummaryTable({
-  rows,
-  totals,
-  menu,
-  sort,
-  onSort,
-  showCapital,
-  available,
-}: {
-  rows: ClientSummaryRow[];
-  totals: ClientSummary['totals'] | undefined;
-  menu: RowMenu<ClientSummaryRow>;
-  sort: { by: ClientSummarySort; dir: 'asc' | 'desc' };
-  onSort: (by: ClientSummarySort) => void;
-  showCapital: boolean;
-  available: ClientSummary['available'] | undefined;
-}) {
-  const router = useRouter();
-  const [progFor, setProgFor] = useState<{
-    id: string;
-    name: string;
-    kind: 'skilling' | 'placement';
-  } | null>(null);
-  // CASPA shows a column only when there is data behind it
-  const cols = SUMMARY_COLS.filter(c =>
-    c.key === 'authorisedCapital'
-      ? showCapital
-      : c.key === 'itExpenses' || c.key === 'skilling' || c.key === 'placement'
-        ? !!available?.[c.key]
-        : true
-  );
-  const max = rows.reduce((m, r) => Math.max(m, r.spocs), 0) || 1;
-  const cell = (r: ClientSummaryRow, k: ClientSummarySort) => {
-    switch (k) {
-      case 'clientId':
-        return <span className="tabular text-muted-foreground">{r.caspaId ?? '—'}</span>;
-      case 'sales':
-        return r.sales.length ? (
-          r.sales.join(', ')
-        ) : (
-          <span className="text-muted-foreground">—</span>
-        );
-      case 'state':
-        return r.state ?? '—';
-      case 'baseLocation':
-        return r.baseLocation ?? '—';
-      case 'clientName':
-        return (
-          <Link
-            href={`/clients/${r.id}`}
-            className="font-medium hover:text-primary"
-            data-no-row-click
-          >
-            {r.name}
-          </Link>
-        );
-      case 'industry':
-        return r.industry ?? '—';
-      case 'category':
-        return r.category ?? '—';
-      case 'authorisedCapital': {
-        // CASPA stores a rupee figure as text; shown in crore like the other amounts
-        const n = r.authorisedCategory ? Number(r.authorisedCategory.replace(/[,\s]/g, '')) : NaN;
-        if (Number.isFinite(n)) return crore(n);
-        return (
-          r.authorisedCategory ??
-          (r.authorisedCapitalRs != null ? crore(r.authorisedCapitalRs) : '—')
-        );
-      }
-      case 'itExpenses':
-        return r.itExpenses ?? '—';
-      case 'skilling':
-        return r.skilling ? (
-          <button
-            type="button"
-            className="font-medium text-primary hover:underline"
-            onClick={() => setProgFor({ id: r.id, name: r.name, kind: 'skilling' })}
-          >
-            {fmtNumber(r.skilling)}
-          </button>
-        ) : (
-          <span className="text-muted-foreground">0</span>
-        );
-      case 'placement':
-        return r.placement ? (
-          <button
-            type="button"
-            className="font-medium text-primary hover:underline"
-            onClick={() => setProgFor({ id: r.id, name: r.name, kind: 'placement' })}
-          >
-            {fmtNumber(r.placement)}
-          </button>
-        ) : (
-          <span className="text-muted-foreground">0</span>
-        );
-      case 'spocs':
-        return (
-          <span className="flex items-center justify-end gap-1.5">
-            <span
-              className="h-1.5 rounded bg-primary/40"
-              style={{ width: `${Math.max(4, (r.spocs / max) * 48)}px` }}
-              aria-hidden
-            />
-            {fmtNumber(r.spocs)}
-          </span>
-        );
-      case 'withEmail':
-        return fmtNumber(r.withEmail);
-      case 'withMobile':
-        return fmtNumber(r.withMobile);
-      case 'withBoth':
-        return <span className="font-medium">{fmtNumber(r.withBoth)}</span>;
-      case 'campaigns':
-        return r.campaigns ? (
-          fmtNumber(r.campaigns)
-        ) : (
-          <span className="text-muted-foreground">0</span>
-        );
-      case 'whatsapp':
-        return r.whatsapp ? (
-          fmtNumber(r.whatsapp)
-        ) : (
-          <span className="text-muted-foreground">0</span>
-        );
-    }
-  };
-  const totalOf = (k: ClientSummarySort): string => {
-    if (!totals) return '';
-    const m: Partial<Record<ClientSummarySort, number>> = {
-      spocs: totals.spocs,
-      withEmail: totals.withEmail,
-      withMobile: totals.withMobile,
-      withBoth: totals.withBoth,
-      campaigns: totals.campaigns,
-      whatsapp: totals.whatsapp,
-      skilling: totals.skilling,
-      placement: totals.placement,
-    };
-    return m[k] != null ? fmtNumber(m[k]!) : '';
-  };
-  return (
-    <>
-      <table className="crm-sheet w-full">
-        <thead className="sticky top-0 z-10 bg-background">
-          <tr>
-            {cols.map(c => (
-              <th
-                key={c.key}
-                scope="col"
-                className={cn(c.num && 'text-right')}
-                title={c.title}
-                aria-sort={
-                  sort.by === c.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined
-                }
-              >
-                <button
-                  type="button"
-                  onClick={() => onSort(c.key)}
-                  className={cn(
-                    'inline-flex items-center gap-0.5 hover:text-foreground',
-                    sort.by === c.key && 'text-foreground'
-                  )}
-                >
-                  {c.label}
-                  <span className="text-[10px] text-muted-foreground">
-                    {sort.by === c.key ? (sort.dir === 'asc' ? '▲' : '▼') : '⇅'}
-                  </span>
-                </button>
-              </th>
-            ))}
-            <th scope="col" className="w-10" aria-label="Actions" />
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(r => {
-            const items = menuItems(menu, r);
-            return (
-              <RowContext key={r.id} items={items}>
-                <tr
-                  className="cursor-default hover:bg-muted/50"
-                  onDoubleClick={() => router.push(`/clients/${r.id}`)}
-                >
-                  {cols.map(c => (
-                    <td
-                      key={c.key}
-                      className={cn(
-                        c.num ? 'text-right tabular' : 'max-w-[14rem] truncate',
-                        !c.num && c.key !== 'clientName' && 'text-muted-foreground',
-                        c.key === 'clientName' && 'max-w-[18rem]'
-                      )}
-                    >
-                      {cell(r, c.key)}
-                    </td>
-                  ))}
-                  <td className="text-right">
-                    <RowActionsButton items={items} label={r.name} />
-                  </td>
-                </tr>
-              </RowContext>
-            );
-          })}
-        </tbody>
-        {totals && (
-          <tfoot className="sticky bottom-0 bg-muted/60 font-semibold">
-            <tr>
-              {cols.map((c, i) => (
-                <td key={c.key} className={cn(c.num && 'text-right tabular')}>
-                  {i === 0 ? `All · ${fmtNumber(totals.clients)} clients` : totalOf(c.key)}
-                </td>
-              ))}
-              <td />
-            </tr>
-          </tfoot>
-        )}
-      </table>
-      {progFor && (
-        <ClientProgrammesDialog
-          clientId={progFor.id}
-          name={progFor.name}
-          initial={progFor.kind}
-          onClose={() => setProgFor(null)}
-        />
-      )}
-    </>
-  );
-}
-
 /** an action pill: its live count, and it toggles the table filter */
 /** CASPA's footer: which rows these are, of how many, and how to reach the rest */
-
-/** CASPA's footer: which rows these are, of how many, and how to reach the rest */
-function Pager({
-  page,
-  pages,
-  total,
-  limit,
-  shown,
-  busy,
-  onPage,
-  onLimit,
-}: {
-  page: number;
-  pages: number;
-  total: number;
-  limit: number;
-  shown: number;
-  busy: boolean;
-  onPage: (p: number) => void;
-  onLimit: (n: number) => void;
-}) {
-  const first = total === 0 ? 0 : (page - 1) * limit + 1;
-  const last = (page - 1) * limit + shown;
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-muted-foreground">
-      <span aria-live="polite">
-        {busy ? 'Loading…' : `${fmtNumber(first)}–${fmtNumber(last)} of ${fmtNumber(total)}`}
-      </span>
-      <div className="flex items-center gap-2">
-        <label className="flex items-center gap-1.5">
-          <span>Rows</span>
-          <select
-            value={limit}
-            onChange={e => onLimit(Number(e.target.value))}
-            className="rounded-md border bg-card px-1.5 py-1 text-xs focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-            aria-label="Rows per page"
-          >
-            {PAGE_SIZES.map(n => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
-        </label>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => onPage(page - 1)}
-          disabled={page <= 1 || busy}
-          aria-label="Previous page"
-        >
-          <ChevronLeft />
-        </Button>
-        <span className="tabular">
-          {fmtNumber(page)} / {fmtNumber(pages)}
-        </span>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => onPage(page + 1)}
-          disabled={page >= pages || busy}
-          aria-label="Next page"
-        >
-          <ChevronRight />
-        </Button>
-      </div>
-    </div>
-  );
-}
 
 /** a compact filter chip with its live count — CASPA's .quick-chip */
 
@@ -2983,12 +2575,12 @@ function Pager({
 const FIGURE_ICON: Record<string, LucideIcon> = {
   'Total clients': Building2,
   Clients: Building,
-  'Clients without SPOC': UserX,
+  'No SPOC': UserX,
   SPOCs: Users,
   'Unique emails': Mail,
   'Unique mobiles': Smartphone,
-  'Assigned clients': UserCheck,
-  'Call status set': PhoneCall,
+  Assigned: UserCheck,
+  Called: PhoneCall,
   Categories: Shapes,
 };
 const FIGURE_BADGE: Record<'success' | 'danger' | 'info' | 'none', string> = {
@@ -3042,7 +2634,10 @@ function Figure({
     <>
       {badge}
       <span className="flex min-w-0 flex-col">
-        <span className="truncate text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+        <span
+          className="truncate text-[10px] font-semibold tracking-wide text-muted-foreground uppercase"
+          title={label}
+        >
           {label}
         </span>
         {loading ? (
@@ -3623,6 +3218,31 @@ function Chip({
   );
 }
 
+/** the funnel buttons, each in its own soft colour (sift's palette, not a copy of CASPA's) so they read
+ *  at a glance; filled when it is the filter in force */
+const PILL_COLOUR = {
+  rose: {
+    idle: 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300',
+    on: 'border-rose-600 bg-rose-600 text-white hover:bg-rose-700',
+    badge: 'bg-rose-600 text-white',
+  },
+  fuchsia: {
+    idle: 'border-fuchsia-200 bg-fuchsia-50 text-fuchsia-700 hover:bg-fuchsia-100 dark:border-fuchsia-900 dark:bg-fuchsia-950/40 dark:text-fuchsia-300',
+    on: 'border-fuchsia-600 bg-fuchsia-600 text-white hover:bg-fuchsia-700',
+    badge: 'bg-fuchsia-600 text-white',
+  },
+  orange: {
+    idle: 'border-orange-200 bg-orange-50 text-orange-700 hover:bg-orange-100 dark:border-orange-900 dark:bg-orange-950/40 dark:text-orange-300',
+    on: 'border-orange-600 bg-orange-600 text-white hover:bg-orange-700',
+    badge: 'bg-orange-600 text-white',
+  },
+  emerald: {
+    idle: 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300',
+    on: 'border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700',
+    badge: 'bg-emerald-600 text-white',
+  },
+} as const;
+
 function Pill({
   label,
   icon: Icon,
@@ -3631,7 +3251,7 @@ function Pill({
   active,
   disabled,
   onClick,
-  tone,
+  colour,
 }: {
   label: string;
   icon: typeof Phone;
@@ -3640,31 +3260,87 @@ function Pill({
   active: boolean;
   disabled?: boolean;
   onClick: () => void;
-  tone: 'warning' | 'info' | 'success';
+  colour: keyof typeof PILL_COLOUR;
 }) {
-  const toneRing =
-    tone === 'warning'
-      ? 'data-[active=true]:border-warning data-[active=true]:bg-warning/10'
-      : tone === 'info'
-        ? 'data-[active=true]:border-info data-[active=true]:bg-info/10'
-        : 'data-[active=true]:border-success data-[active=true]:bg-success/10';
+  const c = PILL_COLOUR[colour];
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
-      data-active={active}
       aria-pressed={active}
+      title={active ? `Showing ${label} — click to clear` : `Show only ${label}`}
       className={cn(
-        'inline-flex items-center gap-2 rounded-lg border bg-card px-3 py-1.5 text-[13px] font-medium transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40',
-        toneRing
+        'inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-[13px] font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40',
+        active ? c.on : c.idle
       )}
     >
-      <Icon className="size-4 text-muted-foreground" aria-hidden />
+      <Icon className="size-4" aria-hidden />
       {label}
-      <span className="rounded-full bg-muted px-1.5 py-0.5 text-xs tabular">
+      <span
+        className={cn(
+          'min-w-5 rounded-full px-1.5 py-0.5 text-center text-xs tabular',
+          active ? 'bg-white/90 text-foreground' : c.badge
+        )}
+      >
         {loading ? '…' : fmtNumber(count ?? 0)}
       </span>
+    </button>
+  );
+}
+
+/** a remembered on/off (this browser) */
+function useRemembered(key: string, dflt: boolean) {
+  const [on, setOn] = useState(() => {
+    try {
+      const v = localStorage.getItem(key);
+      return v === null ? dflt : v === '1';
+    } catch {
+      return dflt;
+    }
+  });
+  const toggle = () =>
+    setOn(o => {
+      try {
+        localStorage.setItem(key, o ? '0' : '1');
+      } catch {
+        /* not remembered */
+      }
+      return !o;
+    });
+  return [on, toggle] as const;
+}
+
+/** one half of the Controls | Stats show/hide pair */
+function FoldButton({
+  on,
+  onClick,
+  icon: Icon,
+  label,
+  title,
+}: {
+  on: boolean;
+  onClick: () => void;
+  icon: LucideIcon;
+  label: string;
+  title: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={on}
+      title={`${on ? 'Hide' : 'Show'}: ${title}`}
+      className={cn(
+        'inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors',
+        on
+          ? 'bg-primary/10 text-primary'
+          : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+      )}
+    >
+      <Icon className="size-3.5" />
+      {label}
+      {on ? <EyeOff className="size-3 opacity-60" /> : <Eye className="size-3 opacity-60" />}
     </button>
   );
 }

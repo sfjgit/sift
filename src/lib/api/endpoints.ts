@@ -123,7 +123,7 @@ import type {
   SpocMessage,
   CampaignTemplate,
 } from '@/types/campaigns';
-import type { FilterOption, LeadStage, SpocFilterOptions, SpocIdListInfo } from '@/types/crm';
+import type { FilterOption, LeadStage, SpocFilterOptions, SpocIdListInfo, SpocRowExtras } from '@/types/crm';
 import type {
   AppNotification,
   AuthLog,
@@ -326,6 +326,9 @@ export const spocsApi = {
   bulkAssign: (spocIds: string[], assignToId: string, reason?: string) =>
     api.patch<BulkResult>('/spocs/bulk-assign', { spocIds, assignToId, reason }),
   toggleKeyAccount: (id: string) => api.post<Spoc>(`/spocs/${id}/key-account`),
+  /** paint-first: the deferred per-row enrichment (campaign/WhatsApp ticks, Calendly, assigned
+   *  sales, comments, open tasks, CASPA ids, programs, campaigns-run) for one visible page of ids */
+  rowExtras: (ids: string[]) => api.post<Record<string, SpocRowExtras>>('/spocs/row-extras', { ids }),
   /** what goes IN the filter dropdowns — the values the data actually holds */
   filterOptions: () => api.get<SpocFilterOptions>('/spocs/filter-options'),
   /** one dropdown's values under every OTHER filter set (CASPA's faceted filter_options) */
@@ -525,6 +528,11 @@ export const notificationsApi = {
     }>,
   markRead: (id: string) => api.patch<void>(`/notifications/${id}/read`),
   markAllRead: () => api.patch<void>('/notifications/read-all'),
+  /** the login pop-up: unread must-read notices + the latest others */
+  mustRead: () => api.get<import('@/types/org').MustRead>('/notifications/must-read'),
+  /** notices.send */
+  sendNotice: (body: import('@/types/org').NoticeInput) =>
+    api.post<{ sent: number }>('/notifications/notices', body),
   remove: (id: string) => api.delete(`/notifications/${id}`),
   clearRead: () => api.delete('/notifications'),
 };
@@ -647,7 +655,7 @@ export const callPriorityApi = {
   history: (spocId: string) =>
     api.get<import('@/types/callPriority').CallEvent[]>(`/spocs/${spocId}/calls`),
   /** 🎯 Pre MQL / MQL / SQL — derived from replies, meetings, deals */
-  leads: (params?: { from?: string; to?: string; userId?: string }) =>
+  leads: (params?: { from?: string; to?: string; userId?: string; owner?: 'me' | 'team' | 'all'; f?: string }) =>
     api.get<import('@/types/callPriority').LeadsBoard>('/leads', params),
   /** CASPA "📞 Added" + "＋ Add Pre MQL" */
   manual: () => api.get<import('@/types/callPriority').PreMqlEntry[]>('/leads/manual'),
@@ -747,11 +755,21 @@ export const meetingsApi = {
    * Book it and fill it in with one save. SPOC first: name the person and the client follows
    * from them. Returns the meeting it created, so the form carries straight on editing it.
    */
-  create: (body: MeetingInput & { title: string; spocId?: string | null; clientId?: string }) =>
-    api.post<{ taskId: string; clientId: string; meeting: MeetingResponse['meeting'] }>(
-      '/meetings',
-      body
-    ),
+  /** `ai`: booked from the assistant — the change is tagged "by AI" (recycle bin) */
+  create: (
+    body: MeetingInput & { title: string; spocId?: string | null; clientId?: string },
+    opts?: { ai?: boolean }
+  ) =>
+    opts?.ai
+      ? http
+          .post<{
+            data: { taskId: string; clientId: string; meeting: MeetingResponse['meeting'] };
+          }>('/meetings', body, { headers: { 'x-ai-action': '1' } })
+          .then(r => r.data.data)
+      : api.post<{ taskId: string; clientId: string; meeting: MeetingResponse['meeting'] }>(
+          '/meetings',
+          body
+        ),
 
   /** the full meeting behind one MEETING task, plus this tenant's pick lists */
   get: (clientId: string, taskId: string) =>
@@ -802,6 +820,16 @@ export const meApi = {
     to?: string;
     limit?: number;
   }) => api.get<(WorkTask & { client: { id: string; name: string } })[]>('/me/work', params),
+  /** my logged work since midnight IST — the top-bar Today counter */
+  today: () =>
+    api.get<{
+      calls: number;
+      comments: number;
+      emails: number;
+      meetings: number;
+      tasksDone: number;
+      total: number;
+    }>('/me/today'),
 };
 
 export const reportsApi = {
@@ -999,7 +1027,7 @@ export const websiteApi = {
     api.post<{ alreadyAsked: boolean }>(`/website-suggestions/${runId}/request-admin`),
 };
 
-// ── AI assistant (read-only command + canvas) ────────────────────────────────
+// ── AI assistant (command + canvas; changes are proposals I confirm) ──────────
 
 /** save a server-made file (xlsx / pptx) the browser received as a blob */
 const saveBlob = (blob: Blob, fallbackName: string, disposition?: string) => {
@@ -1314,22 +1342,54 @@ export const recycleApi = {
   undoBatch: (batchId: string) => api.post<RestoreResult>(`/recycle-bin/batches/${batchId}/undo`),
 };
 
+/** the only endpoints an AI proposal may call (the server re-checks every one anyway) */
+const AI_CALL_PATHS = [
+  /^\/clients\/assign$/,
+  /^\/spocs\/bulk-(assign|update)$/,
+  /^\/(clients|spocs)$/,
+  /^\/(clients|spocs)\/[0-9a-f-]{36}$/,
+  /^\/clients\/[0-9a-f-]{36}\/(notes|tasks)$/,
+];
+
 /**
  * Run an action the assistant proposed — through the app's normal endpoints,
- * with my own permissions. Returns the undo id of the request (recycle bin).
+ * with my own permissions, one call after another. Returns the undo ids
+ * (recycle bin) of what got done; on a failure, what was done so far is kept
+ * and returned with the error so it can still be undone.
  */
 export const runAiAction = async (p: import('@/types/ai').AiActionProposal) => {
-  const call =
-    p.type === 'assign_clients'
-      ? http.post('/clients/assign', p.body, { headers: { 'x-ai-action': '1' } })
-      : p.type === 'reassign_spocs'
-        ? http.patch('/spocs/bulk-assign', p.body, { headers: { 'x-ai-action': '1' } })
-        : http.patch('/spocs/bulk-update', p.body, { headers: { 'x-ai-action': '1' } });
-  const res = await call;
-  return {
-    batchId: (res.headers['x-change-batch'] as string | undefined) ?? null,
-    data: res.data?.data as Record<string, unknown> | undefined,
-  };
+  const calls: import('@/types/ai').AiActionCall[] = p.calls?.length
+    ? p.calls
+    : [
+        p.type === 'assign_clients'
+          ? { method: 'POST', path: '/clients/assign', body: p.body }
+          : p.type === 'reassign_spocs'
+            ? { method: 'PATCH', path: '/spocs/bulk-assign', body: p.body }
+            : { method: 'PATCH', path: '/spocs/bulk-update', body: p.body },
+      ];
+  const batchIds: string[] = [];
+  let data: Record<string, unknown> | undefined;
+  let done = 0;
+  for (const c of calls) {
+    if (!AI_CALL_PATHS.some(re => re.test(c.path)))
+      throw new Error('The assistant proposed something this screen does not run.');
+    try {
+      const res = await http.request({
+        method: c.method,
+        url: c.path,
+        data: c.body,
+        headers: { 'x-ai-action': '1' },
+      });
+      const b = res.headers['x-change-batch'] as string | undefined;
+      if (b) batchIds.push(b);
+      data = res.data?.data as Record<string, unknown> | undefined;
+      done++;
+    } catch (e) {
+      if (!done) throw e;
+      return { batchIds, data, done, total: calls.length, error: e };
+    }
+  }
+  return { batchIds, data, done, total: calls.length, error: null as unknown };
 };
 
 // ── support tickets (report a problem / suggest a feature) ───────────────────

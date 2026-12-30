@@ -11,6 +11,8 @@ export type { LeadStage };
 export type CampaignChannel = 'EMAIL' | 'WHATSAPP';
 export type CampaignStage = 'FRESH' | 'FU1' | 'FU2' | 'FU3' | 'FU4' | 'FU5';
 export type CampaignStatus = 'DRAFT' | 'SCHEDULED' | 'RUNNING' | 'PAUSED' | 'DONE' | 'CANCELLED';
+/** CSR coverage track a campaign runs under (CASPA outreach_track) */
+export type OutreachTrack = 'SKILLING' | 'PLACEMENT';
 export type RecipientStatus =
   | 'PENDING'
   | 'QUEUED'
@@ -56,6 +58,10 @@ export interface CampaignDetail {
   template: { id: string; name: string } | null;
   skipAlreadyCampaigned: boolean;
   scheduledAt: string | null;
+  /** CSR coverage track (CASPA outreach_track); null = not a CSR campaign */
+  outreachTrack: OutreachTrack | null;
+  /** path to a file sent with the mail (brochure / deck); the file lives in S3 / n8n */
+  attachmentPath: string | null;
   dispatchedAt: string | null;
   dispatchedCount: number;
   createdAt: string;
@@ -77,6 +83,8 @@ export interface CampaignInput {
   skipAlreadyCampaigned?: boolean;
   scheduledAt?: string | null;
   status?: 'DRAFT' | 'SCHEDULED';
+  outreachTrack?: OutreachTrack | null;
+  attachmentPath?: string | null;
 }
 
 /** a reusable Fresh + FU1..FU5 sequence */
@@ -114,6 +122,17 @@ export interface SpocMessage {
     channel: CampaignChannel;
     campaignNo: string | null;
     createdBy?: { id: string; name: string } | null;
+    /** WhatsApp: the approved message it was (CASPA wa_history), so it can be shown as it arrived */
+    wa?: {
+      id: string;
+      name: string;
+      serviceLine: string | null;
+      recordType: string | null;
+      imageUrl: string | null;
+      headerType: string | null;
+      footer: string | null;
+      buttons: unknown;
+    } | null;
   };
   events: { type: string; at: string; text?: string | null; subject?: string | null; reason?: string | null }[];
 }

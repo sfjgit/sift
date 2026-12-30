@@ -49,4 +49,4 @@ export function quotaLabel(q: AiQuota | null | undefined) {
 
 /** shown wherever the assistant is offered */
 export const READ_ONLY_NOTE =
-  'Read-only — I open pages and filters for you; I can’t change anything.';
+  'I open pages and filters for you. Say an instruction (“add a note…”) and I show the change first — only what your role allows, and only when you confirm.';

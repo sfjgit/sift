@@ -17,7 +17,16 @@ import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api/client';
 import { fmtNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import type { Spoc } from '@/types/crm';
+import { crore } from '@/features/workspace/columns';
 import { PaneShell } from './PaneShell';
+
+/** CASPA's money columns (authorised capital, IT expenses) hold a raw rupee figure as text;
+ *  format those as ₹…Cr/L like CASPA, but leave band labels (">400 Cr <500 Cr") untouched. */
+function moneyCell(v: string | null | undefined): string {
+  if (v == null || v === '') return '—';
+  return /^\d+$/.test(String(v).trim()) ? crore(v) : v;
+}
 
 export const MAIL_STAGES = [
   { value: 'fresh', label: 'Never contacted' },
@@ -72,6 +81,9 @@ export function MailStatusDialog({
   });
   const [which, setWhich] = useState<Which | null>(null);
   const c = q.data?.coverage;
+  // CASPA always has a stage selected and shows its SPOC table — default to Never Contacted so the
+  // table is there on open, never a blank pane.
+  const effective = active || 'fresh';
 
   const cov: { label: string; n?: number; sub?: string; which?: Which }[] = [
     { label: 'Total Clients', n: c?.totalClients, which: 'clients' },
@@ -132,8 +144,8 @@ export function MailStatusDialog({
             <button
               key={s.value}
               type="button"
-              onClick={() => onStage(active === s.value ? '' : s.value)}
-              data-active={active === s.value}
+              onClick={() => onStage(s.value)}
+              data-active={effective === s.value}
               title={
                 s.value === 'fresh'
                   ? 'SPOCs never put in an email campaign'
@@ -153,8 +165,118 @@ export function MailStatusDialog({
         </div>
       </section>
 
+      {/* The picked stage (Never Contacted by default) lists its SPOCs right here (CASPA): the table
+          lives in the pane, it no longer bounces to the main roster. A coverage figure lists its
+          clients below. */}
+      <StageSpocs params={params} stage={effective} />
       {which && <CoverageClients params={params} which={which} />}
     </PaneShell>
+  );
+}
+
+function StageSpocs({ params, stage }: { params: object; stage: string }) {
+  const q = useQuery({
+    queryKey: ['spocs', 'mail-status', 'spocs', stage, params],
+    queryFn: () => api.page<Spoc>('/spocs', { ...params, mailStage: stage, page: 1, limit: 100 }),
+  });
+  const [find, setFind] = useState('');
+  const rows = useMemo(() => {
+    const n = find.trim().toLowerCase();
+    const data = q.data?.data ?? [];
+    if (!n) return data;
+    return data.filter(r =>
+      `${r.firstName} ${r.lastName ?? ''} ${r.client?.name ?? ''} ${r.email ?? ''}`
+        .toLowerCase()
+        .includes(n)
+    );
+  }, [q.data, find]);
+  const total = q.data?.meta?.total ?? rows.length;
+
+  return (
+    <section className="flex flex-col gap-2">
+      <div className="flex items-center gap-2">
+        <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+          {mailStageLabel(stage)} · {fmtNumber(total)} SPOCs
+        </h3>
+        <Input
+          value={find}
+          onChange={e => setFind(e.target.value)}
+          placeholder="Find a SPOC…"
+          className="ml-auto h-8 w-56"
+        />
+      </div>
+      <div className="crm-box crm-scroll max-h-[45vh]">
+        <table className="crm-sheet">
+          <thead className="sticky top-0 z-10">
+            <tr>
+              <th className="w-8">#</th>
+              <th>Client</th>
+              <th>Industry</th>
+              <th>CSR Category</th>
+              <th>Authorised Category</th>
+              <th>IT Expenses</th>
+              <th>Client Location</th>
+              <th>SPOC Name</th>
+              <th>Designation</th>
+              <th>Email</th>
+              <th>Mobile</th>
+            </tr>
+          </thead>
+          <tbody>
+            {q.isLoading && (
+              <tr>
+                <td colSpan={11} className="py-6 text-center text-muted-foreground">
+                  Loading…
+                </td>
+              </tr>
+            )}
+            {q.isError && (
+              <tr>
+                <td colSpan={11} className="py-6 text-center text-destructive">
+                  Could not load SPOCs.
+                </td>
+              </tr>
+            )}
+            {!q.isLoading && !q.isError && !rows.length && (
+              <tr>
+                <td colSpan={11} className="py-6 text-center text-muted-foreground">
+                  No SPOCs
+                </td>
+              </tr>
+            )}
+            {rows.map((r, i) => (
+              <tr key={r.id}>
+                <td className="text-muted-foreground">{i + 1}</td>
+                <td>
+                  <Link href={`/clients/${r.client.id}`} className="text-primary hover:underline">
+                    {r.client.name}
+                  </Link>
+                </td>
+                <td className="text-muted-foreground">{r.client.company?.industry?.label ?? '—'}</td>
+                <td className="text-muted-foreground">{r.client.csr?.caspaCsrCategory ?? '—'}</td>
+                <td className="tabular text-muted-foreground">{moneyCell(r.client.csr?.authorisedCategory)}</td>
+                <td className="tabular text-muted-foreground">{moneyCell(r.client.csr?.itExpenses)}</td>
+                <td className="text-muted-foreground">{r.client.locations?.[0]?.state ?? '—'}</td>
+                <td>
+                  <Link href={`/spocs/${r.id}`} className="font-medium hover:underline">
+                    {r.firstName} {r.lastName ?? ''}
+                  </Link>
+                </td>
+                <td className="text-muted-foreground">{r.designation ?? '—'}</td>
+                <td className="text-muted-foreground">{r.email ?? '—'}</td>
+                <td className="tabular text-muted-foreground">{r.phone ?? '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {total > rows.length && (
+        <p className="text-xs text-muted-foreground">
+          Showing the first {fmtNumber(rows.length)} of {fmtNumber(total)} — narrow the dashboard
+          filters to see fewer.
+        </p>
+      )}
+    </section>
   );
 }
 

@@ -9,6 +9,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   Bell,
   CheckCheck,
+  Megaphone,
   MessageSquareText,
   ShieldAlert,
   UserCheck,
@@ -21,6 +22,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { EmptyState, Spinner } from '@/components/common/states';
 import { notificationsApi } from '@/lib/api/endpoints';
 import { notificationKeys, useUnreadCount } from '@/hooks/queries';
+import { openHref } from '@/lib/links';
 import { tourTarget } from '@/features/tour/tour.constants';
 import { fmtRelative } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -28,13 +30,15 @@ import type { AppNotification, NotificationSeverity } from '@/types/org';
 
 export const notificationHref = (n: AppNotification) =>
   n.link ??
-  (n.referenceType === 'CLIENT'
-    ? `/clients/${n.referenceId}`
-    : n.referenceType === 'SPOC'
-      ? `/spocs/${n.referenceId}`
-      : n.referenceType === 'SYSTEM_ALERT'
-        ? '/admin/alerts'
-        : `/pipeline-runs?run=${n.referenceId}`);
+  (n.type === 'NOTICE'
+    ? '/notifications'
+    : n.referenceType === 'CLIENT'
+      ? `/clients/${n.referenceId}`
+      : n.referenceType === 'SPOC'
+        ? `/spocs/${n.referenceId}`
+        : n.referenceType === 'SYSTEM_ALERT'
+          ? '/admin/alerts'
+          : `/pipeline-runs?run=${n.referenceId}`);
 
 const ICONS = {
   SPOC_ASSIGNED: { icon: UserPlus, cls: 'bg-primary/10 text-primary' },
@@ -43,6 +47,7 @@ const ICONS = {
   STEP_RUN_FAILED: { icon: XCircle, cls: 'bg-destructive/10 text-destructive' },
   SPOC_APPROVAL_NEEDED: { icon: UserCheck, cls: 'bg-warning/15 text-warning' },
   SYSTEM_ALERT: { icon: ShieldAlert, cls: 'bg-destructive/10 text-destructive' },
+  NOTICE: { icon: Megaphone, cls: 'bg-primary/10 text-primary' },
 } as const;
 
 // severity wins over the type's default colour
@@ -59,7 +64,7 @@ export function NotificationItem({
   n: AppNotification;
   onOpen: (n: AppNotification) => void;
 }) {
-  const meta = ICONS[n.type] ?? ICONS.NOTE_ADDED;
+  const meta = ICONS[n.type as keyof typeof ICONS] ?? ICONS.NOTE_ADDED;
   const cls = (n.severity && SEVERITY_CLS[n.severity]) ?? meta.cls;
   return (
     <button
@@ -76,7 +81,14 @@ export function NotificationItem({
         <meta.icon className="size-3.5" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-[14px] leading-snug font-medium">{n.title}</span>
+        <span className="block text-[14px] leading-snug font-medium">
+          {n.priority && (
+            <span className="mr-1.5 rounded bg-warning/15 px-1 py-px align-[1px] text-[10.5px] font-semibold text-warning">
+              MUST READ
+            </span>
+          )}
+          {n.title}
+        </span>
         {n.body && (
           <span className="mt-0.5 line-clamp-2 block text-xs text-muted-foreground">{n.body}</span>
         )}
@@ -102,7 +114,7 @@ export function NotificationsPopover() {
       await notificationsApi.markRead(n.id).catch(() => undefined);
       void refresh();
     }
-    router.push(notificationHref(n));
+    openHref(router.push, notificationHref(n));
   };
 
   return (
