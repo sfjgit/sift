@@ -809,9 +809,11 @@ export function CommandView() {
     user?.caspaUserType === 35 && (!buId || bu?.code === 'B2B' || bu?.name === 'B2B');
   // CASPA: the id upload is for admins and usertype 35 only
   const canIdList = isSuperAdmin || user?.caspaUserType === 35;
+  /** the default filter is about to go on: nothing asks yet, or every number would be asked for twice */
+  const settling = prioDefault && !u.desig.length && !u.desAll;
   useEffect(() => {
-    if (prioDefault && !u.desig.length && !u.desAll) setU({ desig: [DES_PRIORITY_TOKEN] });
-  }, [prioDefault, u.desig.length, u.desAll, setU]);
+    if (settling) setU({ desig: [DES_PRIORITY_TOKEN] });
+  }, [settling, setU]);
 
   const canClients = can('clients.read');
   const canSpocs = can('spocs.read');
@@ -824,10 +826,12 @@ export function CommandView() {
   // feeds is a cascading render and a circular dependency. Probing "me" separately breaks the
   // cycle, and while no filters are set it shares a cache entry with the summary below, so the
   // common case costs no extra request.
+  // Rows under "Mine" already answer it, so the question is only asked when that list comes back empty.
+  const [mineEmpty, setMineEmpty] = useState(false);
   const ownProbe = useQuery({
     queryKey: ['coverage', 'summary', { owner: 'me' }],
     queryFn: () => coverageApi.summary({ owner: 'me' }),
-    enabled: canClients && ownerPick === null && !isSuperAdmin,
+    enabled: canClients && ownerPick === null && !isSuperAdmin && mineEmpty,
   });
   const ownsNothing =
     ownProbe.isSuccess &&
@@ -906,7 +910,9 @@ export function CommandView() {
     if (href !== `${window.location.pathname}${window.location.search}`)
       window.history.replaceState(window.history.state, '', href);
   }, [gridKey, gridSort, gridPage, hrefWith]);
-  const spocList = spocHooks.useList(spocParams, { enabled: view === 'spocs' && canSpocs });
+  const spocList = spocHooks.useList(spocParams, {
+    enabled: view === 'spocs' && canSpocs && !settling,
+  });
   // Paint-first: the roster renders from spocList at once; the per-row enrichment (campaign/WhatsApp
   // ticks, Calendly, assigned sales, comments, tasks, CASPA ids, programs, campaigns-run) is fetched
   // for just the visible ids and merged in a beat later. Every such column is optional on the row, so
@@ -999,11 +1005,19 @@ export function CommandView() {
   const clientList = useQuery({
     queryKey: ['spocs', 'client-summary', clientSumParams],
     queryFn: () => spocsApi.clientSummary(clientSumParams),
-    enabled: view === 'clients' && canSpocs,
+    enabled: view === 'clients' && canSpocs && !settling,
     placeholderData: keepPreviousData,
   });
   /** the list on screen has answered: what waits behind it (choices, trends, small counts) may ask now */
-  const listIn = view === 'spocs' ? !spocList.isLoading : !clientList.isLoading;
+  const listIn = !settling && (view === 'spocs' ? !spocList.isLoading : !clientList.isLoading);
+  const mineRows = view === 'spocs' ? spocList.data?.meta.total : clientList.data?.meta.total;
+  const mineShown = view === 'spocs' ? spocList : clientList;
+  if (
+    !mineEmpty &&
+    owner === 'me' &&
+    (canSpocs ? mineShown.isSuccess && !mineShown.isPlaceholderData && mineRows === 0 : canClients)
+  )
+    setMineEmpty(true);
   // one cached request already serving the filter dropdowns; TOTAL and the tab sizes ride along.
   // Heavy the first time, so the list goes first
   const scope = useQuery({
@@ -1048,7 +1062,7 @@ export function CommandView() {
   const summary = useQuery({
     queryKey: ['coverage', 'summary', summaryParams],
     queryFn: () => coverageApi.summary(summaryParams),
-    enabled: canClients,
+    enabled: canClients && !settling,
   });
   // the charts row — tenant-wide trends, so no scope params (see getCoverageTrends)
   const trends = useQuery({
@@ -1112,7 +1126,7 @@ export function CommandView() {
   const segCounts = useQuery({
     queryKey: ['spocs', 'segments', segParams],
     queryFn: () => spocsApi.segments(segParams),
-    enabled: canSpocs && segFiltered,
+    enabled: canSpocs && segFiltered && listIn,
     placeholderData: keepPreviousData,
   });
 

@@ -547,7 +547,7 @@ export function FilterPanel({
     queryKey: ['spocs', 'filter-options'],
     queryFn: () => spocsApi.filterOptions(),
     staleTime: 10 * 60 * 1000,
-    enabled,
+    enabled: ready || open, // heavy, and no chip needs it
   });
 
   const asChoices = (rows?: { id: string; label: string }[]): Choice[] =>
