@@ -480,6 +480,7 @@ export function FilterPanel({
   onOpenChange,
   focusKey,
   viewGroups,
+  ready = true,
 }: {
   value: FilterValues;
   onChange: (patch: Partial<FilterValues>) => void;
@@ -495,6 +496,9 @@ export function FilterPanel({
   /** the business unit + service line view's groups (clients/businessViews.ts): a company or
    *  CSR filter that can't apply there is not offered — unless it is already on */
   viewGroups?: readonly string[];
+  /** false while the screen behind it still loads its rows: the choices are fetched after them,
+   *  unless the panel is open or a filter is on (its chip needs the name) */
+  ready?: boolean;
 }) {
   const [openSelf, setOpenSelf] = useState(false);
   const open = openProp ?? openSelf;
@@ -512,24 +516,26 @@ export function FilterPanel({
   const desLine = desigLine(slOne ? (slOne.code ?? slOne.name) : null);
   const active = countActive(value);
   const picked = countValues(value);
+  const enabled = ready || open || active > 0;
 
   // look-ups name the ids the facets return. Called one by one on purpose: a helper that wraps a
   // hook hides the call order from React, and the lint rule that says so is right.
-  const industry = useLookups('INDUSTRY');
-  const category = useLookups('CLIENT_CATEGORY');
-  const empSize = useLookups('EMPLOYEE_SIZE');
-  const salesStatus = useLookups('SALES_STATUS');
-  const source = useLookups('SPOC_SOURCE');
-  const roleCat = useLookups('SPOC_ROLE');
-  const decision = useLookups('DECISION_AUTHORITY');
-  const orgType = useLookups('ORG_TYPE');
-  const revenue = useLookups('REVENUE_BAND');
+  const industry = useLookups('INDUSTRY', { enabled });
+  const category = useLookups('CLIENT_CATEGORY', { enabled });
+  const empSize = useLookups('EMPLOYEE_SIZE', { enabled });
+  const salesStatus = useLookups('SALES_STATUS', { enabled });
+  const source = useLookups('SPOC_SOURCE', { enabled });
+  const roleCat = useLookups('SPOC_ROLE', { enabled });
+  const decision = useLookups('DECISION_AUTHORITY', { enabled });
+  const orgType = useLookups('ORG_TYPE', { enabled });
+  const revenue = useLookups('REVENUE_BAND', { enabled });
 
   // people, for SPOC By / Assigned Sales
   const people = useQuery({
     queryKey: ['users', 'options', 'workspace-filters'],
     queryFn: () => usersApi.options({ for: 'filter', limit: 500 }),
     staleTime: 10 * 60 * 1000,
+    enabled,
   });
   const peopleChoices: Choice[] = (people.data ?? []).map(u => ({
     value: u.id,
@@ -541,6 +547,7 @@ export function FilterPanel({
     queryKey: ['spocs', 'filter-options'],
     queryFn: () => spocsApi.filterOptions(),
     staleTime: 10 * 60 * 1000,
+    enabled,
   });
 
   const asChoices = (rows?: { id: string; label: string }[]): Choice[] =>

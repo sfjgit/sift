@@ -12,16 +12,18 @@ import { usePathname } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, ArrowRightLeft } from 'lucide-react';
 import { usePermissions } from '@/features/auth/usePermissions';
+import { useQuietStart } from '@/hooks/useQuietStart';
 import { handoversApi } from '@/lib/api/endpoints';
 
 export function HandoverBanner() {
   const { can } = usePermissions();
   const pathname = usePathname();
   const allowed = can('clients.assign');
+  const quiet = useQuietStart();
   const q = useQuery({
     queryKey: ['handovers', 'pending'],
     queryFn: handoversApi.pending,
-    enabled: allowed,
+    enabled: allowed && quiet,
     staleTime: 60_000,
     refetchInterval: 5 * 60_000,
   });

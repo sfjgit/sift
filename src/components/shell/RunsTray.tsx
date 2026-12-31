@@ -27,6 +27,7 @@ import {
 import { useAuth } from '@/features/auth/AuthProvider';
 import { usePermissions } from '@/features/auth/usePermissions';
 import { clientHooks } from '@/hooks/queries';
+import { useQuietStart } from '@/hooks/useQuietStart';
 import { pipelineApi } from '@/lib/api/endpoints';
 import { RunSheet } from '@/app/(app)/pipeline-runs/_components/RunSheet';
 import { isActive } from '@/app/(app)/pipeline-runs/_components/runFormat';
@@ -65,10 +66,11 @@ export function RunsTray() {
   const pathname = usePathname();
   const results = (id: string) => `/pipeline-runs/${id}`;
 
+  const quiet = useQuietStart();
   const q = useQuery({
     queryKey: ['step-runs', 'tray', user?.id],
     queryFn: () => pipelineApi.runs({ requestedById: user!.id, limit: 10 }),
-    enabled: !!user?.id && can('step_runs.read'),
+    enabled: quiet && !!user?.id && can('step_runs.read'),
     refetchInterval: query =>
       (query.state.data?.data ?? []).some(r => isActive(r.status)) ? FAST_MS : SLOW_MS,
     refetchIntervalInBackground: false,
@@ -189,9 +191,7 @@ export function RunsTray() {
                 <li key={r.id} className="group relative">
                   <button
                     type="button"
-                    onClick={() =>
-                      active || failed ? setSheet(r.id) : router.push(results(r.id))
-                    }
+                    onClick={() => (active || failed ? setSheet(r.id) : router.push(results(r.id)))}
                     className="w-full px-3 py-2.5 text-left hover:bg-muted/50"
                   >
                     <div className="flex items-center justify-between gap-2 pr-5">

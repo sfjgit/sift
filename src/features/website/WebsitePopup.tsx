@@ -42,6 +42,7 @@ import {
 import { Pill } from '@/components/common/badges';
 import { usePermissions } from '@/features/auth/usePermissions';
 import { clientHooks } from '@/hooks/queries';
+import { useQuietStart } from '@/hooks/useQuietStart';
 import { clientsApi, websiteApi } from '@/lib/api/endpoints';
 import type { ApiError } from '@/lib/api/client';
 import { fmtDate, fmtRelative } from '@/lib/format';
@@ -68,9 +69,11 @@ type Shown = Partial<Omit<WebsiteCheck, 'client'>> &
 export function WebsitePopup() {
   const { websiteFix, openWebsiteFix } = useUi();
   const [later, setLater] = useState<Set<string>>(new Set());
+  const quiet = useQuietStart();
   const mine = useQuery({
     queryKey: ['website-suggestions'],
     queryFn: () => websiteApi.mine(),
+    enabled: quiet,
     refetchInterval: POLL_MS,
     refetchIntervalInBackground: false,
   });

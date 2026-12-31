@@ -85,22 +85,26 @@ function laneOf(t: Item): Exclude<LaneKey, 'done'> {
   return isBefore(d, startOfDay(new Date())) ? 'overdue' : 'next';
 }
 
-export function useMyWork() {
+/** `enabled` false = not yet (Disha's dock waits for the page's own calls) */
+export function useMyWork(enabled = true) {
   const open = useQuery({
     queryKey: ['me', 'work', 'open'],
     queryFn: () => meApi.work({ to: format(addDays(new Date(), 8), 'yyyy-MM-dd'), limit: 200 }),
     staleTime: 30_000,
+    enabled,
   });
   const undated = useQuery({
     // tasks without a date aren't in the date window
     queryKey: ['me', 'work', 'open-all'],
     queryFn: () => meApi.work({ limit: 200 }),
     staleTime: 30_000,
+    enabled,
   });
   const done = useQuery({
     queryKey: ['me', 'work', 'done'],
     queryFn: () => meApi.work({ done: true, limit: 30 }),
     staleTime: 30_000,
+    enabled,
   });
   const lanes = useMemo(() => {
     const out: Record<LaneKey, Item[]> = {

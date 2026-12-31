@@ -41,6 +41,7 @@ import { TOUR_END_EVENT, TOUR_STEP_EVENT } from '@/features/tour/tour.constants'
 import { useMyWork } from '@/features/dashboard/TodayBoard';
 import { guideApi, type GuideAnswer } from '@/lib/api/endpoints';
 import type { ApiError } from '@/lib/api/client';
+import { useQuietStart } from '@/hooks/useQuietStart';
 import { useIsPhone } from '@/hooks/useMediaQuery';
 import { cn } from '@/lib/utils';
 import { DishaCharacter, type DishaMood } from './DishaCharacter';
@@ -269,7 +270,7 @@ export function GuideDock() {
   };
 
   // ── my work (free) ──
-  const work = useMyWork();
+  const work = useMyWork(useQuietStart());
   const workText = useMemo(() => {
     const { overdue, today, next } = work.lanes;
     if (!overdue.length && !today.length && !next.length)

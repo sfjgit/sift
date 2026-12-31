@@ -443,9 +443,11 @@ export function CommandView() {
   const [tableFull, setTableFull] = useState(false);
   // CASPA's WhatsApp icon on a row: one contact, an approved message
   const [journeyFor, setJourneyFor] = useState<{ id: string; name: string } | null>(null);
-  const [historyFor, setHistoryFor] = useState<{ id: string; name: string; spocId?: string } | null>(
-    null
-  );
+  const [historyFor, setHistoryFor] = useState<{
+    id: string;
+    name: string;
+    spocId?: string;
+  } | null>(null);
   const openHistory = useCallback(
     (h: { clientId: string; clientName: string; spocId: string }) =>
       setHistoryFor({ id: h.clientId, name: h.clientName, spocId: h.spocId }),
@@ -814,14 +816,6 @@ export function CommandView() {
   const canClients = can('clients.read');
   const canSpocs = can('spocs.read');
 
-  // one cached request already serving the filter dropdowns; TOTAL and the tab sizes ride along
-  const scope = useQuery({
-    queryKey: ['spocs', 'filter-options'],
-    queryFn: () => spocsApi.filterOptions(),
-    staleTime: 10 * 60 * 1000,
-    enabled: canSpocs,
-  });
-
   // A lead, an admin or a new joiner owns nothing yet, so "Mine" would open on a screen of zeros
   // and the whole CRM would read as empty. Ask once — unfiltered, always for "me" — whether this
   // person owns anything at all, and start on Everyone if they do not.
@@ -1008,6 +1002,17 @@ export function CommandView() {
     enabled: view === 'clients' && canSpocs,
     placeholderData: keepPreviousData,
   });
+  /** the list on screen has answered: what waits behind it (choices, trends, small counts) may ask now */
+  const listIn = view === 'spocs' ? !spocList.isLoading : !clientList.isLoading;
+  // one cached request already serving the filter dropdowns; TOTAL and the tab sizes ride along.
+  // Heavy the first time, so the list goes first
+  const scope = useQuery({
+    queryKey: ['spocs', 'filter-options'],
+    queryFn: () => spocsApi.filterOptions(),
+    staleTime: 10 * 60 * 1000,
+    enabled: canSpocs && listIn,
+  });
+
   const onClientSort = (by: ClientSummarySort) =>
     setCsort(c => ({
       by,
@@ -1049,7 +1054,7 @@ export function CommandView() {
   const trends = useQuery({
     queryKey: ['coverage', 'trends'],
     queryFn: () => coverageApi.trends(),
-    enabled: canClients,
+    enabled: canClients && listIn,
   });
   const d = summary.data;
 
@@ -1101,7 +1106,7 @@ export function CommandView() {
         owner: owner as 'me' | 'team' | 'all',
         ...(sliceF && { f: sliceF }),
       }),
-    enabled: canSpocs && controls,
+    enabled: canSpocs && controls && listIn,
     placeholderData: keepPreviousData,
   });
   const segCounts = useQuery({
@@ -1556,6 +1561,7 @@ export function CommandView() {
           value={filters}
           onChange={setFilters}
           params={facetParams}
+          ready={listIn}
           open={filterDlg.open}
           onOpenChange={open => setFilterDlg(d => ({ ...d, open, ...(!open && { focus: null }) }))}
           focusKey={filterDlg.focus}
@@ -1590,7 +1596,7 @@ export function CommandView() {
         {/* with the controls folded, the two numbers that matter stay in sight */}
         {!controls && (
           <div className="flex items-center gap-3">
-            <Figure2 label="Total" value={scope.data?.total} loading={scope.isLoading} />
+            <Figure2 label="Total" value={scope.data?.total} loading={scope.isPending} />
             <Figure2 label="Filtered" value={filteredSpocs} loading={list.isLoading} />
           </div>
         )}
@@ -1728,7 +1734,7 @@ export function CommandView() {
 
           {/* CASPA leads with these two numbers: what you could see, and what you are seeing */}
           <div className="ml-auto flex items-center gap-4">
-            <Figure2 label="Total" value={scope.data?.total} loading={scope.isLoading} />
+            <Figure2 label="Total" value={scope.data?.total} loading={scope.isPending} />
             <Figure2
               label="Filtered"
               value={filteredSpocs}
@@ -2339,37 +2345,37 @@ export function CommandView() {
 
       {view === 'spocs' ? (
         <OpenHistory value={openHistory}>
-        <DataTable<Spoc>
-          id="dashboard-spocs"
-          columnPicker
-          table={grid}
-          query={spocListMerged}
-          columns={gridColumns}
-          defaultColumnOrder={SPOC_GRID_ORDER}
-          columnAccess={{ table: WS_ACCESS_TABLE, columns: gridColumns }}
-          rowMenu={spocMenu}
-          rowLabel={s => [s.firstName, s.lastName].filter(Boolean).join(' ')}
-          rowHref={s => `/spocs/${s.id}`}
-          searchable={false}
-          headerFilters={spocHeaderFilters}
-          title="SPOCs"
-          titleHint="Every SPOC in this slice — right-click a row for its actions, click a heading to sort, Columns to choose and arrange"
-          actions={tableActions}
-          selection={gridSelection}
-          resetKey={sliceKey}
-          fetchAll={p => fetchAllPages(spocsApi.list, { ...(facetParams as ListParams), ...p })}
-          exportName="dashboard-spocs"
-          savedViews
-          empty={{
-            title: 'Nothing in this slice',
-            description:
-              mark !== 'none'
-                ? 'No rows match this mark here. Clear the filter, or widen the owner to Everyone.'
-                : chipsActive(chips)
-                  ? 'No rows match these chips. Clear them, or widen the owner to Everyone.'
-                  : 'Nothing for this owner, business unit or service line.',
-          }}
-        />
+          <DataTable<Spoc>
+            id="dashboard-spocs"
+            columnPicker
+            table={grid}
+            query={spocListMerged}
+            columns={gridColumns}
+            defaultColumnOrder={SPOC_GRID_ORDER}
+            columnAccess={{ table: WS_ACCESS_TABLE, columns: gridColumns }}
+            rowMenu={spocMenu}
+            rowLabel={s => [s.firstName, s.lastName].filter(Boolean).join(' ')}
+            rowHref={s => `/spocs/${s.id}`}
+            searchable={false}
+            headerFilters={spocHeaderFilters}
+            title="SPOCs"
+            titleHint="Every SPOC in this slice — right-click a row for its actions, click a heading to sort, Columns to choose and arrange"
+            actions={tableActions}
+            selection={gridSelection}
+            resetKey={sliceKey}
+            fetchAll={p => fetchAllPages(spocsApi.list, { ...(facetParams as ListParams), ...p })}
+            exportName="dashboard-spocs"
+            savedViews
+            empty={{
+              title: 'Nothing in this slice',
+              description:
+                mark !== 'none'
+                  ? 'No rows match this mark here. Clear the filter, or widen the owner to Everyone.'
+                  : chipsActive(chips)
+                    ? 'No rows match these chips. Clear them, or widen the owner to Everyone.'
+                    : 'Nothing for this owner, business unit or service line.',
+            }}
+          />
         </OpenHistory>
       ) : (
         <DataTable<ClientSummaryRow>
