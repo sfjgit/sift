@@ -139,8 +139,8 @@ function MeetingsPage() {
             Meetings
           </PageTitle>
           <p className="mt-1 text-xs text-muted-foreground">
-            Reminders show {REMIND_BEFORE_MIN} minutes before a meeting while the CRM is open in a
-            tab.{' '}
+            A reminder comes {REMIND_BEFORE_MIN} minutes before a meeting: in your bell, and as a
+            pop-up while the CRM is open in a tab.{' '}
             <button
               type="button"
               className="font-medium text-primary underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"

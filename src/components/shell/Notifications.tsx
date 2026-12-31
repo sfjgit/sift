@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import {
+  AlarmClock,
   Bell,
   CheckCheck,
   Megaphone,
@@ -48,6 +49,7 @@ const ICONS = {
   SPOC_APPROVAL_NEEDED: { icon: UserCheck, cls: 'bg-warning/15 text-warning' },
   SYSTEM_ALERT: { icon: ShieldAlert, cls: 'bg-destructive/10 text-destructive' },
   NOTICE: { icon: Megaphone, cls: 'bg-primary/10 text-primary' },
+  REMINDER: { icon: AlarmClock, cls: 'bg-warning/15 text-warning' },
 } as const;
 
 // severity wins over the type's default colour

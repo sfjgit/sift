@@ -358,6 +358,19 @@ function SpocPage() {
   const [releasing, setReleasing] = useState(false);
   const { user } = useAuth();
 
+  // a link to one block (/spocs/…#meetings from a reminder): the blocks are drawn after the record is
+  // loaded, too late for the browser's own jump
+  const loaded = !!spoc;
+  useEffect(() => {
+    const block = window.location.hash.slice(1);
+    if (!loaded || !block) return;
+    const t = setTimeout(
+      () => document.getElementById(`b-${block}`)?.scrollIntoView({ block: 'start' }),
+      400
+    );
+    return () => clearTimeout(t);
+  }, [loaded, id]);
+
   // the client's offices for "Works at"
   const clientId = spoc?.client.id;
   const { data: client } = useQuery({

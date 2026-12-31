@@ -1511,7 +1511,7 @@ export const ADMIN_PAGES: ManualPage[] = [
     route: '/notifications',
     title: 'Notifications',
     group: 'Help',
-    what: 'Your full inbox of alerts — assignments, notes on your records, pipeline results and notices from your managers. A MUST READ notice opens in a pop-up when you log in and stays until you press “Got it”; your other unread notifications show once per login, where you can open, ignore or ignore them all.',
+    what: 'Your full inbox of alerts — assignments, notes on your records, reminders for meetings and follow-ups, pipeline results and notices from your managers. A MUST READ notice opens in a pop-up when you log in and stays until you press “Got it”; your other unread notifications show once per login, where you can open, ignore or ignore them all.',
     when: 'Everyone; open it from the bell when you want to see older notifications or clean up. Managers and admins also send notices from here.',
     howTo: [
       {

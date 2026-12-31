@@ -181,7 +181,8 @@ export const SALES_PAGES: ManualPage[] = [
       },
     ],
     tips: [
-      'Reminders only pop up while the CRM is open in a browser tab — no email or SMS is sent.',
+      'A reminder comes to your bell 30 minutes before a meeting, for the person who owns it and our people attending; it also pops up while the CRM is open in a browser tab. No email or SMS is sent.',
+      'A meeting saved without a time is reminded at 9 in the morning of its day.',
       'Pick the SPOC first: the client and a sensible title fill in by themselves.',
       'The first Minutes box becomes the closing note on the task, so write the main outcome there.',
       'If you book no meetings yourself (lead or admin), the page starts on “Everyone” so you are not looking at zeros.',

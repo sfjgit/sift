@@ -133,7 +133,7 @@ export const HOME_PAGES: ManualPage[] = [
       },
       {
         label: 'Bell (Notifications)',
-        does: 'Shows your latest notifications; clicking one marks it read and opens what it is about. “Mark all read” clears the count, “View all notifications” opens the full list.',
+        does: 'Shows your latest notifications, also reminders: a meeting 30 minutes before it starts and a follow-up or task when it is due (at 9 in the morning when no time was given). Clicking one marks it read and opens what it is about. “Mark all read” clears the count, “View all notifications” opens the full list.',
       },
       {
         label: 'Your name / photo (Account menu)',

@@ -187,7 +187,8 @@ export type NotificationType =
   | 'TICKET_UPDATE'
   | 'HANDOVER_NEEDED'
   | 'HANDOVER_DONE'
-  | 'NOTICE';
+  | 'NOTICE'
+  | 'REMINDER';
 
 export type NotificationSeverity = 'INFO' | 'SUCCESS' | 'WARNING' | 'ERROR';
 
