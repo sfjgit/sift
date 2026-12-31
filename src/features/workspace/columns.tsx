@@ -9,7 +9,7 @@
 // and how to draw the cell. Adding a column is one entry in this list.
 //
 // The chosen set lives in the URL (`?cols=…`), so a view someone built is a link they can send.
-// Everything here is already on the roster row — no column costs an extra request.
+// Everything here is already on the roster row — no column costs an extra request (CIN Number is the exception).
 
 import Link from 'next/link';
 import { ActivityCell } from '@/features/spocs/SpocActivity';
@@ -154,6 +154,11 @@ export const ALL_COLUMNS: SpocColumn[] = [
     key: 'totalExp', label: 'Total Exp', group: 'SPOC',
     cell: s => (s.totalExpYears ? <span className="tabular">{s.totalExpYears}y</span> : dash),
   },
+  {
+    // CASPA cur_tot_exp: years with the present employer
+    key: 'currentExp', label: 'Current Total Exp', group: 'SPOC',
+    cell: s => (s.currentOrgExpYears ? <span className="tabular">{s.currentOrgExpYears}y</span> : dash),
+  },
 
   // ── how to reach them ──
   {
@@ -285,6 +290,8 @@ export const ALL_COLUMNS: SpocColumn[] = [
     className: 'max-w-[10rem] truncate',
     cell: s => muted(s.client.company?.groupName ?? null),
   },
+  // not on the row: CommandView asks for it only while the column is shown
+  { key: 'cin', label: 'CIN Number', group: 'Client', className: 'tabular whitespace-nowrap', cell: s => muted(s.client.company?.cin ?? null) },
   { key: 'listed', label: 'Listed', group: 'Client', cell: s => yesNo(s.client.company?.isListed) },
   {
     key: 'yearInc', label: 'Incorporated', group: 'Client',
@@ -495,7 +502,7 @@ export const COLUMN_BY_KEY = new Map(ALL_COLUMNS.map(c => [c.key, c]));
  * clients/businessViews.ts resolveView) folds the column under "From other views".
  */
 export const COLUMN_TOPIC: Record<string, string> = {
-  industry: 'Company', category: 'Company', empSize: 'Company', group: 'Company', listed: 'Company', yearInc: 'Company',
+  industry: 'Company', category: 'Company', empSize: 'Company', group: 'Company', listed: 'Company', yearInc: 'Company', cin: 'Company',
   revenue: 'Company financials', itExpenses: 'Company financials',
   csrSpent: 'CSR', csrFy: 'CSR', csrCategory: 'CSR', authorisedCategory: 'CSR', csrEligible: 'CSR',
   skilling: 'CSR', placement: 'CSR',

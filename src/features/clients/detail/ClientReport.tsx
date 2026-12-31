@@ -200,6 +200,7 @@ export function ClientReport({ client: c }: { client: ClientDetail }) {
                 ],
                 ['Ministry', c.govt.ministryName],
                 ['Department', c.govt.departmentName],
+                ['Department category', c.govt.departmentCategory],
                 ['State skill body', c.govt.stateSkillBody],
                 ['Sector', c.govt.sector],
                 ['Scheme type', c.govt.schemeType],

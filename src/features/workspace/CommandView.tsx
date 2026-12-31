@@ -405,6 +405,12 @@ const FILTER_SUMMARY: { key: keyof FilterValues; label: string }[] = [
   { key: 'desig', label: 'Designation' },
 ];
 
+/** the row with its client's CIN on it, where the CIN Number column looks for it */
+const withCin = (r: Spoc, cins: Record<string, string>): Spoc =>
+  cins[r.client.id] && r.client.company
+    ? { ...r, client: { ...r.client, company: { ...r.client.company, cin: cins[r.client.id] } } }
+    : r;
+
 export function CommandView() {
   const { can, isSuperAdmin, scopeOf } = usePermissions();
   const router = useRouter();
@@ -944,17 +950,56 @@ export function CommandView() {
     enabled: view === 'spocs' && spocRowIds.length > 0,
     staleTime: 60_000,
   });
+  // the CIN Number column (off unless picked under Columns) has its own small request
+  const cinShown = !!grid.state.columnVisibility.cin && !roleHidden.includes('cin');
+  const cinClients = useMemo(
+    () => [...new Set(spocList.data?.data.map(r => r.client.id) ?? [])],
+    [spocList.data]
+  );
+  const cins = useQuery({
+    queryKey: ['spocs', 'client-cins', cinClients],
+    queryFn: () => spocsApi.clientCins(cinClients),
+    enabled: view === 'spocs' && cinShown && cinClients.length > 0,
+    staleTime: 60_000,
+  });
   const spocListMerged = useMemo(() => {
     const ex = spocExtras.data;
-    if (!spocList.data || !ex) return spocList;
+    if (!spocList.data || (!ex && !cins.data)) return spocList;
     return {
       ...spocList,
       data: {
         ...spocList.data,
-        data: spocList.data.data.map(r => (ex[r.id] ? { ...r, ...ex[r.id] } : r)),
+        data: spocList.data.data.map(r => {
+          const row = ex?.[r.id] ? { ...r, ...ex[r.id] } : r;
+          return cins.data ? withCin(row, cins.data) : row;
+        }),
       },
     };
-  }, [spocList, spocExtras.data]);
+  }, [spocList, spocExtras.data, cins.data]);
+  /** every row of the slice for the table's ⋯ export, with the columns that load after the list */
+  const exportRows = async (p: ListParams) => {
+    // the slice wins: the table's own (empty) search must not clear the dashboard's
+    const rows = await fetchAllPages(spocsApi.list, { ...p, ...(facetParams as ListParams) });
+    const extras: Awaited<ReturnType<typeof spocsApi.rowExtras>> = {};
+    const found: Record<string, string> = {};
+    const chunks: (() => Promise<unknown>)[] = [];
+    for (let i = 0; i < rows.length; i += 100)
+      chunks.push(async () =>
+        Object.assign(extras, await spocsApi.rowExtras(rows.slice(i, i + 100).map(r => r.id)))
+      );
+    const ids = cinShown ? [...new Set(rows.map(r => r.client.id))] : [];
+    for (let i = 0; i < ids.length; i += 500)
+      chunks.push(async () =>
+        Object.assign(found, await spocsApi.clientCins(ids.slice(i, i + 500)))
+      );
+    // three at a time: the screen's own requests keep their turn
+    await Promise.all(
+      [0, 1, 2].map(async () => {
+        for (let next = chunks.shift(); next; next = chunks.shift()) await next();
+      })
+    );
+    return rows.map(r => withCin(extras[r.id] ? { ...r, ...extras[r.id] } : r, found));
+  };
   const [exporting, setExporting] = useState(false);
   const [csrList, setCsrList] = useState(false);
   const [mailStatusOpen, setMailStatusOpen] = useState(false);
@@ -2377,7 +2422,7 @@ export function CommandView() {
             actions={tableActions}
             selection={gridSelection}
             resetKey={sliceKey}
-            fetchAll={p => fetchAllPages(spocsApi.list, { ...(facetParams as ListParams), ...p })}
+            fetchAll={exportRows}
             exportName="dashboard-spocs"
             savedViews
             empty={{

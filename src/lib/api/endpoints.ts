@@ -211,6 +211,23 @@ export const clientsApi = {
     ),
   setAssignments: (id: string, userIds: string[], note?: string) =>
     api.put<{ added: number; removed: number }>(`/clients/${id}/assignments`, { userIds, note }),
+  /** a B2B client's KaaS / TaaS salespeople (CASPA assign_kaas / assign_taas) */
+  lineSales: (id: string) =>
+    api.get<Record<'KAAS' | 'TAAS', import('@/types/api').Person[]>>(`/clients/${id}/line-sales`),
+  saveLineSales: (body: {
+    clientIds: string[];
+    line: 'KAAS' | 'TAAS';
+    userIds: string[];
+    mode: 'add' | 'remove' | 'replace';
+    note?: string;
+  }) =>
+    api.post<{
+      clients: number;
+      added: number;
+      removed: number;
+      notB2b: number;
+      notFound: number;
+    }>('/clients/line-sales', body),
   /** CASPA client_programs: Skilling Programs + Placement Execution of one client */
   programmes: (id: string) =>
     api.get<import('@/types/programmes').ClientProgrammes>(`/clients/${id}/programmes`),
@@ -350,6 +367,9 @@ export const spocsApi = {
   /** clientId → campaigns to the client's SPOCs this person may see */
   clientCampaignCounts: (clientIds: string[]) =>
     api.post<Record<string, number>>('/spocs/client-campaign-counts', { clientIds }),
+  /** clientId → CIN, for the roster's CIN Number column */
+  clientCins: (clientIds: string[]) =>
+    api.post<Record<string, string>>('/spocs/client-cins', { clientIds }),
   /** what goes IN the filter dropdowns — the values the data actually holds */
   filterOptions: () => api.get<SpocFilterOptions>('/spocs/filter-options'),
   /** one dropdown's values under every OTHER filter set (CASPA's faceted filter_options) */

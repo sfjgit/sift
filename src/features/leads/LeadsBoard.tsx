@@ -717,6 +717,7 @@ export function LeadsBoard() {
             {
               id: assignFor.client.id,
               name: assignFor.client.name,
+              businessUnit: assignFor.businessUnit,
               assignments: assignFor.assignedSales.map(a => ({
                 assignedAt: '',
                 user: { id: a.id, firstName: a.name, lastName: null },

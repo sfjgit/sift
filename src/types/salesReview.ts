@@ -34,6 +34,7 @@ export interface SalesReview {
     /** `bus`: the business units whose clients use the category */
     clientCategory: { id: string; label: string; bus: string[] }[];
     accreditation: string[];
+    departmentCategory: string[];
   };
 }
 

@@ -5,7 +5,8 @@
 //   • sales person × SPOC sales status, with the meetings and proposals each person created after "In Discussion"
 //   • TaaS cards: clients, TaaS SPOCs, updated / un-updated in the period
 //   • filters: employee status, period (all / date / month / duration) on when the SPOC was last worked,
-//     manager, sales person, service line, sales status, BU with its own client category / accreditation
+//     manager, sales person, service line, sales status, BU with its own client category / accreditation /
+//     department category
 //   • the table: Show 10 / 25 / 50 / All, search, sort by heading; for those who see everyone also Copy, Excel
 //     and Columns
 //   • every number opens the list behind it (CASPA's spoc_details_taas / spoc_meeting_details_taas pages)
@@ -47,6 +48,7 @@ const DEFAULTS = {
   type: '',
   ccat: [] as string[],
   acred: [] as string[],
+  dep: [] as string[],
 };
 type F = typeof DEFAULTS;
 
@@ -648,7 +650,7 @@ function SalesReviewPage() {
               <select
                 className={CONTROL}
                 value={draft.type}
-                onChange={e => edit({ type: e.target.value, ccat: [], acred: [] })}
+                onChange={e => edit({ type: e.target.value, ccat: [], acred: [], dep: [] })}
               >
                 <option value="">All Types</option>
                 <option value="B2I">B2I</option>
@@ -662,6 +664,14 @@ function SalesReviewPage() {
                 value={draft.acred}
                 options={d.options.accreditation.map(a => ({ id: a, label: a }))}
                 onChange={acred => edit({ acred })}
+              />
+            )}
+            {draft.type === 'B2G' && (
+              <MultiPick
+                label="B2G – Department Category"
+                value={draft.dep}
+                options={d.options.departmentCategory.map(c => ({ id: c, label: c }))}
+                onChange={dep => edit({ dep })}
               />
             )}
             {(draft.type === 'B2G' || draft.type === 'B2B') && (

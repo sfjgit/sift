@@ -573,7 +573,7 @@ export const ACCOUNTS_PAGES: ManualPage[] = [
       },
       {
         label: 'Client information — Assign / Change (Assigned Sales)',
-        does: 'Opens “Who works this client?” to set the sales people on it.',
+        does: 'Opens “Who works this client?” to set the sales people on it. A B2B client also has its own KaaS and TaaS sales people: pick the list under “For”.',
         perm: 'clients.assign',
       },
       {

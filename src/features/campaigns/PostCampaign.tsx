@@ -3,15 +3,16 @@
 //
 // H1 — CASPA's 📈 Post Campaign (view_spoc_csr_dashboard.php ppOpen / ppLoad / ppRender, the ✉️ Email channel's
 // "postcamp" tab; GET /campaigns/post-analysis): pre / post analysis of the e-mail campaigns in a date range.
-//   Before the campaign   who was targeted — campaigns, recipients, SPOCs, clients; by type, state, CSR category, designation
+//   Before the campaign   who was targeted — campaigns, recipients, SPOCs, clients; by type, state, CSR category,
+//                         designation, and the clients per financial band (for those who may see the figures)
 //   After the campaign    what happened — sent → delivered → opened → clicked → replied, unsubscribed, bounced, meetings;
 //                         💬 WhatsApp to the same clients in the same dates; funnel, outcome mix, main mail vs
 //                         follow-ups, daily activity
-//   Pre vs post           which audience responds — per business type / state / CSR category / designation
+//   Pre vs post           which audience responds — per business type / state / CSR category / designation / financial band
 //   Campaigns · Clients · Clients & SPOCs   the rows behind the numbers (a number opens the clients / SPOCs behind it)
 // Dates default to the last 30 days (CASPA); All time drops them. Follows the workspace's business unit, as CASPA
 // analyses one customer type. A number opens the clients / SPOCs behind it, a stage's number its SPOCs in Mail
-// Status, a SPOC's number that person's messages. Not in sift: bot clicks / actual opens and the financial bands.
+// Status, a SPOC's number that person's messages. Not in sift: bot clicks / actual opens.
 
 'use client';
 
@@ -41,6 +42,9 @@ type Tot = {
   meet: number;
 };
 type LV = { label: string; value: number };
+/** the client's band of IT expenses / paid-up / authorised capital */
+type FinKey = 'itBand' | 'paidBand' | 'authBand';
+const NO_FIGURE = 'Not available';
 interface PP {
   empty: boolean;
   campaignList: { id: string; name: string; date: string }[];
@@ -54,6 +58,12 @@ interface PP {
     byState: LV[];
     byCategory: LV[];
     byDesignation: LV[];
+    /** null = this person may not see the figures */
+    financial: {
+      known: number;
+      measures: { key: FinKey; label: string }[];
+      bands: ({ label: string } & Partial<Record<FinKey, number>>)[];
+    } | null;
   };
   post: {
     totals: Tot;
@@ -62,7 +72,8 @@ interface PP {
     stages: { stage: string; sent: number; del: number; open: number; click: number }[];
     daily: { date: string; sent: number; replies: number }[];
   };
-  segments: Record<'type' | 'state' | 'category' | 'designation', ({ label: string } & Tot)[]>;
+  segments: Record<'type' | 'state' | 'category' | 'designation', ({ label: string } & Tot)[]> &
+    Partial<Record<FinKey, ({ label: string } & Tot)[]>>;
   campaigns: ({
     id: string;
     name: string;
@@ -71,7 +82,7 @@ interface PP {
     status: string;
     createdBy: string;
   } & Tot)[];
-  clients: {
+  clients: ({
     id: string;
     name: string;
     type: string;
@@ -90,7 +101,7 @@ interface PP {
     waSpocs: number;
     waSent: number;
     waRep: number;
-  }[];
+  } & Partial<Record<FinKey, string>>)[];
   spocs: {
     id: string;
     clientId: string;
@@ -153,9 +164,21 @@ const SEGS: [keyof PP['segments'], string][] = [
   ['state', 'State'],
   ['category', 'CSR category'],
   ['designation', 'Designation'],
+  ['itBand', 'IT Expenses'],
+  ['paidBand', 'Paid-up Capital'],
+  ['authBand', 'Authorised Capital'],
 ];
+const FIN_KEYS: FinKey[] = ['itBand', 'paidBand', 'authBand'];
+const finLabel = (k: string | undefined) =>
+  FIN_KEYS.includes(k as FinKey) ? `${SEGS.find(([s]) => s === k)![1]}: ` : '';
 type Outcome = 'sent' | 'del' | 'open' | 'click' | 'rep' | 'meet';
-type CliFilter = { m?: Outcome; dim?: 'type' | 'state' | 'category'; val?: string };
+type CliFilter = {
+  m?: Outcome;
+  dim?: 'type' | 'state' | 'category' | FinKey;
+  val?: string;
+  /** only clients with a financial figure */
+  fin?: boolean;
+};
 type SpocFilter = {
   wa?: 'sent' | 'del' | 'read' | 'rep' | 'fail' | 'none';
   des?: string;
@@ -351,6 +374,7 @@ export function PostCampaignPane({
       c =>
         (!cf.m || c[cf.m] > 0) &&
         (!cf.dim || c[cf.dim] === cf.val) &&
+        (!cf.fin || FIN_KEYS.some(k => c[k] && c[k] !== NO_FIGURE)) &&
         (!ql || `${c.name} ${c.state} ${c.category} ${c.type}`.toLowerCase().includes(ql))
     );
   })();
@@ -380,12 +404,13 @@ export function PostCampaignPane({
     );
   })();
   const camps = (D?.campaigns ?? []).filter(c => !ccm || c[ccm] > 0);
-  const mxRep = Math.max(0.0001, ...(D?.segments[seg] ?? []).map(x => (x.del ? x.rep / x.del : 0)));
+  const segRows = D?.segments[seg] ?? [];
+  const mxRep = Math.max(0.0001, ...segRows.map(x => (x.del ? x.rep / x.del : 0)));
   const count: Record<PTab, number | undefined> = D
     ? {
         before: D.pre.clients,
         after: D.post.totals.sent,
-        prepost: D.segments[seg].length,
+        prepost: segRows.length,
         camps: D.campaigns.length,
         clients: D.clients.length,
         details: D.spocs.length,
@@ -546,6 +571,15 @@ export function PostCampaignPane({
                 </td>
                 <td />
               </tr>
+              {D.pre.financial && (
+                <tr>
+                  <td>Clients with financials</td>
+                  <td>
+                    <N n={D.pre.financial.known} on={() => toClients({ fin: true })} />
+                  </td>
+                  <td>{ps(D.pre.financial.known, D.pre.clients)} of clients</td>
+                </tr>
+              )}
             </Tbl>
             <div className="grid gap-2 md:grid-cols-2">
               {(
@@ -584,6 +618,25 @@ export function PostCampaignPane({
                   </Card>
                 );
               })}
+              {D.pre.financial && (
+                <Card title="Financial profile - clients per band">
+                  <Tbl heads={['Band', ...D.pre.financial.measures.map(m => m.label)]}>
+                    {D.pre.financial.bands.map(b => (
+                      <tr key={b.label}>
+                        <td>{b.label}</td>
+                        {D.pre.financial!.measures.map(m => (
+                          <td key={m.key}>
+                            <N
+                              n={b[m.key] ?? 0}
+                              on={() => toClients({ dim: m.key, val: b.label })}
+                            />
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </Tbl>
+                </Card>
+              )}
             </div>
           </div>
         )}
@@ -602,7 +655,7 @@ export function PostCampaignPane({
         {D && tab === 'prepost' && (
           <div className="space-y-2">
             <div className="flex flex-wrap gap-1">
-              {SEGS.map(([k, l]) => (
+              {SEGS.filter(([k]) => D.segments[k]).map(([k, l]) => (
                 <PickPill key={k} on={seg === k} onClick={() => setSeg(k)}>
                   {l}
                 </PickPill>
@@ -626,7 +679,7 @@ export function PostCampaignPane({
                 'Meetings',
               ]}
             >
-              {D.segments[seg].map(x => {
+              {segRows.map(x => {
                 const go =
                   seg === 'designation'
                     ? () => toSpocs({ des: x.label })
@@ -798,7 +851,7 @@ export function PostCampaignPane({
 
         {D && tab === 'clients' && (
           <div className="space-y-1">
-            {(cf.m || cf.dim || camp) && (
+            {(cf.m || cf.dim || cf.fin || camp) && (
               <p>
                 Showing clients {cf.m && <b>{OUT_LABEL[cf.m]}</b>}
                 {camp && (
@@ -810,10 +863,14 @@ export function PostCampaignPane({
                 {cf.dim && (
                   <>
                     {' '}
-                    · <b>{cf.val}</b>
+                    ·{' '}
+                    <b>
+                      {finLabel(cf.dim)}
+                      {cf.val}
+                    </b>
                   </>
-                )}{' '}
-                ·{' '}
+                )}
+                {cf.fin && <b>with financials</b>} ·{' '}
                 <button
                   type="button"
                   className="text-blue-700 hover:underline dark:text-blue-400"

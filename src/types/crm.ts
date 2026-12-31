@@ -72,6 +72,8 @@ export interface ClientCsrInfo {
   foundationWebsite: string | null;
   updatedAt: string;
 }
+/** CASPA dep_category of a government body */
+export type DepartmentCategory = 'Skilling' | 'SPSU' | 'CPSU';
 /** add-on: government body (B2G) */
 export interface ClientGovtInfo {
   level: GovtLevel | null;
@@ -80,6 +82,7 @@ export interface ClientGovtInfo {
   nodalMinistry: { id: string; name: string } | null;
   ministryName: string | null;
   departmentName: string | null;
+  departmentCategory: DepartmentCategory | null;
   stateSkillBody: string | null;
   sector: string | null;
   skillFamily: string | null;
@@ -494,6 +497,7 @@ export interface ClientInput {
     nodalMinistryId: string | null;
     ministryName: string | null;
     departmentName: string | null;
+    departmentCategory: DepartmentCategory | null;
     stateSkillBody: string | null;
     sector: string | null;
     skillFamily: string | null;
@@ -569,6 +573,8 @@ export interface Spoc {
       isListed: boolean | null;
       yearOfIncorporation: number | null;
       subCategory: string | null;
+      /** filled in afterwards, only while the CIN Number column is shown */
+      cin?: string | null;
     } | null;
     csr?: {
       latestFy: string | null;

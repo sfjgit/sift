@@ -10,7 +10,7 @@
 
 import { clientRelevance } from '@/features/clients/relevance';
 import { useState, type ReactNode } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { UserAvatar } from '@/components/common/UserAvatar';
 import { CLIENT_STATUS } from '@/components/common/badges';
 import { EnumPicker, LookupPicker, MasterPicker } from '@/components/pickers/pickers';
@@ -22,7 +22,11 @@ import {
   InlineText,
   Empty,
 } from '@/components/record/InlineField';
-import { AssignClientsDialog } from '@/features/clients/AssignClientsDialog';
+import {
+  AssignClientsDialog,
+  lineSalesQuery,
+  type AssignLine,
+} from '@/features/clients/AssignClientsDialog';
 import { ENTITY_TYPE } from '@/features/clients/columns';
 import { usePermissions } from '@/features/auth/usePermissions';
 import { ClientKeyStar, CsrEligibleToggle, ProjectTags } from '@/features/marks/SalesMarks';
@@ -108,6 +112,12 @@ const LEVEL_OPTIONS = (Object.keys(GOVT_LEVEL) as GovtLevel[]).map(v => ({
 export const PRIORITY: Record<'H' | 'M' | 'L', string> = { H: 'High', M: 'Medium', L: 'Low' };
 const PRIORITY_OPTIONS = (['H', 'M', 'L'] as const).map(v => ({ value: v, label: PRIORITY[v] }));
 
+// CASPA dep_category: skilling department, state or central public sector undertaking
+const DEPARTMENT_OPTIONS = (['Skilling', 'SPSU', 'CPSU'] as const).map(v => ({
+  value: v,
+  label: v,
+}));
+
 /** the government add-on (B2G bodies) — tier, type, ministry, procurement */
 function GovtFields({
   client,
@@ -158,6 +168,14 @@ function GovtFields({
         ) : null}
         {text('Ministry', 'ministryName', g?.ministryName)}
         {text('Department', 'departmentName', g?.departmentName)}
+        <InlinePick
+          label="Department category"
+          value={g?.departmentCategory ?? null}
+          display={g?.departmentCategory ?? undefined}
+          canEdit={canEdit}
+          onSave={govt('departmentCategory')}
+          render={p => <EnumPicker options={DEPARTMENT_OPTIONS} {...p} />}
+        />
         {text('State skill body', 'stateSkillBody', g?.stateSkillBody)}
         {text('Sector', 'sector', g?.sector)}
         {text('Scheme type', 'schemeType', g?.schemeType)}
@@ -183,7 +201,9 @@ export function ClientInfo({ client }: { client: ClientDetail }) {
   const rel = clientRelevance(client);
   const { can } = usePermissions();
   const qc = useQueryClient();
-  const [assigning, setAssigning] = useState(false);
+  const [assigning, setAssigning] = useState<AssignLine | null>(null);
+  const isB2b = client.businessUnit?.name === 'B2B';
+  const lines = useQuery({ ...lineSalesQuery(client.id), enabled: isB2b });
   const canEdit = can('clients.update');
   const sales = client.assignments.filter(a => a.role !== 'DEVELOPER');
   const devs = client.assignments.filter(a => a.role === 'DEVELOPER');
@@ -644,7 +664,7 @@ export function ClientInfo({ client }: { client: ClientDetail }) {
             {can('clients.assign') && (
               <button
                 type="button"
-                onClick={() => setAssigning(true)}
+                onClick={() => setAssigning('CSR')}
                 className="text-[12.5px] font-medium text-primary hover:underline"
               >
                 {sales.length ? 'Change' : 'Assign'}
@@ -652,6 +672,41 @@ export function ClientInfo({ client }: { client: ClientDetail }) {
             )}
           </span>
         </FieldRow>
+        {isB2b &&
+          (['KAAS', 'TAAS'] as const).map(line => {
+            const people = lines.data?.[line] ?? [];
+            const name = line === 'KAAS' ? 'KaaS' : 'TaaS';
+            return (
+              <FieldRow key={line} label={`${name} Assigned Sales`}>
+                <span className="flex flex-wrap items-center gap-2 py-1">
+                  {people.map(u => (
+                    <span key={u.id} className="inline-flex items-center gap-1">
+                      <UserAvatar person={u} size="xs" />
+                      {fullName(u)}
+                    </span>
+                  ))}
+                  {!people.length && (
+                    <Empty>
+                      {lines.isError
+                        ? 'Could not load'
+                        : lines.isPending
+                          ? 'Loading…'
+                          : 'Nobody yet'}
+                    </Empty>
+                  )}
+                  {can('clients.assign') && lines.data && (
+                    <button
+                      type="button"
+                      onClick={() => setAssigning(line)}
+                      className="text-[12.5px] font-medium text-primary hover:underline"
+                    >
+                      {people.length ? 'Change' : 'Assign'}
+                    </button>
+                  )}
+                </span>
+              </FieldRow>
+            );
+          })}
         {devs.length > 0 && (
           <FieldRow label="Developer">
             <span
@@ -682,7 +737,14 @@ export function ClientInfo({ client }: { client: ClientDetail }) {
         <Read label="Last updated" value={fmtDate(client.updatedAt)} />
       </FieldGrid>
 
-      {assigning && <AssignClientsDialog clients={[client]} open onOpenChange={setAssigning} />}
+      {assigning && (
+        <AssignClientsDialog
+          clients={[client]}
+          line={assigning}
+          open
+          onOpenChange={o => !o && setAssigning(null)}
+        />
+      )}
     </div>
   );
 }

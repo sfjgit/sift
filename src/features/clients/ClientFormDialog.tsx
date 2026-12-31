@@ -98,6 +98,7 @@ const schema = z.object({
     orgTypeId: z.string().nullable(),
     ministryName: z.string().trim().max(300),
     departmentName: z.string().trim().max(300),
+    departmentCategory: z.enum(['', 'Skilling', 'SPSU', 'CPSU']),
     stateSkillBody: z.string().trim().max(300),
     sector: z.string().trim().max(200),
     schemeType: z.string().trim().max(100),
@@ -141,6 +142,7 @@ const toDefaults = (c?: ClientDetail | null): Values => ({
     orgTypeId: c?.govt?.orgType?.id ?? null,
     ministryName: c?.govt?.ministryName ?? '',
     departmentName: c?.govt?.departmentName ?? '',
+    departmentCategory: c?.govt?.departmentCategory ?? '',
     stateSkillBody: c?.govt?.stateSkillBody ?? '',
     sector: c?.govt?.sector ?? '',
     schemeType: c?.govt?.schemeType ?? '',
@@ -521,6 +523,25 @@ export function ClientFormDialog({
             />
             <TextField form={form} name="govt.departmentName" label="Department" />
           </FormGrid>
+          <Field label="Department category" htmlFor="govt.departmentCategory">
+            <Controller
+              control={form.control}
+              name="govt.departmentCategory"
+              render={({ field }) => (
+                <Segmented<string>
+                  value={field.value}
+                  onChange={field.onChange}
+                  options={[
+                    { value: '', label: 'Not set' },
+                    { value: 'Skilling', label: 'Skilling' },
+                    { value: 'SPSU', label: 'SPSU' },
+                    { value: 'CPSU', label: 'CPSU' },
+                  ]}
+                  className="self-start"
+                />
+              )}
+            />
+          </Field>
           <FormGrid>
             <TextField
               form={form}
