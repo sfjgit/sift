@@ -238,7 +238,7 @@ test('weekly review opens and past weeks are read-only', async ({ page }) => {
   const prev = page.getByRole('button', { name: 'Previous week' });
   if (await prev.count()) {
     await prev.click();
-    await expect(page.getByText(/Week \d+, \d{4}/)).toBeVisible();
+    await expect(page.getByText(/^W\d$/)).toBeVisible();
     await expectNoCrash(page);
   }
 });

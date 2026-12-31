@@ -140,6 +140,8 @@ import {
   type SpocSort,
 } from './columns';
 import { WS_ACCESS_TABLE } from './ColumnChooser';
+import { SegmentTabs } from './SegmentTabs';
+import { isDepTab, tabOf, tabPatch, useDepTabs, useTabUnits, withTab } from './segTabs';
 import { useHiddenColumns } from '@/features/columnAccess/useHiddenColumns';
 import {
   DES_PRIORITY_TOKEN,
@@ -428,6 +430,7 @@ export function CommandView() {
   const slId = u.sl;
   const mark = u.mark as Mark;
   const seg = u.seg as Segment;
+  const units = useTabUnits();
   const limit = u.limit;
   const page = u.page;
   const search = u.q;
@@ -713,7 +716,14 @@ export function CommandView() {
   const setSlice = (patch: Partial<typeof WS_DEFAULTS>) => setU({ ...patch, page: 1 });
   const setPage = (p: number) => setU({ page: Math.max(1, p) });
   const setOwner = (o: Owner) => setSlice({ owner: o });
-  const setBuId = (v: string | null) => setSlice({ bu: v });
+  // a tab of the other business unit does not come along (CASPA depSegSync)
+  const setBuId = (v: string | null) =>
+    setSlice({
+      bu: v,
+      subCategory: u.subCategory.filter(c => !isDepTab(c)),
+      ...(v !== null &&
+        v === units.b2g && { seg: '', desig: u.desig.filter(d => d !== DES_PRIORITY_TOKEN) }),
+    });
   const setSlId = (v: string | null) => setSlice({ sl: v });
   const setMark = (m: Mark) => setSlice({ mark: m });
   const setLimit = (n: number) => setSlice({ limit: n });
@@ -962,20 +972,26 @@ export function CommandView() {
     enabled: view === 'spocs' && cinShown && cinClients.length > 0,
     staleTime: 60_000,
   });
-  const spocListMerged = useMemo(() => {
+  // from the answers only, not the query objects (new on every render): new rows redraw the grid
+  const spocRows = useMemo(() => {
     const ex = spocExtras.data;
-    if (!spocList.data || (!ex && !cins.data)) return spocList;
+    if (!spocList.data || (!ex && !cins.data)) return spocList.data;
     return {
-      ...spocList,
-      data: {
-        ...spocList.data,
-        data: spocList.data.data.map(r => {
-          const row = ex?.[r.id] ? { ...r, ...ex[r.id] } : r;
-          return cins.data ? withCin(row, cins.data) : row;
-        }),
-      },
+      ...spocList.data,
+      data: spocList.data.data.map(r => {
+        const row = ex?.[r.id] ? { ...r, ...ex[r.id] } : r;
+        return cins.data ? withCin(row, cins.data) : row;
+      }),
     };
-  }, [spocList, spocExtras.data, cins.data]);
+  }, [spocList.data, spocExtras.data, cins.data]);
+  const spocListMerged = {
+    data: spocRows,
+    isLoading: spocList.isLoading,
+    isFetching: spocList.isFetching,
+    isPlaceholderData: spocList.isPlaceholderData,
+    error: spocList.error,
+    refetch: spocList.refetch,
+  };
   /** every row of the slice for the table's ⋯ export, with the columns that load after the list */
   const exportRows = async (p: ListParams) => {
     // the slice wins: the table's own (empty) search must not clear the dashboard's
@@ -1144,6 +1160,9 @@ export function CommandView() {
     return () => clearTimeout(t);
   }, [activityLine]);
   const segFiltered = !!filterQs || !!buId || !!slId || owner !== 'all';
+  const tab = tabOf(spocParams, units);
+  // developers start on the priority designations when a tab brings them back to B2B
+  const prioBack = user?.caspaUserType === 35 && !u.desAll;
 
   // the Leads board + Call priority open from the funnel buttons; carry the dashboard's owner and
   // its whole filter slice (panel filters + BU + SL + segment) so the board shows the same count
@@ -1168,12 +1187,29 @@ export function CommandView() {
     enabled: canSpocs && controls && listIn,
     placeholderData: keepPreviousData,
   });
+  // on B2G the industry tabs lead back to B2B, so they count there
+  const industryParams = useMemo(
+    () => ({
+      ...withTab(segParams, 'it', { b2g: units.b2g, b2b: units.b2b }, prioBack),
+      segment: undefined,
+    }),
+    [segParams, units.b2g, units.b2b, prioBack]
+  );
   const segCounts = useQuery({
-    queryKey: ['spocs', 'segments', segParams],
-    queryFn: () => spocsApi.segments(segParams),
+    queryKey: ['spocs', 'segments', industryParams],
+    queryFn: () => spocsApi.segments(industryParams),
     enabled: canSpocs && segFiltered && listIn,
     placeholderData: keepPreviousData,
   });
+  const depTabs = useDepTabs(segParams, units, canSpocs && controls && listIn);
+  const onB2g = !!units.b2g && buId === units.b2g;
+  /** SPOCs behind a tab = what its click lists */
+  const behind = (value: string): number | undefined => {
+    if (isDepTab(value)) return depTabs.data?.counts[value];
+    if (!value && onB2g) return depTabs.data?.counts.all;
+    const of = SEGMENTS.find(t => t.value === value)!.of;
+    return segFiltered ? segCounts.data?.[of] : scope.data?.segments[of];
+  };
 
   const list = view === 'spocs' ? spocList : clientList;
   const total = (view === 'spocs' ? spocList.data?.meta.total : clientList.data?.meta.total) ?? 0;
@@ -1317,7 +1353,7 @@ export function CommandView() {
         onEdited: () => void qc.invalidateQueries({ queryKey: ['coverage'] }),
         actions: s => (
           <RowActionsButton
-            items={menuItems(spocMenuRef.current, s)}
+            items={() => menuItems(spocMenuRef.current, s)}
             label={[s.firstName, s.lastName].filter(Boolean).join(' ')}
           />
         ),
@@ -1394,7 +1430,7 @@ export function CommandView() {
         onOpen: (client, what) => setSummaryPop({ client, what }),
         groups: viewGroups,
         actions: r => (
-          <RowActionsButton items={menuItems(clientMenuRef.current, r)} label={r.name} />
+          <RowActionsButton items={() => menuItems(clientMenuRef.current, r)} label={r.name} />
         ),
       }),
     [summaryRows, summaryAvailable, viewGroups]
@@ -1404,6 +1440,7 @@ export function CommandView() {
     data: clientList.data ? { data: clientList.data.rows, meta: clientList.data.meta } : undefined,
     isLoading: clientList.isLoading,
     isFetching: clientList.isFetching,
+    isPlaceholderData: clientList.isPlaceholderData,
     error: clientList.error,
     refetch: clientList.refetch,
   };
@@ -1758,38 +1795,16 @@ export function CommandView() {
       {/* ── CASPA's segment tabs, and the TOTAL / FILTERED pair beside them ── */}
       {controls && (
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Segment">
-            {SEGMENTS.filter(t => t.value !== 'itexp' || isSuperAdmin).map(t => {
-              const n = segFiltered ? segCounts.data?.[t.of] : scope.data?.segments[t.of];
-              // a tab with nothing behind it is shown, not hidden: people ask where it went.
-              // CASPA does the same with its IMPL_AVAILABLE / ITEXP_AVAILABLE flags.
-              const empty =
-                (segFiltered ? segCounts.isSuccess : scope.isSuccess) && n === 0 && t.value !== '';
-              return (
-                <button
-                  key={t.value || 'all'}
-                  type="button"
-                  disabled={empty}
-                  onClick={() => setSlice({ seg: t.value })}
-                  data-active={seg === t.value}
-                  title={
-                    empty
-                      ? `No SPOCs are marked ${t.label.toLowerCase()} — the CSR role did not come across in the migration`
-                      : undefined
-                  }
-                  className={cn(
-                    'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors',
-                    'hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                    'data-[active=true]:border-primary data-[active=true]:bg-primary data-[active=true]:text-primary-foreground',
-                    empty && 'cursor-not-allowed opacity-40 hover:bg-transparent'
-                  )}
-                >
-                  {t.label}
-                  {n !== undefined && <span className="tabular opacity-70">{fmtNumber(n)}</span>}
-                </button>
-              );
-            })}
-          </div>
+          <SegmentTabs
+            value={tab}
+            // a tab with nothing behind it is shown, not hidden: people ask where it went.
+            // CASPA does the same with its IMPL_AVAILABLE / ITEXP_AVAILABLE flags.
+            tabs={[
+              ...SEGMENTS.filter(t => t.value !== 'itexp' || isSuperAdmin),
+              ...(depTabs.data?.tabs ?? []).map(d => ({ value: d, label: d })),
+            ].map(t => ({ ...t, count: behind(t.value) }))}
+            onPick={v => setSlice(tabPatch(segParams, v, units, prioBack))}
+          />
 
           {/* CASPA leads with these two numbers: what you could see, and what you are seeing */}
           <div className="ml-auto flex items-center gap-4">

@@ -22,7 +22,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 
 /** what a URL can carry. The DEFAULT's type decides how the value is read back. */
 export type UrlValue = string | number | boolean | string[] | null;
@@ -69,7 +69,6 @@ export interface UrlState<T> {
  * object are ignored, which is what you want — a default that moves under you is a bug.
  */
 export function useUrlState<T extends Record<string, UrlValue>>(defaults: T): UrlState<T> {
-  const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
   const liveQs = params.toString();
@@ -127,17 +126,19 @@ export function useUrlState<T extends Record<string, UrlValue>>(defaults: T): Ur
       const url = build(patch, asked.current.at(-1));
       const next = url.split('?')[1] ?? '';
       if (next !== qs || asked.current.length) asked.current.push(next);
-      if (opts?.push) router.push(url, { scroll: false });
-      else router.replace(url, { scroll: false });
+      // The address itself, not the router: router.replace first asks the page server for the page again,
+      // and the click only showed once that was back (31 Dec). Next keeps useSearchParams in step with both.
+      if (opts?.push) window.history.pushState(null, '', url);
+      else window.history.replaceState(null, '', url);
     },
-    [build, router, away, qs]
+    [build, away, qs]
   );
 
   const reset = useCallback(() => {
     if (away) return;
     asked.current = [];
-    router.replace(home, { scroll: false });
-  }, [router, home, away]);
+    window.history.replaceState(null, '', home);
+  }, [home, away]);
 
   return {
     state,

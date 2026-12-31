@@ -347,6 +347,10 @@ export const HOME_PAGES: ManualPage[] = [
         does: 'Narrow to one kind of client, each with its count; a greyed tab has nothing behind it.',
       },
       {
+        label: 'SPSU / CPSU / Skilling tabs',
+        does: 'B2G clients by Department Category. A click switches the business unit to B2G; an industry tab switches it back to B2B. You see the tabs you have B2G contacts in.',
+      },
+      {
         label: 'IT-Expenses tab',
         does: 'Shows only clients with IT expenses on record.',
         superAdmin: true,

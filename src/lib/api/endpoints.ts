@@ -376,6 +376,12 @@ export const spocsApi = {
   facet: (params: object) => api.get<FilterOption[]>('/spocs/facet', params),
   /** the segment tabs' sizes under the filters set (the tab itself left out) */
   segments: (params: object) => api.get<SpocFilterOptions['segments']>('/spocs/segments', params),
+  /** the B2G tabs this person gets, and how many SPOCs are behind each */
+  depTabs: (params: object) =>
+    api.get<{
+      tabs: ('SPSU' | 'CPSU' | 'Skilling')[];
+      counts: Record<'all' | 'SPSU' | 'CPSU' | 'Skilling', number>;
+    }>('/spocs/dep-tabs', params),
   /** CASPA's "Client / SPOC IDs" upload filter: save a list, then send ?idset=<id> */
   createIdList: (body: { name: string; clients: string[]; spocs: string[] }) =>
     api.post<SpocIdListInfo & { skipped: number }>('/spocs/id-lists', body),

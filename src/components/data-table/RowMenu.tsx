@@ -32,9 +32,18 @@ export type RowMenu<T> = (row: T) => (RowMenuItem | false | null | undefined)[];
 export const menuItems = <T,>(menu: RowMenu<T> | undefined, row: T) =>
   (menu?.(row) ?? []).filter(Boolean) as RowMenuItem[];
 
-/** the "⋯" button in the actions column */
-export function RowActionsButton({ items, label }: { items: RowMenuItem[]; label: string }) {
-  if (!items.length) return null;
+/**
+ * the "⋯" button in the actions column. `items` as a function is asked when the menu opens: a row is
+ * drawn once and kept, so a list made while drawing could be an old one by then.
+ */
+export function RowActionsButton({
+  items,
+  label,
+}: {
+  items: RowMenuItem[] | (() => RowMenuItem[]);
+  label: string;
+}) {
+  if (Array.isArray(items) && !items.length) return null;
   return (
     <div data-no-row-click>
       <DropdownMenu>
@@ -49,13 +58,18 @@ export function RowActionsButton({ items, label }: { items: RowMenuItem[]; label
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-48">
-          {items.map(it => (
-            <RowItemDropdown key={it.label} it={it} />
-          ))}
+          <RowItems items={items} />
         </DropdownMenuContent>
       </DropdownMenu>
     </div>
   );
+}
+
+/** drawn only while the menu is open */
+function RowItems({ items }: { items: RowMenuItem[] | (() => RowMenuItem[]) }) {
+  return (typeof items === 'function' ? items() : items).map(it => (
+    <RowItemDropdown key={it.label} it={it} />
+  ));
 }
 
 function RowItemDropdown({ it }: { it: RowMenuItem }) {

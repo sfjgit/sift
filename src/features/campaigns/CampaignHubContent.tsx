@@ -10,6 +10,7 @@
 
 'use client';
 
+import { tabOf, useDepTabs, useTabUnits, withTab } from '@/features/workspace/segTabs';
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
@@ -123,7 +124,11 @@ export function CampaignHubContent({
 }) {
   const [chan, setChan] = useState<Channel>(initialWa ? 'wa' : 'email');
   const [tab, setTab] = useState<Tab>(initialTab ?? 'status');
-  const [seg, setSeg] = useState<string>(String(params.segment ?? ''));
+  const units = useTabUnits();
+  // the tab picked here; until then the dashboard's own
+  const [picked, setSeg] = useState<string | null>(null);
+  const seg = picked ?? tabOf(params, units);
+  const depTabs = useDepTabs(params, units);
   // The Mail Status chip filters WITHIN the hub (CASPA): picking a stage shows those SPOCs here,
   // it does NOT close the hub and bounce to the main roster.
   const [stage, setStage] = useState<string | undefined>(mailStage);
@@ -134,7 +139,10 @@ export function CampaignHubContent({
   const [keyOpen, setKeyOpen] = useState(false);
   const [preset, setPreset] = useState<CreatePreset | undefined>(initialPreset);
 
-  const base = useMemo(() => ({ ...params, segment: seg || undefined }), [params, seg]);
+  const base = useMemo(
+    () => (picked === null ? params : withTab(params, picked, { b2g: units.b2g, b2b: units.b2b })),
+    [params, picked, units.b2g, units.b2b]
+  );
   const hubParams = useMemo(
     () => ({
       ...base,
@@ -196,8 +204,11 @@ export function CampaignHubContent({
           <SegSwitch
             value={seg}
             onChange={setSeg}
-            options={SEGMENTS}
-            title="Split by client industry"
+            options={[
+              ...SEGMENTS,
+              ...(depTabs.data?.tabs ?? []).map((d): [string, string] => [d, d]),
+            ]}
+            title="Split by client industry; SPSU / CPSU / Skilling are B2G clients"
           />
           <PeopleSelect
             facet="handlerId"

@@ -16,7 +16,7 @@
 
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import {
@@ -24,6 +24,7 @@ import {
   getCoreRowModel,
   useReactTable,
   type ColumnOrderState,
+  type Row,
   type RowSelectionState,
   type VisibilityState,
 } from '@tanstack/react-table';
@@ -52,6 +53,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { BodyRow } from './BodyRow';
 import { HeaderFilter, type FacetFetcher } from './HeaderFilter';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -104,6 +106,8 @@ interface QueryLike<T> {
   data?: Paginated<T>;
   isLoading: boolean;
   isFetching: boolean;
+  /** the rows are still the previous filter's (or page's) */
+  isPlaceholderData?: boolean;
   error: unknown;
   refetch: () => unknown;
 }
@@ -200,10 +204,6 @@ const PAGING_KEY = (id: string) => `crm:paging:${id}`;
 
 // spreadsheet colours: tinted header, banded rows, a clear hover (theme-aware)
 const HEAD_BG = 'bg-[color-mix(in_oklch,var(--card),var(--primary)_10%)]';
-const BAND_BG = 'bg-[color-mix(in_oklch,var(--card),var(--primary)_3.5%)]';
-const HOVER_BG = 'hover:bg-[color-mix(in_oklch,var(--card),var(--primary)_9%)]';
-const STICKY_HOVER =
-  'group-hover/row:bg-[color-mix(in_oklch,var(--card),var(--primary)_9%)] group-data-[state=selected]/row:bg-[color-mix(in_oklch,var(--card),var(--accent)_60%)]';
 
 const selectColumn = <T,>(): DataColumn<T> => ({
   id: '__select',
@@ -452,6 +452,8 @@ export function DataTable<T>({
     }
     return out;
   }, [scrollMode, loaded, baseKey, state.page, query.data]);
+  // the old rows stay while the new filter loads — dimmed, so nobody reads them as the answer
+  const stale = !!query.isPlaceholderData && loaded.key !== baseKey;
   const totalPages = query.data?.meta.pages ?? 1;
   const moreToLoad = scrollMode && state.page < totalPages;
   // a row under the last one: when it scrolls into view, load the next page
@@ -564,9 +566,11 @@ export function DataTable<T>({
     const b = from === 'top' ? gridRef.current : topBarRef.current;
     if (a && b && b.scrollLeft !== a.scrollLeft) b.scrollLeft = a.scrollLeft;
   };
+  // not the basket itself: pages hand over a new one on every render, and new columns redraw every row
+  const selectable = !!bulkActions || !!selection;
   const allColumns = useMemo(
-    () => (bulkActions || selection ? [selectColumn<T>(), ...columns] : columns),
-    [bulkActions, selection, columns]
+    () => (selectable ? [selectColumn<T>(), ...columns] : columns),
+    [selectable, columns]
   );
 
   const defaultVisibility = useMemo(() => {
@@ -592,7 +596,7 @@ export function DataTable<T>({
     getCoreRowModel: getCoreRowModel(),
     manualPagination: true,
     manualSorting: true,
-    enableRowSelection: !!bulkActions || !!selection,
+    enableRowSelection: selectable,
     state: {
       rowSelection: rowSel,
       columnVisibility: { ...defaultVisibility, ...state.columnVisibility },
@@ -681,11 +685,26 @@ export function DataTable<T>({
     if (e.metaKey || e.ctrlKey) window.open(href, '_blank');
     else router.push(href);
   };
+  // the rows keep one function for good; it reads the page's latest one
+  const openRef = useRef(open);
+  useEffect(() => {
+    openRef.current = open;
+  });
+  const openRow = useCallback((row: T, e: React.MouseEvent) => openRef.current(row, e), []);
 
   // right-click: which row / cell was hit (set before the menu opens)
   const [ctx, setCtx] = useState<{ row: T; rowId: string; colId: string; text: string } | null>(
     null
   );
+  const menuOn = useCallback((row: Row<T>, e: React.MouseEvent) => {
+    const td = (e.target as HTMLElement).closest('td');
+    setCtx({
+      row: row.original,
+      rowId: row.id,
+      colId: td?.dataset.col ?? '',
+      text: (td?.innerText ?? '').trim(),
+    });
+  }, []);
   const [tipSeen, setTipSeen] = useState(() => {
     if (typeof window === 'undefined') return true;
     try {
@@ -723,6 +742,7 @@ export function DataTable<T>({
       : 0;
   const hasRows = rows.length > 0 || query.isLoading;
   const visibleCols = table.getVisibleLeafColumns();
+  const shownCols = visibleCols.map(c => c.id).join();
   const hasFilters = Object.keys(state.filters).length > 0 || !!state.search;
   const firstDataCol = visibleCols.find(c => c.id !== '__select')?.id;
   // group bands over the headers: runs of neighbouring columns of one group
@@ -755,7 +775,7 @@ export function DataTable<T>({
     table.setColumnVisibility(v => ({ ...v, ...Object.fromEntries(quickIds.map(i => [i, true])) }));
   };
   // the select column is wider when it carries the quick button
-  const selW = quickToggle ? 'w-16' : 'w-9';
+  const selW = quickToggle ? 'w-16 min-w-16' : 'w-9 min-w-9';
   const afterSel = quickToggle ? 'left-16' : 'left-9';
 
   // headers that stay put: select box, ⋯, locked columns (the first one)
@@ -1274,7 +1294,7 @@ export function DataTable<T>({
                       }}
                     >
                       <ContextMenuTrigger asChild disabled={query.isLoading}>
-                        <tbody>
+                        <tbody className={cn('transition-opacity', stale && 'opacity-50')}>
                           {query.isLoading &&
                             Array.from({ length: Math.min(state.limit, 8) }).map((_, i) => (
                               <tr key={`sk-${i}`}>
@@ -1294,64 +1314,26 @@ export function DataTable<T>({
                               </tr>
                             ))}
                           {!query.isLoading &&
-                            table.getRowModel().rows.map((row, i) => (
-                              <tr
-                                key={row.id}
-                                onClick={e => open(row.original, e)}
-                                onContextMenu={e => {
-                                  const td = (e.target as HTMLElement).closest('td');
-                                  setCtx({
-                                    row: row.original,
-                                    rowId: row.id,
-                                    colId: td?.dataset.col ?? '',
-                                    text: (td?.innerText ?? '').trim(),
-                                  });
-                                }}
-                                data-state={row.getIsSelected() ? 'selected' : undefined}
-                                {...(i === 0 ? tourTarget('table-row') : {})}
-                                className={cn(
-                                  'group/row transition-colors',
-                                  (rowHref || onRowClick) && 'cursor-pointer',
-                                  sheet && i % 2 === 1 && BAND_BG,
-                                  sheet ? HOVER_BG : 'hover:bg-accent/40',
-                                  'data-[state=selected]:bg-accent/60'
-                                )}
-                              >
-                                {row.getVisibleCells().map(cell => {
-                                  const meta = cell.column.columnDef.meta;
-                                  const sticky = meta?.sticky || cell.column.id === firstDataCol;
-                                  return (
-                                    <td
-                                      key={cell.id}
-                                      data-col={cell.column.id}
-                                      className={cn(
-                                        'border-b align-middle group-last/row:border-b-0',
-                                        sheet
-                                          ? 'h-12 max-w-80 truncate border-r px-4 py-1.5 last:border-r-0'
-                                          : cn('px-4', compact ? 'h-9 py-1' : 'h-12 py-2'),
-                                        meta?.align === 'right' && 'text-right tabular',
-                                        meta?.align === 'center' && 'text-center',
-                                        cell.column.id === '__select' && cn(selW, 'px-0 pl-3'),
-                                        sticky &&
-                                          cn(
-                                            'sticky z-[1] font-medium',
-                                            sheet && i % 2 === 1 ? BAND_BG : 'bg-card',
-                                            sheet
-                                              ? STICKY_HOVER
-                                              : 'group-hover/row:bg-[color-mix(in_oklch,var(--card),var(--accent)_40%)] group-data-[state=selected]/row:bg-[color-mix(in_oklch,var(--card),var(--accent)_60%)]'
-                                          ),
-                                        cell.column.id === '__select'
-                                          ? 'left-0'
-                                          : sticky &&
-                                              (bulkActions || selection ? afterSel : 'left-0')
-                                      )}
-                                    >
-                                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                                    </td>
-                                  );
-                                })}
-                              </tr>
-                            ))}
+                            table
+                              .getRowModel()
+                              .rows.map((row, i) => (
+                                <BodyRow
+                                  key={row.id}
+                                  row={row}
+                                  index={i}
+                                  selected={row.getIsSelected()}
+                                  columns={allColumns}
+                                  shown={shownCols}
+                                  firstDataCol={firstDataCol}
+                                  stickyLeft={selectable ? afterSel : 'left-0'}
+                                  selectWidth={selW}
+                                  sheet={sheet}
+                                  compact={compact}
+                                  clickable={!!(rowHref || onRowClick)}
+                                  onOpen={openRow}
+                                  onMenu={menuOn}
+                                />
+                              ))}
                           {/* scroll mode: reaching this row loads the next page */}
                           {moreToLoad && !query.isLoading && (
                             <tr ref={sentinelRef as React.Ref<HTMLTableRowElement>} aria-hidden>
