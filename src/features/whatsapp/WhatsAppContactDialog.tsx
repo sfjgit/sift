@@ -124,15 +124,6 @@ function Progress({ m }: { m: SpocMessage }) {
   );
 }
 
-function Figure({ n, label, tone }: { n: number; label: string; tone?: string }) {
-  return (
-    <span className="flex items-baseline gap-1.5">
-      <b className={cn('text-lg tabular-nums', tone)}>{fmtNumber(n)}</b>
-      <span className="text-[12px] text-muted-foreground">{label}</span>
-    </span>
-  );
-}
-
 export function WhatsAppContactDialog({
   spocId,
   name,
@@ -262,26 +253,20 @@ export function WhatsAppContactDialog({
                 </span>
               ) : (
                 <>
-                  <Figure
-                    n={counts.sent}
-                    label={counts.sent === 1 ? 'message sent' : 'messages sent'}
-                  />
-                  <Figure n={counts.delivered} label="delivered" />
-                  <Figure n={counts.read} label="read" tone="text-sky-600 dark:text-sky-400" />
-                  <Figure
-                    n={counts.replied}
-                    label="replied"
-                    tone="text-emerald-600 dark:text-emerald-400"
-                  />
-                  {counts.failed > 0 && (
-                    <Figure n={counts.failed} label="not delivered" tone="text-red-600" />
-                  )}
-                  {last && (
-                    <span className="ml-auto text-[12px] text-muted-foreground">
-                      Last on <b className="text-foreground">{fmtDateTime(last.sentAt)}</b> by{' '}
-                      {last.campaign.createdBy?.name ?? 'the automatic queue'}
-                    </span>
-                  )}
+                  <p className="text-[13px]">
+                    <b>
+                      Messaged {fmtNumber(counts.sent)} time{counts.sent === 1 ? '' : 's'}
+                    </b>
+                    {' · '}delivered {fmtNumber(counts.delivered)} · read {fmtNumber(counts.read)}
+                    {counts.replied > 0 && ` · replied ${fmtNumber(counts.replied)}`}
+                    {counts.failed > 0 && ` · ${fmtNumber(counts.failed)} not delivered`}
+                    {last && (
+                      <>
+                        {' · '}last on <b>{fmtDateTime(last.sentAt)}</b> by{' '}
+                        {last.campaign.createdBy?.name ?? 'the automatic queue'}
+                      </>
+                    )}
+                  </p>
                 </>
               )}
             </section>
@@ -295,11 +280,11 @@ export function WhatsAppContactDialog({
                     <thead>
                       <tr>
                         <th scope="col" className="w-8" />
-                        <th scope="col">When</th>
+                        <th scope="col">Date &amp; Time</th>
                         <th scope="col">Message</th>
-                        <th scope="col">BU · service line</th>
+                        <th scope="col">BU / Service Line</th>
                         <th scope="col">Sent by</th>
-                        <th scope="col">What happened</th>
+                        <th scope="col">Result</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -331,7 +316,7 @@ export function WhatsAppContactDialog({
                                   {m.campaign.wa?.name ?? m.campaign.name}
                                 </span>
                                 <span className="ml-2 inline-flex items-center gap-1 text-[12px] text-primary">
-                                  <Eye className="size-3.5" /> {isOpen ? 'Hide' : 'See it'}
+                                  <Eye className="size-3.5" /> {isOpen ? 'Hide' : 'View message'}
                                 </span>
                               </td>
                               <td className="whitespace-nowrap text-muted-foreground">
@@ -403,7 +388,7 @@ export function WhatsAppContactDialog({
               <section className="flex flex-col gap-2">
                 <div className="flex flex-wrap items-end justify-between gap-2">
                   <div>
-                    <h3 className="text-[13px] font-semibold">Send a WhatsApp</h3>
+                    <h3 className="text-[13px] font-semibold">Send a WhatsApp message</h3>
                     <p className="text-[12px] text-muted-foreground">
                       Only admin-approved messages can start a chat. Each one is shown as it will
                       arrive - the{' '}

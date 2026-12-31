@@ -17,10 +17,11 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  FULLSCREEN_DIALOG,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Pill } from '@/components/common/badges';
-import { Segmented } from '@/components/ui/segmented';
+import { Count, StripTab } from '@/components/caspa/kit';
 import { Spinner } from '@/components/common/states';
 import { MessageLogDialog } from '@/features/campaigns/MessageLog';
 import { spocsApi } from '@/lib/api/endpoints';
@@ -71,8 +72,8 @@ export function SpocActivityDialog({
   const d = q.data;
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
-      <DialogContent className="sm:max-w-5xl">
-        <DialogHeader>
+      <DialogContent className={FULLSCREEN_DIALOG}>
+        <DialogHeader className="shrink-0 border-b px-5 py-3 pr-12">
           <DialogTitle>
             {d ? (
               <Link href={`/spocs/${d.spoc.id}`} className="hover:underline">
@@ -94,15 +95,18 @@ export function SpocActivityDialog({
           </div>
         ) : (
           <>
-            <Segmented
-              value={tab}
-              onChange={setTab}
-              options={(['comment', 'task', 'status', 'emails', 'calendly'] as const).map(t => ({
-                value: t,
-                label: `${LABEL[t]} (${count(d, t)})`,
-              }))}
-            />
-            <div className="crm-box crm-scroll max-h-[60vh]">
+            <div
+              className="flex shrink-0 flex-wrap border-b px-5"
+              role="group"
+              aria-label="Activity"
+            >
+              {(['comment', 'task', 'status', 'emails', 'calendly'] as const).map(t => (
+                <StripTab key={t} on={tab === t} onClick={() => setTab(t)}>
+                  {LABEL[t]} <Count n={count(d, t)} />
+                </StripTab>
+              ))}
+            </div>
+            <div className="crm-box crm-scroll mx-5 my-3 max-h-none! min-h-0">
               <table className="crm-sheet">
                 {tab === 'comment' && (
                   <>
@@ -320,7 +324,7 @@ export function SpocActivityDialog({
               </table>
             </div>
             {tab === 'emails' && d.emails.campaigns.length > 0 && (
-              <div>
+              <div className="shrink-0 px-5 pb-4">
                 <Button size="sm" variant="outline" onClick={() => setLog(true)}>
                   Open the mails with their content
                 </Button>

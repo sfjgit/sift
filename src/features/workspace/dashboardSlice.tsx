@@ -23,6 +23,7 @@ type Slice = typeof SLICE_DEFAULTS;
 /** dashboard state that filters nothing, or that has its own control on the report */
 const NOT_A_FILTER = new Set([
   'owner', 'view', 'bu', 'sl', 'cols', 'sortBy', 'sortDir', 'limit', 'page', 'sel', 'desAll', 'group', 'cq',
+  'clientName',
 ]); // prettier-ignore
 
 /** the link the dashboard gives to a report */

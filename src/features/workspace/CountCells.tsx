@@ -8,18 +8,11 @@
 
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { createContext, use, useState, type ReactNode } from 'react';
+import Link from 'next/link';
 import { GraduationCap, Briefcase, Megaphone } from 'lucide-react';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  FULLSCREEN_DIALOG,
-} from '@/components/ui/dialog';
 import { ClientProgrammesDialog } from '@/features/programmes/Programmes';
-import { ClientCampaigns } from '@/features/clients/detail/ClientCampaigns';
+import { ClientCampaignsDialog } from '@/features/clients/popups/ClientPopups';
 import { MessageLogDialog } from '@/features/campaigns/MessageLog';
 import { WhatsAppContactDialog } from '@/features/whatsapp/WhatsAppContactDialog';
 
@@ -34,6 +27,41 @@ function Fence({ children }: { children: ReactNode }) {
     <span onClick={stop} onDoubleClick={stop} onContextMenu={stop} onKeyDown={stop}>
       {children}
     </span>
+  );
+}
+
+/** the dashboard opens its Client & SPOC history here; a screen without one links to the SPOC's page */
+export const OpenHistory = createContext<
+  ((h: { clientId: string; clientName: string; spocId: string }) => void) | null
+>(null);
+
+/** SPOC name → Client & SPOC history (CASPA). Ctrl / middle click still opens the SPOC's page. */
+export function SpocName({
+  spocId,
+  clientId,
+  clientName,
+  children,
+}: {
+  spocId: string;
+  clientId: string;
+  clientName: string;
+  children: string;
+}) {
+  const open = use(OpenHistory);
+  return (
+    <Link
+      href={`/spocs/${spocId}`}
+      data-no-row-click
+      className="hover:text-primary hover:underline"
+      title={open ? 'Open the Client & SPOC history' : undefined}
+      onClick={e => {
+        if (!open || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        e.preventDefault();
+        open({ clientId, clientName, spocId });
+      }}
+    >
+      {children}
+    </Link>
   );
 }
 
@@ -90,19 +118,11 @@ export function ClientCampaignsCount({
       </button>
       {open && (
         <Fence>
-          <Dialog open onOpenChange={o => !o && setOpen(false)}>
-            <DialogContent className={FULLSCREEN_DIALOG}>
-              <DialogHeader className="shrink-0 border-b px-5 py-3 pr-12">
-                <DialogTitle>Campaigns — {clientName}</DialogTitle>
-                <DialogDescription>
-                  Every email and WhatsApp campaign that reached a SPOC of this client.
-                </DialogDescription>
-              </DialogHeader>
-              <div className="min-h-0 flex-1 overflow-y-auto p-5">
-                <ClientCampaigns clientId={clientId} />
-              </div>
-            </DialogContent>
-          </Dialog>
+          <ClientCampaignsDialog
+            client={{ id: clientId, name: clientName }}
+            reach="sent"
+            onClose={() => setOpen(false)}
+          />
         </Fence>
       )}
     </>

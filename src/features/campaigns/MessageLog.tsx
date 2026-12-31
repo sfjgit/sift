@@ -1,10 +1,10 @@
 // File: MessageLog.tsx
 // Path: src/features/campaigns/MessageLog.tsx
 //
-// A SPOC's campaign history — CASPA's email_history (emailHistOverlay + campaign_content) and the
-// WhatsApp contact pop-up's history (wa_history). Email and WhatsApp tabs; one row per message with
-// when, campaign, stage, sender, status and the provider's events; open a row to read exactly what
-// was sent (subject + body) and any reply. Email HTML renders in a sandboxed frame (no scripts).
+// A SPOC's campaign history — CASPA's Email History (emailHistOverlay + campaign_content): who it is, the
+// client strip, then one row per message in CASPA's columns, so the rows are the number that was clicked
+// (CASPA keeps the follow-ups as columns of one row; here each is its own row with its Stage). WhatsApp has
+// its own tab. "View mail" shows exactly what was sent and any reply. Email HTML renders in a sandboxed frame (no scripts).
 //
 // Cells: MessageLogCell (one count, the SPOC list) and ReachCell (CASPA's ✓ "N campaign mails ›" /
 // ✓ "💬 N WhatsApp msgs ›" under email and mobile, the workspace grid).
@@ -12,16 +12,8 @@
 'use client';
 
 import React, { Fragment, useMemo, useState } from 'react';
-import {
-  CalendarDays,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  Mail,
-  MessageCircle,
-  MessageSquare,
-  X,
-} from 'lucide-react';
+import { CalendarDays, Check, Mail, MessageCircle, MessageSquare, X } from 'lucide-react';
+import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import {
   Dialog,
@@ -31,7 +23,7 @@ import {
   DialogTitle,
   FULLSCREEN_DIALOG,
 } from '@/components/ui/dialog';
-import { Segmented } from '@/components/ui/segmented';
+import { SegSwitch } from '@/components/caspa/kit';
 import { Pill, type Tone } from '@/components/common/badges';
 import { Spinner } from '@/components/common/states';
 import { spocsApi } from '@/lib/api/endpoints';
@@ -42,7 +34,7 @@ import { WaPhone } from '@/features/whatsapp/WaPhone';
 import { Button } from '@/components/ui/button';
 import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon';
 import { cn } from '@/lib/utils';
-import { fmtDateTime } from '@/lib/format';
+import { fmtDateTime, fmtInr, fmtNumber } from '@/lib/format';
 import type { RecipientStatus, SpocMessage } from '@/types/campaigns';
 import { CampaignLink } from '@/features/campaigns/CampaignDetail';
 import { MailFrame } from '@/features/campaigns/TemplatePreview';
@@ -76,6 +68,7 @@ const WA_STATUS: Partial<Record<RecipientStatus, string>> = {
 };
 
 type Tab = 'EMAIL' | 'WHATSAPP';
+const NONE = <span className="text-muted-foreground">-</span>;
 
 /** React events from a portal still bubble to the grid row (double-click opens the SPOC, the cell
  *  starts editing, right-click opens the row menu) — stop them at the dialog */
@@ -319,165 +312,231 @@ export function MessageLogDialog({
     queryKey: ['spoc-messages', spocId],
     queryFn: () => spocsApi.messages(spocId),
   });
+  const head = useQuery({
+    queryKey: ['spoc-history-head', spocId],
+    queryFn: () => spocsApi.historyHead(spocId),
+  });
   const [tab, setTab] = useState<Tab>(initialTab);
   const [open, setOpen] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const { can } = usePermissions();
   const all = useMemo(() => q.data ?? [], [q.data]);
-  const counts = {
-    EMAIL: all.filter(m => m.campaign.channel === 'EMAIL').length,
-    WHATSAPP: all.filter(m => m.campaign.channel === 'WHATSAPP').length,
-  };
-  const rows = all.filter(m => m.campaign.channel === tab);
+  const mails = all.filter(m => m.campaign.channel === 'EMAIL');
+  const was = all.filter(m => m.campaign.channel === 'WHATSAPP');
+  const mail = tab === 'EMAIL';
+  const rows = mail ? mails : was;
+  const sentMails = mails.filter(m => m.sentAt).length;
+  const queued = mails.length - sentMails;
+  const campaigns = new Set(all.filter(m => m.sentAt).map(m => m.campaign.id)).size;
   const at = (m: SpocMessage, t: string) => m.events.find(e => e.type === t)?.at ?? null;
+  const when = (d: string | null) => (d ? fmtDateTime(d) : NONE);
+  const h = head.data;
+  const strip: [string, string | null][] = h
+    ? [
+        ['Client', h.client.name],
+        ['Industry', h.client.industry],
+        ['Client Category', h.client.category],
+        ['CSR Category', h.client.csrCategory],
+        ...(h.client.csrSpentRs !== undefined
+          ? [
+              ['CSR Spent', h.client.csrSpentRs === null ? null : fmtInr(h.client.csrSpentRs)] as [
+                string,
+                string | null,
+              ],
+            ]
+          : []),
+      ]
+    : [];
+  const heads = mail
+    ? [
+        '#', 'Campaign', 'Campaign No', 'Stage', 'Template', 'Subject', 'Created At', 'Created By', 'Sent At',
+        'Status', 'Sent To', 'Sender Email', 'Delivered', 'Opened', 'Clicked', 'Replied', 'Last Event', 'Error',
+      ] // prettier-ignore
+    : ['#', 'Campaign', 'Message', 'Created By', 'Sent At', 'Status', 'Sent To', 'Delivered', 'Read', 'Replied', 'Last Event', 'Error']; // prettier-ignore
 
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
       <DialogContent className={FULLSCREEN_DIALOG}>
-        <DialogHeader className="shrink-0 border-b px-5 py-3 pr-12">
-          <DialogTitle>Campaign history · {spocName}</DialogTitle>
+        <DialogHeader className="shrink-0 px-5 py-3 pr-12">
+          <DialogTitle>{h?.name ?? spocName}</DialogTitle>
           <DialogDescription>
-            Every campaign message, what the provider reported back, and what was actually sent.
+            {[
+              h?.designation,
+              h?.email,
+              q.data && `${fmtNumber(sentMails)} mail${sentMails === 1 ? '' : 's'}`,
+              queued > 0 && `${fmtNumber(queued)} not sent yet`,
+              was.length > 0 &&
+                `${fmtNumber(was.length)} WhatsApp message${was.length === 1 ? '' : 's'}`,
+              q.data && `${fmtNumber(campaigns)} campaign${campaigns === 1 ? '' : 's'}`,
+            ]
+              .filter(Boolean)
+              .join(' · ') || 'Email History'}
           </DialogDescription>
         </DialogHeader>
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-5">
-        <div className="flex items-center gap-2">
-          <Segmented
-            value={tab}
-            onChange={v => {
-              setTab(v);
-              setOpen(null);
-            }}
-            options={[
-              { value: 'EMAIL', label: `✉ Email (${counts.EMAIL})` },
-              { value: 'WHATSAPP', label: `💬 WhatsApp (${counts.WHATSAPP})` },
-            ]}
-          />
-          {tab === 'WHATSAPP' && can('spocs.update') && (
-            <Button size="sm" className="ml-auto" onClick={() => setSending(true)}>
-              <MessageCircle /> Send WhatsApp
-            </Button>
+        <dl className="flex shrink-0 flex-wrap gap-x-9 gap-y-2 border-y bg-muted/50 px-5 py-3">
+          {head.isLoading && <p className="text-[13px] text-muted-foreground">Loading…</p>}
+          {head.isError && (
+            <p className="text-[13px] text-destructive">Could not load the client’s details.</p>
           )}
-        </div>
-        {sending && (
-          <WhatsAppSendDialog
-            spocIds={[spocId]}
-            preview={{ name: spocName.split(' ')[0] ?? spocName }}
-            onClose={() => setSending(false)}
-          />
-        )}
-        {q.isLoading ? (
-          <p className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
-            <Spinner /> Loading…
-          </p>
-        ) : !rows.length ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">
-            No {tab === 'EMAIL' ? 'email' : 'WhatsApp'} messages.
-          </p>
-        ) : (
-          <div className="crm-box crm-scroll max-h-[65vh]">
-            <table className="crm-sheet">
-              <thead className="sticky top-0 z-10">
-                <tr>
-                  <th scope="col" className="w-8" />
-                  <th scope="col">Sent</th>
-                  <th scope="col">Campaign</th>
-                  {tab === 'EMAIL' && <th scope="col">Stage</th>}
-                  <th scope="col">{tab === 'EMAIL' ? 'From → to' : 'To'}</th>
-                  <th scope="col">Created by</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Delivered</th>
-                  <th scope="col">{tab === 'EMAIL' ? 'Opened' : 'Read'}</th>
-                  {tab === 'EMAIL' && <th scope="col">Clicked</th>}
-                  <th scope="col">Replied</th>
-                  <th scope="col">{tab === 'EMAIL' ? 'Subject' : 'Message'}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map(m => {
-                  const isOpen = open === m.id;
-                  const cols = tab === 'EMAIL' ? 12 : 10;
-                  return (
-                    <Fragment key={m.id}>
-                      <tr
-                        className={cn('cursor-pointer', isOpen && 'bg-muted/50')}
+          {strip.map(([label, value]) => (
+            <div key={label}>
+              <dt className="text-[10px] font-bold tracking-wide text-muted-foreground uppercase">
+                {label}
+              </dt>
+              <dd className="text-[13px] font-semibold">
+                {label === 'Client' && h ? (
+                  <Link href={`/clients/${h.client.id}`} className="hover:underline">
+                    {value}
+                  </Link>
+                ) : (
+                  (value ?? '-')
+                )}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <div className="min-h-0 flex-1 overflow-auto px-5 py-3">
+          <div className="mb-3 flex items-center gap-2">
+            <SegSwitch
+              value={tab}
+              onChange={v => {
+                setTab(v as Tab);
+                setOpen(null);
+              }}
+              options={[
+                ['EMAIL', `✉ Email (${fmtNumber(mails.length)})`],
+                ['WHATSAPP', `💬 WhatsApp (${fmtNumber(was.length)})`],
+              ]}
+            />
+            {!mail && can('spocs.update') && (
+              <Button size="sm" className="ml-auto" onClick={() => setSending(true)}>
+                <MessageCircle /> Send WhatsApp
+              </Button>
+            )}
+          </div>
+          {sending && (
+            <WhatsAppSendDialog
+              spocIds={[spocId]}
+              preview={{ name: spocName.split(' ')[0] ?? spocName }}
+              onClose={() => setSending(false)}
+            />
+          )}
+          {q.isLoading ? (
+            <p className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
+              <Spinner /> Loading…
+            </p>
+          ) : q.isError ? (
+            <p className="py-8 text-center text-sm text-destructive">
+              Could not load the history.{' '}
+              <button type="button" className="underline" onClick={() => void q.refetch()}>
+                Try again
+              </button>
+            </p>
+          ) : !rows.length ? (
+            <p className="py-8 text-center text-sm text-muted-foreground">
+              {mail
+                ? 'No campaign mails found for this SPOC'
+                : 'No WhatsApp messages found for this SPOC'}
+            </p>
+          ) : (
+            <div className="crm-box overflow-x-auto">
+              <table className="crm-sheet">
+                <thead>
+                  <tr>
+                    {heads.map(x => (
+                      <th key={x} scope="col">
+                        {x}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((m, i) => {
+                    const isOpen = open === m.id;
+                    const status = mail ? m.status : (WA_STATUS[m.status] ?? m.status);
+                    const why = m.events.find(e => e.reason)?.reason;
+                    const view = (
+                      <button
+                        type="button"
+                        aria-expanded={isOpen}
+                        className="whitespace-nowrap text-primary hover:underline"
                         onClick={() => setOpen(isOpen ? null : m.id)}
                       >
-                        <td className="text-muted-foreground">
-                          {isOpen ? (
-                            <ChevronDown className="size-4" />
-                          ) : (
-                            <ChevronRight className="size-4" />
-                          )}
-                        </td>
-                        <td className="whitespace-nowrap">
-                          {m.sentAt ? fmtDateTime(m.sentAt) : '—'}
-                        </td>
-                        <td className="max-w-56 truncate" title={m.campaign.name}>
-                          <CampaignLink id={m.campaign.id} name={m.campaign.name} />
-                        </td>
-                        {tab === 'EMAIL' && (
-                          <td className="whitespace-nowrap">{STAGE_LABEL[m.stage] ?? m.stage}</td>
-                        )}
-                        <td
-                          className="max-w-64 truncate text-[12px]"
-                          title={`${m.senderEmail ?? ''} → ${m.email ?? m.phone ?? ''}`}
-                        >
-                          {tab === 'EMAIL' ? (
-                            <>
-                              {m.senderEmail ?? '—'} → {m.email ?? '—'}
-                            </>
-                          ) : (
-                            (m.phone ?? '—')
-                          )}
-                        </td>
-                        <td className="whitespace-nowrap">{m.campaign.createdBy?.name ?? '—'}</td>
-                        <td>
-                          <Pill tone={TONE[m.status]}>
-                            {(tab === 'WHATSAPP'
-                              ? (WA_STATUS[m.status] ?? m.status)
-                              : m.status
-                            ).toLowerCase()}
-                          </Pill>
-                        </td>
-                        <td className="whitespace-nowrap text-[12px]">
-                          {fmtDateTime(m.deliveredAt ?? at(m, 'DELIVERED')) || '—'}
-                        </td>
-                        <td className="whitespace-nowrap text-[12px]">
-                          {fmtDateTime(m.openedAt ?? at(m, 'OPENED')) || '—'}
-                        </td>
-                        {tab === 'EMAIL' && (
-                          <td className="whitespace-nowrap text-[12px]">
-                            {fmtDateTime(at(m, 'CLICKED')) || '—'}
+                        {isOpen ? '▾ Hide' : mail ? '📄 View mail' : '👁 View message'}
+                      </button>
+                    );
+                    return (
+                      <Fragment key={m.id}>
+                        <tr className={cn(isOpen && 'bg-muted/50')}>
+                          <td className="tabular">{i + 1}</td>
+                          <td className="min-w-44 font-medium">
+                            <CampaignLink id={m.campaign.id} name={m.campaign.name} />
                           </td>
-                        )}
-                        <td className="whitespace-nowrap text-[12px]">
-                          {fmtDateTime(m.repliedAt) || '—'}
-                        </td>
-                        <td className="max-w-72 truncate" title={m.subject ?? m.body ?? ''}>
-                          {m.subject ??
-                            (m.body ? (
-                              m.body.replace(/<[^>]+>/g, ' ').slice(0, 120)
-                            ) : (
-                              <span className="text-muted-foreground">—</span>
-                            ))}
-                        </td>
-                      </tr>
-                      {isOpen && (
-                        <tr className="bg-muted/30">
-                          <td />
-                          <td colSpan={cols - 1} className="py-3">
-                            <Content m={m} />
+                          {mail && <td className="min-w-32">{m.campaign.campaignNo || NONE}</td>}
+                          {mail && (
+                            <td className="whitespace-nowrap">{STAGE_LABEL[m.stage] ?? m.stage}</td>
+                          )}
+                          <td>
+                            {!mail && m.campaign.wa?.name && (
+                              <span className="mr-2">{m.campaign.wa.name}</span>
+                            )}
+                            {view}
+                          </td>
+                          {mail && (
+                            <td className="max-w-72 min-w-40" title={m.subject ?? ''}>
+                              {m.subject
+                                ? m.subject.length > 70
+                                  ? `${m.subject.slice(0, 70)}…`
+                                  : m.subject
+                                : NONE}
+                            </td>
+                          )}
+                          {mail && (
+                            <td className="whitespace-nowrap">{fmtDateTime(m.createdAt)}</td>
+                          )}
+                          <td className="whitespace-nowrap">
+                            {m.campaign.createdBy?.name ?? NONE}
+                          </td>
+                          <td className="whitespace-nowrap">{when(m.sentAt)}</td>
+                          <td>
+                            <Pill tone={TONE[m.status]}>
+                              {status.charAt(0) + status.slice(1).toLowerCase()}
+                            </Pill>
+                          </td>
+                          <td className="whitespace-nowrap">
+                            {(mail ? m.email : m.phone) || NONE}
+                          </td>
+                          {mail && <td className="whitespace-nowrap">{m.senderEmail || NONE}</td>}
+                          <td className="whitespace-nowrap">
+                            {when(m.deliveredAt ?? at(m, 'DELIVERED'))}
+                          </td>
+                          <td className="whitespace-nowrap">
+                            {when(m.openedAt ?? at(m, 'OPENED'))}
+                          </td>
+                          {mail && <td className="whitespace-nowrap">{when(at(m, 'CLICKED'))}</td>}
+                          <td className="whitespace-nowrap">{when(m.repliedAt)}</td>
+                          <td className="whitespace-nowrap">{when(m.lastEventAt)}</td>
+                          <td className="max-w-64 truncate" title={why ?? ''}>
+                            {why ?? NONE}
                           </td>
                         </tr>
-                      )}
-                    </Fragment>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
+                        {isOpen && (
+                          <tr className="bg-muted/30">
+                            <td />
+                            <td colSpan={heads.length - 1} className="py-3">
+                              <div className="max-w-4xl">
+                                <Content m={m} />
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </DialogContent>
     </Dialog>

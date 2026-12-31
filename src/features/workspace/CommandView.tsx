@@ -21,7 +21,7 @@
 'use client';
 
 import { resolveView } from '@/features/clients/businessViews';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { CALL_STATUS_LABEL, type CallStatus } from '@/types/callPriority';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -118,6 +118,7 @@ import {
 import { ClientHistoryDialog, SpocJourneyDialog } from '@/features/journey/Journey';
 import { ClientProgrammesDialog, CsrSpentDialog } from '@/features/programmes/Programmes';
 import { useDebouncedCallback } from 'use-debounce';
+import { OpenHistory } from './CountCells';
 import { callPriorityApi, coverageApi, spocActivityApi, spocsApi } from '@/lib/api/endpoints';
 import { useUrlState } from '@/lib/nav/url-state';
 import { useUi } from '@/stores/ui';
@@ -405,7 +406,7 @@ const FILTER_SUMMARY: { key: keyof FilterValues; label: string }[] = [
 ];
 
 export function CommandView() {
-  const { can, isSuperAdmin } = usePermissions();
+  const { can, isSuperAdmin, scopeOf } = usePermissions();
   const router = useRouter();
   const qc = useQueryClient();
   const { openSpocDialog } = useUi();
@@ -442,7 +443,14 @@ export function CommandView() {
   const [tableFull, setTableFull] = useState(false);
   // CASPA's WhatsApp icon on a row: one contact, an approved message
   const [journeyFor, setJourneyFor] = useState<{ id: string; name: string } | null>(null);
-  const [historyFor, setHistoryFor] = useState<{ id: string; name: string } | null>(null);
+  const [historyFor, setHistoryFor] = useState<{ id: string; name: string; spocId?: string } | null>(
+    null
+  );
+  const openHistory = useCallback(
+    (h: { clientId: string; clientName: string; spocId: string }) =>
+      setHistoryFor({ id: h.clientId, name: h.clientName, spocId: h.spocId }),
+    []
+  );
   const [waFor, setWaFor] = useState<{
     id: string;
     name: string;
@@ -910,9 +918,29 @@ export function CommandView() {
   // for just the visible ids and merged in a beat later. Every such column is optional on the row, so
   // the table is fully usable before this lands — it only fills those cells.
   const spocRowIds = useMemo(() => spocList.data?.data.map(r => r.id) ?? [], [spocList.data]);
+  const seesAll = scopeOf('spocs.read') === 'ALL';
   const spocExtras = useQuery({
-    queryKey: ['spocs', 'row-extras', spocRowIds],
-    queryFn: () => spocsApi.rowExtras(spocRowIds),
+    queryKey: ['spocs', 'row-extras', 'roster', spocRowIds],
+    queryFn: async () => {
+      if (seesAll) return spocsApi.rowExtras(spocRowIds);
+      // someone who sees only some SPOCs of a client: count the campaigns their pop-up will list
+      const clientOf = new Map(spocList.data?.data.map(r => [r.id, r.client.id]));
+      const [ex, n] = await Promise.all([
+        spocsApi.rowExtras(spocRowIds),
+        spocsApi.clientCampaignCounts([...new Set(clientOf.values())]),
+      ]);
+      return Object.fromEntries(
+        Object.entries(ex).map(([id, x]) => [
+          id,
+          x.campaignsRun
+            ? {
+                ...x,
+                campaignsRun: { ...x.campaignsRun, client: n[clientOf.get(id) ?? ''] ?? 0 },
+              }
+            : x,
+        ])
+      );
+    },
     enabled: view === 'spocs' && spocRowIds.length > 0,
     staleTime: 60_000,
   });
@@ -1569,6 +1597,18 @@ export function CommandView() {
       </div>
 
       {/* ── what the panel is currently narrowing to, and the way out of it ── */}
+      {u.client && (
+        <p className="rounded-md bg-violet-500/10 px-3 py-1.5 text-[13px]">
+          Showing only client <b>{u.clientName || 'picked in the CSR Spent list'}</b> ·{' '}
+          <button
+            type="button"
+            className="font-semibold text-primary hover:underline"
+            onClick={() => setSlice({ client: '', clientName: '' })}
+          >
+            Show all clients
+          </button>
+        </p>
+      )}
       {(activeFilters > 0 || !!u.idset || !!u.mailStage) && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="text-muted-foreground">
@@ -1638,6 +1678,8 @@ export function CommandView() {
               setSlice({
                 ...EMPTY_FILTERS,
                 idset: '',
+                client: '',
+                clientName: '',
                 mailStage: '',
                 ...(prioDefault && { desAll: '1' }),
               })
@@ -2296,6 +2338,7 @@ export function CommandView() {
       )}
 
       {view === 'spocs' ? (
+        <OpenHistory value={openHistory}>
         <DataTable<Spoc>
           id="dashboard-spocs"
           columnPicker
@@ -2327,6 +2370,7 @@ export function CommandView() {
                   : 'Nothing for this owner, business unit or service line.',
           }}
         />
+        </OpenHistory>
       ) : (
         <DataTable<ClientSummaryRow>
           id="dashboard-clients"
@@ -2472,6 +2516,10 @@ export function CommandView() {
             void _d;
             return rest;
           })()}
+          onClient={c => {
+            setCsrList(false);
+            setSlice({ view: 'clients', client: c.id, clientName: c.name });
+          }}
           onClose={() => setCsrList(false)}
         />
       )}
@@ -2486,6 +2534,8 @@ export function CommandView() {
         <ClientHistoryDialog
           clientId={historyFor.id}
           name={historyFor.name}
+          spocId={historyFor.spocId}
+          params={drillParams}
           onClose={() => setHistoryFor(null)}
         />
       )}

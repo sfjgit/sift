@@ -19,12 +19,32 @@ export interface ClientSpocRow extends SpocRow {
   hasMobile: boolean;
 }
 
-/** GET /clients/:id/campaign-report: every e-mail campaign on the client, sent or planned */
+/** GET /spocs/:id/history-head: who the SPOC is and its client (money left out for people who may not see it) */
+export interface SpocHistoryHead {
+  id: string;
+  name: string;
+  designation: string | null;
+  email: string | null;
+  phone: string | null;
+  client: {
+    id: string;
+    name: string;
+    industry: string | null;
+    category: string | null;
+    csrCategory: string | null;
+    csrSpentRs?: number | null;
+    csrFy?: string | null;
+  };
+}
+
+/** GET /clients/:id/campaign-report: every e-mail campaign on the client, sent or planned
+ *  (reach=sent: e-mail and WhatsApp, only what went out) */
 export interface ClientCampaignReport {
   client: { name: string; category: string | null; csrSpentRs: number | null };
   campaigns: {
     id: string;
     name: string;
+    channel: 'EMAIL' | 'WHATSAPP';
     /** names */
     spocs: string[];
     mails: number;

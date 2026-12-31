@@ -121,6 +121,7 @@ function CampaignTables({ d }: { d: ClientCampaignReport }) {
   const [shown, setShown] = useState(PAGE);
   const one = d.spocs.find(s => s.id === only);
   const camps = one ? d.campaigns.filter(c => one.campaigns.includes(c.id)) : d.campaigns;
+  const mails = d.campaigns.some(c => c.channel === 'WHATSAPP') ? 'Messages' : 'Mails';
   const link = (n: number, id: string) =>
     n ? (
       <button
@@ -159,7 +160,7 @@ function CampaignTables({ d }: { d: ClientCampaignReport }) {
               <th>Campaign</th>
               <th className="text-right">SPOCs</th>
               <th>SPOC Names</th>
-              <th className="text-right">Mails</th>
+              <th className="text-right">{mails}</th>
               {STAGES.map(s => (
                 <th key={s} className="text-right" title="SPOCs this stage went to">
                   {s}
@@ -183,7 +184,10 @@ function CampaignTables({ d }: { d: ClientCampaignReport }) {
               <tr key={c.id}>
                 <td className="tabular">{i + 1}</td>
                 <td className="max-w-72 font-medium">
-                  <CampaignLink id={c.id} name={c.name} />
+                  <span className="flex min-w-0 items-center gap-1">
+                    {c.channel === 'WHATSAPP' && <span title="WhatsApp campaign">💬</span>}
+                    <CampaignLink id={c.id} name={c.name} />
+                  </span>
                 </td>
                 <td className="text-right tabular">{fmtNumber(c.spocs.length)}</td>
                 <td className="max-w-72 truncate" title={c.spocs.join(', ')}>
@@ -231,7 +235,7 @@ function CampaignTables({ d }: { d: ClientCampaignReport }) {
               <th>Service Line</th>
               <th className="text-right">CSR Spent (latest)</th>
               <th className="text-right">Campaigns</th>
-              <th className="text-right">Mails</th>
+              <th className="text-right">{mails}</th>
               {STAGES.map(s => (
                 <th
                   key={s}
@@ -294,14 +298,17 @@ function CampaignTables({ d }: { d: ClientCampaignReport }) {
 
 export function ClientCampaignsDialog({
   client,
+  reach = 'email',
   onClose,
 }: {
   client: { id: string; name: string };
+  /** 'sent': e-mail and WhatsApp campaigns that went out; 'email': e-mail campaigns, planned ones too */
+  reach?: 'email' | 'sent';
   onClose: () => void;
 }) {
   const q = useQuery({
-    queryKey: ['client-campaign-report', client.id],
-    queryFn: () => spocsApi.clientCampaignReport(client.id),
+    queryKey: ['client-campaign-report', client.id, reach],
+    queryFn: () => spocsApi.clientCampaignReport(client.id, reach),
   });
   const d = q.data;
   return (
@@ -310,7 +317,9 @@ export function ClientCampaignsDialog({
       meta={
         d
           ? `${plural(d.campaigns.length, 'campaign')} run on this client · ${plural(d.spocs.length, 'SPOC')}`
-          : 'Email campaigns run on this client'
+          : reach === 'sent'
+            ? 'Email and WhatsApp campaigns run on this client'
+            : 'Email campaigns run on this client'
       }
       q={q}
       onClose={onClose}

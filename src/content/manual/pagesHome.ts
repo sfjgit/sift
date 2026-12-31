@@ -503,7 +503,7 @@ export const HOME_PAGES: ManualPage[] = [
       },
       {
         label: '💰 CSR Spent',
-        does: 'Lists the clients behind the current filters with their CSR spent (the CSR FY filter, else the latest year).',
+        does: 'Lists the clients behind the current filters with their CSR spent (the CSR FY filter, else the latest year), the total, a search and Export CSV. Click a client to see only that client on the dashboard; “Show all clients” above the figures brings the rest back.',
         perm: 'client_financials.read',
       },
       {
@@ -530,6 +530,22 @@ export const HOME_PAGES: ManualPage[] = [
       {
         label: 'Double-click a row',
         does: 'Opens that SPOC (or, in Clients view, that client).',
+      },
+      {
+        label: 'SPOC name',
+        does: 'Opens the Client & SPOC history: the client’s journey and next step, what has happened as numbers (click one to see those), and the Timeline, SPOCs, Meetings, Campaigns and WhatsApp behind them. Switch between this dashboard’s SPOCs and all SPOCs of the client. Hold Ctrl while clicking to open the SPOC’s own page.',
+      },
+      {
+        label: 'Email History, SPOC Campaigns',
+        does: 'Opens every mail and WhatsApp message to that SPOC, one per row, under the client’s details. “View mail” shows exactly what was sent and any reply.',
+      },
+      {
+        label: 'Client Campaigns',
+        does: 'Opens the campaigns sent to the client’s SPOCs that you may see, stage by stage, and those SPOCs below. Click a SPOC’s number to see only its campaigns.',
+      },
+      {
+        label: 'Comments, Tasks, Sales Status',
+        does: 'Opens the SPOC’s activity full screen, with a tab for each and its count.',
       },
       {
         label: 'Right-click a row, or its ⋯ button',

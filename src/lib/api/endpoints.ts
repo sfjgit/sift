@@ -347,6 +347,9 @@ export const spocsApi = {
    *  sales, comments, open tasks, CASPA ids, programs, campaigns-run) for one visible page of ids */
   rowExtras: (ids: string[]) =>
     api.post<Record<string, SpocRowExtras>>('/spocs/row-extras', { ids }),
+  /** clientId → campaigns to the client's SPOCs this person may see */
+  clientCampaignCounts: (clientIds: string[]) =>
+    api.post<Record<string, number>>('/spocs/client-campaign-counts', { clientIds }),
   /** what goes IN the filter dropdowns — the values the data actually holds */
   filterOptions: () => api.get<SpocFilterOptions>('/spocs/filter-options'),
   /** one dropdown's values under every OTHER filter set (CASPA's faceted filter_options) */
@@ -401,10 +404,14 @@ export const spocsApi = {
       ...params,
       clientId,
     }),
-  clientCampaignReport: (clientId: string) =>
+  /** reach 'sent' = e-mail and WhatsApp, only what went out (the roster's Client Campaigns count) */
+  clientCampaignReport: (clientId: string, reach: 'email' | 'sent' = 'email') =>
     api.get<import('@/types/clientReach').ClientCampaignReport>(
-      `/clients/${clientId}/campaign-report`
+      `/clients/${clientId}/campaign-report`,
+      { reach }
     ),
+  historyHead: (id: string) =>
+    api.get<import('@/types/clientReach').SpocHistoryHead>(`/spocs/${id}/history-head`),
   clientWhatsapp: (clientId: string) =>
     api.get<import('@/types/clientReach').ClientWhatsappRow[]>(`/clients/${clientId}/whatsapp`),
   /** CASPA csrListOverlay: clients behind these SPOCs with their CSR Spent (picked FY, else latest) */

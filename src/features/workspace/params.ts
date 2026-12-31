@@ -75,6 +75,9 @@ export const WS_DEFAULTS = {
   desig: [] as string[],
   // CASPA's uploaded client / SPOC id list (a SpocIdList id)
   idset: '',
+  // one client only, picked in the CSR Spent list (CASPA "Showing only client X"); its name is for the line on screen
+  client: '',
+  clientName: '',
   // CASPA's WhatsApp filter + Mail Status chip (E2): fresh | s0…s5
   mailStage: '',
   waSt: '',
@@ -153,6 +156,7 @@ export function spocParamsFromState(u: WsState, extra: SpocParamsExtra = {}): Pa
     prog: u.prog.length ? u.prog.join(',') : undefined,
     segment: u.seg || undefined,
     idset: u.idset || undefined,
+    clientId: u.client || undefined,
     mailStage: u.mailStage || undefined,
     waSt: u.waSt || undefined,
     waM: u.waM || undefined,

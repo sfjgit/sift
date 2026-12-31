@@ -28,11 +28,51 @@ export interface JourneyItem {
     mqlId?: string;
     mqlFile?: 'sift' | 'caspa' | null;
   };
+  /** a mail or a WhatsApp: what the history counts by (a queued one is not a sent one) */
+  msg?: {
+    campaign: string;
+    sent: boolean;
+    delivered: boolean;
+    opened: boolean;
+    clicked: boolean;
+    status: string;
+  };
+}
+
+export interface JourneyMeeting {
+  id: string;
+  at: string;
+  spoc: { id: string; name: string } | null;
+  mode: string | null;
+  status: string | null;
+  proposal: string | null;
+  amountRs: number | null;
+  addedBy: string | null;
+  takenBy: string | null;
+  remarks: string | null;
 }
 
 /** GET /clients/:id/history — CASPA "Client & SPOC history" */
 export interface ClientHistory {
-  client: { id: string; name: string };
+  client: {
+    id: string;
+    name: string;
+    category: string | null;
+    industry: string | null;
+    csrCategory: string | null;
+    place: string | null;
+    sales: string[];
+    assignedTo: string[];
+    /** only for people who may see client figures */
+    money?: {
+      csrSpentRs: number | null;
+      csrFy: string | null;
+      itExpenses: string | null;
+      authorisedCategory: string | null;
+      paidUpRs: number | null;
+      authorisedRs: number | null;
+    };
+  };
   spocs: {
     id: string;
     name: string;
@@ -40,9 +80,17 @@ export interface ClientHistory {
     leadStage: string;
     callStatus: string | null;
     events: number;
+    email: string | null;
+    phone: string | null;
+    linkedin: string | null;
+    state: string | null;
+    bu: string;
+    sl: string;
+    owner: string | null;
   }[];
   totals: Record<JourneyKind, number>;
   items: JourneyItem[];
+  meetings: JourneyMeeting[];
 }
 
 /** GET /spocs/:id/journey — CASPA lead journey */

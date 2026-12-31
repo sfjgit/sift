@@ -21,8 +21,10 @@ import {
   ProgrammeCount,
   ClientCampaignsCount,
   MailHistoryButton,
+  SpocName,
   WaHistoryButton,
 } from './CountCells';
+import { typedMoney } from './typedMoney';
 import { Pill } from '@/components/common/badges';
 import { CALL_STATUS_LABEL, callTone } from '@/types/callPriority';
 import type { Spoc } from '@/types/crm';
@@ -104,20 +106,6 @@ export const crore = (v: string | number | null | undefined) => {
   return `₹${fmtNumber(n)}`;
 };
 
-/** CASPA capFmt: these two were typed as text there, some with units; a bare number reads ₹2,535.2 Cr */
-const typedMoney = (raw: string | null | undefined) => {
-  const t = (raw ?? '').trim();
-  if (!t || ['-', 'na', 'n/a', 'null', '0'].includes(t.toLowerCase())) return dash;
-  const n = Number(t.replace(/[,₹\s]/g, ''));
-  if (!Number.isFinite(n) || n <= 0) return <span>{t}</span>;
-  const r = (x: number) => (Math.round(x * 100) / 100).toLocaleString('en-IN');
-  return (
-    <span title={fmtInr(n)}>
-      {n >= 1e7 ? `₹${r(n / 1e7)} Cr` : n >= 1e5 ? `₹${r(n / 1e5)} L` : fmtInr(n)}
-    </span>
-  );
-};
-
 const fullName = (s: Spoc) => [s.firstName, s.lastName].filter(Boolean).join(' ') || '—';
 
 export const ALL_COLUMNS: SpocColumn[] = [
@@ -129,9 +117,9 @@ export const ALL_COLUMNS: SpocColumn[] = [
     // right answer, and a migration full of stray quotes is the wrong place to guess
     edit: { fields: ['firstName', 'lastName'], hints: ['First', 'Last'], width: 'w-[7rem]' },
     cell: s => (
-      <Link href={`/spocs/${s.id}`} className="hover:text-primary" data-no-row-click>
+      <SpocName spocId={s.id} clientId={s.client.id} clientName={s.client.name}>
         {fullName(s)}
-      </Link>
+      </SpocName>
     ),
   },
   {

@@ -78,7 +78,13 @@ export function spocGridColumns({
             locked: c.key === 'name' || undefined,
             sticky: c.key === 'name' || undefined,
             headerFilter: c.headerFilter,
-            exportValue: s => nodeText(c.cell(s)) || null,
+            // the name and the client are links, which nodeText cannot read
+            exportValue: s =>
+              (c.key === 'name'
+                ? `${s.firstName} ${s.lastName ?? ''}`.trim()
+                : c.key === 'client'
+                  ? s.client.name
+                  : nodeText(c.cell(s))) || null,
           },
           cell: ({ row }) => {
             const s = row.original;

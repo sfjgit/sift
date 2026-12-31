@@ -290,3 +290,38 @@ test('the client cards open their own lists, and the WhatsApp filter sits above 
   await expect(row.getByText(/^SPOCs with a WhatsApp message read/)).toBeVisible();
   await expect(page.getByRole('button', { name: '📊 Full report' })).toBeVisible();
 });
+
+test("a row's pop-ups list what the row counted", async ({ page }) => {
+  await page.addLocatorHandler(
+    page.getByRole('button', { name: 'Later', exact: true }),
+    async later => {
+      await later.click({ timeout: 3000, noWaitAfter: true }).catch(() => {});
+    },
+    { noWaitAfter: true }
+  );
+  await page.goto('/dashboard?owner=all&waSt=sent', { waitUntil: 'domcontentloaded' });
+  await settled(page);
+  const pop = page.getByRole('dialog');
+
+  // SPOC name → the history, on this dashboard's SPOCs; a number shows exactly that many events
+  await page.getByTitle('Open the Client & SPOC history').first().click();
+  await expect(pop.getByRole('heading', { name: /Client & SPOC history/ })).toBeVisible();
+  const kpi = pop.getByRole('button', { name: /^WhatsApp messages: [1-9]/ });
+  await expect(kpi).toBeVisible({ timeout: 45_000 });
+  const n = (await kpi.getAttribute('aria-label'))!.split(': ')[1]!;
+  await kpi.click();
+  await expect(pop.getByText(`Showing only WhatsApp messages (${n})`)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(pop).toHaveCount(0);
+
+  // Client Campaigns → as many campaigns as the cell says
+  const heads = await roster(page).locator('thead tr:last-child th').allInnerTexts();
+  const col = heads.findIndex(h => /^client campaigns/i.test(h.trim())) + 1;
+  const cell = roster(page).locator(`tbody tr td:nth-child(${col}) button`).first();
+  await cell.scrollIntoViewIfNeeded({ timeout: 45_000 });
+  const camps = (await cell.innerText()).trim();
+  await cell.click();
+  await expect(pop.getByText(new RegExp(`^${camps} campaigns? run on this client`))).toBeVisible({
+    timeout: 45_000,
+  });
+});

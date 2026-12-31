@@ -106,6 +106,7 @@ export interface SpocMessage {
   status: RecipientStatus;
   email: string | null;
   phone: string | null;
+  createdAt: string;
   sentAt: string | null;
   deliveredAt: string | null;
   openedAt: string | null;

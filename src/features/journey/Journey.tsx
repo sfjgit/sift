@@ -215,26 +215,4 @@ export function SpocJourneyDialog({
   );
 }
 
-export function ClientHistoryDialog({
-  clientId,
-  name,
-  onClose,
-}: {
-  clientId: string;
-  name: string;
-  onClose: () => void;
-}) {
-  return (
-    <Dialog open onOpenChange={o => !o && onClose()}>
-      <DialogContent className="sm:max-w-6xl">
-        <DialogHeader>
-          <DialogTitle>Client &amp; SPOC history · {name}</DialogTitle>
-          <DialogDescription>
-            Every SPOC of this client: mails, replies, WhatsApp, calls, meetings, proposals, deals.
-          </DialogDescription>
-        </DialogHeader>
-        <ClientHistory clientId={clientId} maxHeight="max-h-[58vh]" />
-      </DialogContent>
-    </Dialog>
-  );
-}
+export { ClientHistoryDialog } from './ClientHistoryPanel';

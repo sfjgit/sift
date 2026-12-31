@@ -24,6 +24,7 @@ import {
 import { Count, StripTab } from '@/components/caspa/kit';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { ListPopup, LoadMore } from '@/components/caspa/ListPopup';
 import { Spinner } from '@/components/common/states';
 import { clientsApi, spocsApi } from '@/lib/api/endpoints';
 import { fmtInr, fmtNumber } from '@/lib/format';
@@ -219,13 +220,17 @@ type CsrSort = 'name' | 'sales' | 'amount' | 'fy';
 /** CASPA csrListOverlay: the clients behind the CSR Spent total of the current slice */
 export function CsrSpentDialog({
   params,
+  onClient,
   onClose,
 }: {
   params: Record<string, string | number | boolean | undefined>;
+  /** a client was clicked: its line in the Client Summary */
+  onClient: (client: { id: string; name: string }) => void;
   onClose: () => void;
 }) {
   const q = useQuery({ queryKey: ['csr-spent', params], queryFn: () => spocsApi.csrSpent(params) });
   const [search, setSearch] = useState('');
+  const [shown, setShown] = useState(200);
   const [sort, setSort] = useState<{ k: CsrSort; dir: 'asc' | 'desc' }>({
     k: 'amount',
     dir: 'desc',
@@ -288,26 +293,31 @@ export function CsrSpentDialog({
   };
   const d = q.data;
   return (
-    <Dialog open onOpenChange={o => !o && onClose()}>
-      <DialogContent className="sm:max-w-5xl">
-        <DialogHeader>
-          <DialogTitle>💰 CSR Spent by client</DialogTitle>
-          <DialogDescription>
-            {d
-              ? `${fmtNumber(d.clients.length)} of ${fmtNumber(d.inView)} clients in this slice have a figure · ${d.fy === 'latest' ? 'latest FY per client' : `FY ${d.fy}`} · current filters`
-              : 'The clients behind the current filters, with their CSR spent.'}
-          </DialogDescription>
-        </DialogHeader>
-        <div className="flex flex-wrap items-center gap-2">
+    <ListPopup
+      title="💰 CSR Spent by client"
+      meta={
+        d
+          ? `${fmtNumber(rows.length)} client${rows.length === 1 ? '' : 's'} · total ${fmtInr(total)} · ${fmtNumber(d.clients.length)} of ${fmtNumber(d.inView)} clients on the dashboard have a figure · ${d.fy === 'latest' ? 'latest FY per client' : `FY ${d.fy}`}`
+          : 'The clients behind the current filters, with their CSR spent.'
+      }
+      q={q}
+      empty={
+        !rows.length &&
+        (search ? 'No clients match your search' : 'No clients with a CSR Spent figure')
+      }
+      onClose={onClose}
+      bar={
+        <>
           <Input
             value={search}
-            onChange={e => setSearch(e.target.value)}
-            placeholder="Search client, sales, CASPA id…"
-            className="w-64"
+            onChange={e => {
+              setSearch(e.target.value);
+              setShown(200);
+            }}
+            placeholder="Search client, sales, client ID…"
+            aria-label="Search clients"
+            className="w-72"
           />
-          <span className="text-[13px] text-muted-foreground">
-            {fmtNumber(rows.length)} clients · total {fmtInr(total)}
-          </span>
           <Button
             size="sm"
             variant="outline"
@@ -315,74 +325,60 @@ export function CsrSpentDialog({
             disabled={!rows.length}
             onClick={csv}
           >
-            <Download /> Download
+            <Download /> Export CSV
           </Button>
-        </div>
-        <div className="crm-box crm-scroll max-h-[62vh]">
-          <table className="crm-sheet">
-            <thead className="sticky top-0 z-10">
-              <tr>
-                <th className="w-10">#</th>
-                {th('name', 'Client')}
-                {th('sales', 'Assigned Sales')}
-                {th('amount', 'CSR Spent', true)}
-                {th('fy', 'FY')}
+        </>
+      }
+    >
+      <div className="crm-box overflow-x-auto">
+        <table className="crm-sheet">
+          <thead>
+            <tr>
+              <th className="w-10">#</th>
+              {th('name', 'Client')}
+              {th('sales', 'Assigned Sales')}
+              {th('amount', 'CSR Spent', true)}
+              {th('fy', 'FY')}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.slice(0, shown).map((r, i) => (
+              <tr key={r.id}>
+                <td className="text-muted-foreground tabular-nums">{i + 1}</td>
+                <td className="max-w-80 truncate" title={r.name}>
+                  <button
+                    type="button"
+                    title="Show only this client in the Client Summary"
+                    className="font-medium text-primary hover:underline"
+                    onClick={() => onClient({ id: r.id, name: r.name })}
+                  >
+                    {r.name}
+                  </button>
+                </td>
+                <td className="max-w-72 truncate" title={r.sales.join(', ')}>
+                  {r.sales.join(', ') || '—'}
+                </td>
+                <td className="text-right font-semibold whitespace-nowrap tabular-nums">
+                  {fmtInr(r.amount)}
+                </td>
+                <td className="whitespace-nowrap">{r.fy}</td>
               </tr>
-            </thead>
-            <tbody>
-              {q.isLoading && (
-                <tr>
-                  <td colSpan={5} className="py-6 text-center text-muted-foreground">
-                    Loading…
-                  </td>
-                </tr>
-              )}
-              {q.isError && (
-                <tr>
-                  <td colSpan={5} className="py-6 text-center text-destructive">
-                    Could not load.
-                  </td>
-                </tr>
-              )}
-              {!q.isLoading && d && !rows.length && (
-                <tr>
-                  <td colSpan={5} className="py-6 text-center text-muted-foreground">
-                    No clients.
-                  </td>
-                </tr>
-              )}
-              {rows.map((r, i) => (
-                <tr key={r.id}>
-                  <td className="text-muted-foreground tabular-nums">{i + 1}</td>
-                  <td className="max-w-80 truncate" title={r.name}>
-                    <Link href={`/clients/${r.id}`} className="font-medium hover:underline">
-                      {r.name}
-                    </Link>
-                  </td>
-                  <td className="max-w-72 truncate" title={r.sales.join(', ')}>
-                    {r.sales.join(', ') || '—'}
-                  </td>
-                  <td className="text-right font-semibold whitespace-nowrap tabular-nums">
-                    {fmtInr(r.amount)}
-                  </td>
-                  <td className="whitespace-nowrap">{r.fy}</td>
-                </tr>
-              ))}
-            </tbody>
-            {rows.length > 0 && (
-              <tfoot>
-                <tr className="font-semibold">
-                  <td />
-                  <td>Total</td>
-                  <td />
-                  <td className="text-right tabular-nums">{fmtInr(total)}</td>
-                  <td />
-                </tr>
-              </tfoot>
-            )}
-          </table>
-        </div>
-      </DialogContent>
-    </Dialog>
+            ))}
+          </tbody>
+          {rows.length > 0 && (
+            <tfoot>
+              <tr className="font-semibold">
+                <td />
+                <td>Total</td>
+                <td />
+                <td className="text-right tabular-nums">{fmtInr(total)}</td>
+                <td />
+              </tr>
+            </tfoot>
+          )}
+        </table>
+      </div>
+      <LoadMore left={rows.length - shown} page={200} onClick={() => setShown(n => n + 200)} />
+    </ListPopup>
   );
 }
