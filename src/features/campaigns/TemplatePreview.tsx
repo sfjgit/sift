@@ -68,7 +68,14 @@ export function MailFrame({ body, className }: { body: string; className?: strin
 }
 
 /** stage tabs + subject + rendered body */
-export function TemplateStages({ stages }: { stages: PreviewStage[] }) {
+export function TemplateStages({
+  stages,
+  action,
+}: {
+  stages: PreviewStage[];
+  /** something to do with the mail on screen, beside its subject */
+  action?: (stage: PreviewStage) => React.ReactNode;
+}) {
   const [tab, setTab] = useState(0);
   const st = stages[Math.min(tab, stages.length - 1)];
   if (!st) return <p className="text-sm text-muted-foreground">No template content recorded.</p>;
@@ -81,14 +88,19 @@ export function TemplateStages({ stages }: { stages: PreviewStage[] }) {
           options={stages.map((s, i) => ({ value: String(i), label: s.label }))}
         />
       )}
-      <p className="rounded border bg-surface px-3 py-2 text-sm">
-        <span className="mr-2 text-xs font-semibold text-muted-foreground uppercase">Subject</span>
-        {st.subject?.trim() ? (
-          <b>{st.subject}</b>
-        ) : (
-          <span className="text-muted-foreground">No subject</span>
-        )}
-      </p>
+      <div className="flex items-center gap-2 rounded border bg-surface px-3 py-2 text-sm">
+        <p className="flex-1">
+          <span className="mr-2 text-xs font-semibold text-muted-foreground uppercase">
+            Subject
+          </span>
+          {st.subject?.trim() ? (
+            <b>{st.subject}</b>
+          ) : (
+            <span className="text-muted-foreground">No subject</span>
+          )}
+        </p>
+        {action?.(st)}
+      </div>
       <MailFrame body={st.body ?? ''} />
     </div>
   );
@@ -102,6 +114,7 @@ export function TemplatePreviewDialog({
   error,
   onClose,
   footer,
+  action,
 }: {
   title: string;
   meta?: string;
@@ -110,6 +123,7 @@ export function TemplatePreviewDialog({
   error?: string | null;
   onClose: () => void;
   footer?: React.ReactNode;
+  action?: (stage: PreviewStage) => React.ReactNode;
 }) {
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
@@ -125,7 +139,7 @@ export function TemplatePreviewDialog({
         ) : error ? (
           <p className="text-sm text-destructive">Could not load: {error}</p>
         ) : (
-          <TemplateStages stages={stages} />
+          <TemplateStages stages={stages} action={action} />
         )}
         {footer}
       </DialogContent>

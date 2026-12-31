@@ -562,7 +562,7 @@ export const SALES_PAGES: ManualPage[] = [
         task: 'Create a campaign',
         steps: [
           'Choose the Contact Stage, the Campaign Category, a working day and the time.',
-          'Choose Generic and a template (or type the mails there), or Personalised to use the mails written for each SPOC.',
+          'Choose Generic and a template (or type the mails there), or Personalised to use the mails written for each SPOC. For CSR and KaaS you can have them written here with your own Claude key; KaaS mails need the client’s Tech Stack report and Training Programs, and a pop-up lists the clients that lack them. If the page says KaaS is not switched on yet, it only checks the clients.',
           'Tick SPOCs in the table, or click Auto 25 / Auto 50 to pick the best ones.',
           'Click “Create & Assign Campaign”. It goes for approval; nothing is sent before that.',
         ],

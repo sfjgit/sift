@@ -498,7 +498,7 @@ export const HOME_PAGES: ManualPage[] = [
       },
       {
         label: '🗂 Saved Templates',
-        does: 'Shows the personalised mails already written per SPOC — view, delete your own, or use them to create a campaign. Only super admins can back up all templates or delete other people’s.',
+        does: 'Shows the personalised mails already written per SPOC — view, delete your own, or use them to create a campaign. In a KaaS set, 🔄 Regenerate this mail writes only the mail on screen again. Only super admins can back up all templates or delete other people’s.',
       },
       {
         label: '🧭 Assigned Report',

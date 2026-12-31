@@ -2,11 +2,11 @@
 // Path: src/features/campaigns/PersonalMails.tsx
 //
 // F2 + F3 — CASPA's personalised-mail generation (?api=ptpl_readiness / ptpl_generate and its queue):
-//   GenerateDialog   pick the model, see what each client has (reports, programmes, CSR figures) — run the CSR
-//                    figures step for the ones missing them, or Continue without — then queue one job per SPOC.
-//   PtplQueuePane    my queue: waiting / writing / done / skipped / failed, cost, ⏸ pause, ▶ resume, 🗑 clear.
+//   InlinePersonalise   pick the model and queue one job per ticked SPOC. KaaS first checks which clients have
+//                       their Tech Stack + Training Programs (MissingStacksDialog when some don't).
+//   PtplQueuePane       my queue: waiting / writing / done / skipped / failed, cost, ⏸ pause, ▶ resume, 🗑 clear.
 // The server writes the mails with the person's own Claude key and saves them as Saved Templates (E6), which
-// Create & Assign then uses. CSR only, like CASPA.
+// Create & Assign then uses. CSR and KaaS; TaaS mails come from AI Agent 3, not connected yet.
 
 'use client';
 
@@ -17,10 +17,13 @@ import { PICK_BTN, PickPill } from '@/components/caspa/kit';
 import { Button } from '@/components/ui/button';
 import { api, toApiError } from '@/lib/api/client';
 import { fmtDateTime, fmtNumber } from '@/lib/format';
+import { MissingStacksDialog, splitReady, type KaasReady } from './MissingStacksDialog';
 import { MyClaudeKeyDialog } from './MyClaudeKey';
 
 interface Models {
   default: string;
+  /** which service lines are switched on */
+  on: Record<string, boolean>;
   models: { id: string; label: string; inPer1M: number; outPer1M: number }[];
 }
 interface Queue {
@@ -41,6 +44,9 @@ interface Queue {
   }[];
 }
 
+const KAAS_OFF =
+  'KaaS mails are ready but not switched on yet: you can check the clients, nothing is written or charged.';
+
 const STATUS: Record<string, string> = {
   queued: 'Waiting',
   paused: 'Paused',
@@ -56,9 +62,11 @@ const STATUS: Record<string, string> = {
 // queue + status + the generation queue. Kept inline (not a dialog) to match CASPA, which the teams
 // are trained on. Mails are written in the background with the person's own Claude key.
 export function InlinePersonalise({
+  category,
   spocIds,
   ticked,
 }: {
+  category: 'CSR' | 'KaaS';
   /** the ticked SPOCs that have no saved mails yet — the only ones ever written (and paid for) */
   spocIds: string[];
   /** how many are ticked in all */
@@ -84,14 +92,40 @@ export function InlinePersonalise({
   const pick = model || models.data?.default || '';
   const noKey = !!key.data && !key.data.hasOwn;
   const none = spocIds.length === 0;
+  const kaas = category === 'KaaS';
+  const off = kaas && models.data && !models.data.on.KaaS ? KAAS_OFF : null;
+  /** the pop-up, and whether SPOCs that already have mails are written again */
+  const [missing, setMissing] = useState<{ data: KaasReady; regenerate: boolean } | null>(null);
+
+  // CASPA's estimate: 6,000 tokens in + 4,000 out per SPOC, about 45 s each, one at a time
+  const estimate = (n: number) => {
+    const m = models.data?.models.find(x => x.id === pick);
+    const usd = m ? (n * (6000 * m.inPer1M + 4000 * m.outPer1M)) / 1e6 : 0;
+    return `About $${usd.toFixed(2)} and ${fmtNumber(Math.ceil((n * 45) / 60))} min.`;
+  };
 
   const queue = useMutation({
-    mutationFn: (regenerate: boolean) =>
+    mutationFn: ({
+      ids,
+      allowMissing,
+      regenerate,
+    }: {
+      ids: string[];
+      allowMissing: boolean;
+      regenerate: boolean;
+    }) =>
       api.post<{
         queued: number;
         skipped: { notInScope: number; alreadyQueued: number; alreadyWritten: number };
-      }>('/personal-mails/queue', { spocIds, model: pick, allowMissing: true, regenerate }),
+      }>('/personal-mails/queue', {
+        spocIds: ids,
+        category,
+        model: pick,
+        allowMissing,
+        regenerate,
+      }),
     onSuccess: r => {
+      setMissing(null);
       const s = r.skipped;
       const msg =
         `${fmtNumber(r.queued)} queued` +
@@ -104,6 +138,25 @@ export function InlinePersonalise({
     },
     onError: e => toast.error(toApiError(e).message),
   });
+
+  const check = useMutation({
+    mutationFn: () =>
+      api.post<KaasReady>('/personal-mails/readiness', { spocIds, category }, { timeout: 120_000 }),
+    onError: e => toast.error(toApiError(e).message),
+  });
+  // KaaS: the clients first, then the mails; CSR writes from whatever the client has
+  const generate = async (regenerate: boolean) => {
+    if (!kaas) return queue.mutate({ ids: spocIds, allowMissing: true, regenerate });
+    setStatus(null);
+    const data = await check.mutateAsync().catch(() => null);
+    if (!data) return;
+    if (splitReady(data).missing.length) setMissing({ data, regenerate });
+    else if (off) setStatus('Every client has its Tech Stack and Training Programs');
+    else queue.mutate({ ids: spocIds, allowMissing: false, regenerate });
+  };
+  const busy = queue.isPending || check.isPending;
+  // while KaaS is off the check still works, and it needs no key
+  const cant = busy || none || (noKey && !off);
 
   const counts = q.data?.counts ?? {};
   const active = (counts.queued ?? 0) + (counts.running ?? 0) + (counts.paused ?? 0);
@@ -153,29 +206,32 @@ export function InlinePersonalise({
         <Button
           size="sm"
           className="bg-amber-600 text-white hover:bg-amber-700"
-          disabled={queue.isPending || noKey || none}
-          onClick={() => queue.mutate(false)}
-          title="Write the six mails for the ticked SPOCs that have none yet (your own Claude key)"
+          disabled={cant}
+          onClick={() => void generate(false)}
+          title={`Write the six mails for the ticked SPOCs that have none yet (your own Claude key). ${estimate(spocIds.length)}`}
         >
           ✨ Generate personalised template
         </Button>
         <Button
           size="sm"
           variant="outline"
-          disabled={queue.isPending || noKey || none}
-          onClick={() => queue.mutate(true)}
+          disabled={cant}
+          onClick={() => void generate(true)}
           title="Queue the ticked SPOCs, re-writing any that already have mails — runs in the background and carries on after a refresh."
         >
           ➕ Add to queue
         </Button>
         <span className="cc-gen-status text-muted-foreground">
-          {status ??
-            (active || done
-              ? `Queue: ${fmtNumber(active)} waiting/writing${done ? ` · ${fmtNumber(done)} done` : ''}`
-              : 'Not generated yet')}
+          {check.isPending
+            ? 'Checking Tech Stack & Training Programs…'
+            : (status ??
+              (active || done
+                ? `Queue: ${fmtNumber(active)} waiting/writing${done ? ` · ${fmtNumber(done)} done` : ''}`
+                : 'Not generated yet'))}
         </span>
       </div>
-      {noKey && (
+      {off && <p className="text-muted-foreground">{off}</p>}
+      {noKey && !off && (
         <p className="text-destructive">
           Add your own Claude key first — mails are written with your key.
         </p>
@@ -191,6 +247,17 @@ export function InlinePersonalise({
         <div className="rounded-md border bg-muted/30 p-2">
           <PtplQueuePane />
         </div>
+      )}
+      {missing && (
+        <MissingStacksDialog
+          data={missing.data}
+          estimate={estimate}
+          off={off}
+          onClose={() => setMissing(null)}
+          onWrite={(ids, allowMissing) =>
+            queue.mutate({ ids, allowMissing, regenerate: missing.regenerate })
+          }
+        />
       )}
       {keyOpen && (
         <MyClaudeKeyDialog

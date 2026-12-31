@@ -765,15 +765,17 @@ export function CreateAssignDialog({
               )}
               {mode === 'personal' && (
                 <Field label="Personalised Template" hint="(AI)" className="basis-full" group>
-                  {category === 'CSR' ? (
+                  {category !== 'TaaS' ? (
                     <InlinePersonalise
+                      key={category}
+                      category={category}
                       spocIds={selected.filter(id => !saved[id])}
                       ticked={selected.length}
                     />
                   ) : (
                     <p className="text-xs text-muted-foreground">
-                      Personalised AI mails are written for CSR only. SPOCs with mails already saved
-                      under {category} can still go in.
+                      TaaS mails are written by AI Agent 3, which is not connected yet. SPOCs with
+                      mails already saved under TaaS can still go in.
                     </p>
                   )}
                 </Field>

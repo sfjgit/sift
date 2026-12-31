@@ -5,20 +5,20 @@
 // mail set written for one SPOC (First Contact + follow-ups), kept so nobody writes — and pays for — the same SPOC
 // twice. Yours; every one for admins. Under the workspace filters (or none), a saved-between date range, a client
 // filter and search. 📄 opens the mails. Tick rows to delete them; templates already used in a campaign are greyed
-// out and can't be ticked. You delete your own; super admins anyone's, and only they get ⬇ Backup (all, as JSON)
+// out and can't be ticked. In a KaaS set, 🔄 writes only the mail on screen again (your own Claude key). You delete your own; super admins anyone's, and only they get ⬇ Backup (all, as JSON)
 // and 🗑 Delete old (copied to a backup table first).
 
 'use client';
 
 import { useMemo, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Download, FileText } from 'lucide-react';
 import { CONTROL, PICK_BTN } from '@/components/caspa/kit';
 import { Button } from '@/components/ui/button';
 import { FULLSCREEN_DIALOG } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { api } from '@/lib/api/client';
+import { api, toApiError } from '@/lib/api/client';
 import { fmtNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { STAGE_LABEL, TemplatePreviewDialog, type PreviewStage } from './TemplatePreview';
@@ -66,6 +66,7 @@ interface SavedOne {
   angle: string | null;
   flags: string[];
   updatedAt: string;
+  canRegenerate: boolean;
   stages: { stage: string; subject: string | null; body: string }[];
 }
 
@@ -89,6 +90,23 @@ export function SavedTemplateView({ id, onClose }: { id: string; onClose: () => 
     queryFn: () => api.get<SavedOne>(`/campaigns/saved-templates/${id}`),
   });
   const d = q.data;
+  const qc = useQueryClient();
+  // CASPA "Regenerate this mail": only the mail on screen; the others stay as they are
+  const again = useMutation({
+    mutationFn: (stage: string) =>
+      api.post<{ costUsd: number }>(
+        `/campaigns/saved-templates/${id}/regenerate`,
+        { stage },
+        { timeout: 300_000 }
+      ),
+    onSuccess: (r, stage) => {
+      toast.success(
+        `${STAGE_LABEL[stage] ?? stage} rewritten and saved ($${r.costUsd.toFixed(3)})`
+      );
+      void qc.invalidateQueries({ queryKey: ['saved-templates'] });
+    },
+    onError: e => toast.error(toApiError(e).message),
+  });
   const stages: PreviewStage[] = (d?.stages ?? []).map(s => ({
     stage: s.stage,
     label: STAGE_LABEL[s.stage] ?? s.stage,
@@ -114,6 +132,21 @@ export function SavedTemplateView({ id, onClose }: { id: string; onClose: () => 
       loading={q.isLoading}
       error={q.isError ? (q.error as Error)?.message || 'error' : null}
       onClose={onClose}
+      action={
+        d?.canRegenerate
+          ? st => (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={again.isPending}
+                title="Rewrite only this mail with Claude (your own key) - the other mails stay as they are"
+                onClick={() => st.stage && again.mutate(st.stage)}
+              >
+                {again.isPending ? '⏳ Rewriting this mail…' : '🔄 Regenerate this mail'}
+              </Button>
+            )
+          : undefined
+      }
     />
   );
 }
